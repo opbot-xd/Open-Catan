@@ -56,7 +56,7 @@ export function createInitialDevDeck(seed: string): DevCardType[] {
 export function createDefaultSettings(boardSeed = 'catan-1', minPlayers = 3): LobbySettings {
   return {
     targetVP: 10,
-    sbpEnabled: true,
+    sbpEnabled: false,
     sbpDurationSec: 30,
     sbpAllowMaritime: true,
     sbpAllowPlayDevCards: true,

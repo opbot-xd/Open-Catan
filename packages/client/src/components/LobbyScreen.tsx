@@ -399,7 +399,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
                     })
                   }
                 />
-                <span>Special Building Phase</span>
+                <span>Special Building Phase (Optional)</span>
               </label>
 
               {gameState.settings.sbpEnabled && (
