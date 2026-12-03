@@ -165,10 +165,10 @@ html, body, #root {
   position: relative;
   overflow: hidden;
   border-radius: 0;
-  background: radial-gradient(circle at center, #144369 0%, #0a253d 75%, #07192a 100%);
+  background: radial-gradient(circle at center, #1ec6ec 0%, #00b3dc 55%, #008db3 100%);
   border: none;
   border-right: 2px solid rgba(212, 168, 92, 0.3);
-  box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 0 60px rgba(0, 50, 70, 0.35);
 }
 
 .game-dock {
