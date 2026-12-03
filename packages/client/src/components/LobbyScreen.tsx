@@ -1,7 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PLAYER_COLORS, type PlayerColor } from '@catan/shared';
 import { wsClient } from '../net/wsClient.js';
 import { useGameStore } from '../store/gameStore.js';
+import {
+  isFullscreenSupported,
+  isInFullscreen,
+  requestAppFullscreen,
+  subscribeFullscreen,
+  toggleAppFullscreen,
+} from '../utils/fullscreen.js';
 import { CatanBoard, COLOR_HEX } from './board/CatanBoard.js';
 
 interface LobbyScreenProps {
@@ -16,6 +23,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
   const addToast = useGameStore((s) => s.addToast);
 
   const [seedInput, setSeedInput] = useState('');
+  const [isFullscreen, setIsFullscreen] = useState(() => isInFullscreen());
+
+  useEffect(() => subscribeFullscreen(setIsFullscreen), []);
 
   if (!gameState || !selfId) return null;
   const self = gameState.players[selfId];
@@ -74,6 +84,15 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {voiceBar}
+          {isFullscreenSupported() && (
+            <button
+              className="btn"
+              onClick={toggleAppFullscreen}
+              title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+            >
+              {isFullscreen ? '🗗 Exit FS' : '⛶ Fullscreen'}
+            </button>
+          )}
           <button
             className="btn"
             onClick={() => wsClient.forgetRoom()}
@@ -231,7 +250,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
               <button
                 className="btn btn-primary"
                 disabled={!canStart}
-                onClick={() => wsClient.send({ type: 'startGame' })}
+                onClick={() => {
+                  requestAppFullscreen();
+                  wsClient.send({ type: 'startGame' });
+                }}
                 style={{ padding: '10px 16px', fontSize: 14, marginTop: 2 }}
               >
                 {playersBySeat.length < gameState.settings.minPlayers
@@ -380,7 +402,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
                         {isMe ? (
                           <button
                             className={`btn ${player.ready ? 'btn-success' : ''}`}
-                            onClick={() => wsClient.send({ type: 'ready', ready: !player.ready })}
+                            onClick={() => {
+                              if (!player.ready) requestAppFullscreen();
+                              wsClient.send({ type: 'ready', ready: !player.ready });
+                            }}
                             style={{ padding: '4px 10px', fontSize: 11 }}
                           >
                             {player.ready ? '✓ Ready' : 'Ready'}

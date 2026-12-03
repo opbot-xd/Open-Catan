@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { assetManager } from '../assets/assetManager.js';
 import { wsClient } from '../net/wsClient.js';
 import { useGameStore } from '../store/gameStore.js';
+import { requestAppFullscreen } from '../utils/fullscreen.js';
 import { COLOR_HEX } from './board/CatanBoard.js';
 
 export const GateScreen: React.FC = () => {
@@ -16,12 +17,14 @@ export const GateScreen: React.FC = () => {
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
     if (!roomCode.trim()) return;
+    requestAppFullscreen();
     wsClient.connect(roomCode.trim(), name.trim() || undefined);
   };
 
   const handleClaim = (e: React.FormEvent) => {
     e.preventDefault();
     if (!roomCode.trim() || !claimSeatId || !claimName.trim()) return;
+    requestAppFullscreen();
     wsClient.claimSeat(roomCode.trim(), claimSeatId, claimName.trim());
   };
 

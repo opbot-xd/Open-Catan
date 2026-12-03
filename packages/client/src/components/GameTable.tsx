@@ -2,6 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { canAffordAnySbpAction, computeTotalVP } from '@catan/shared';
 import { wsClient } from '../net/wsClient.js';
 import { useGameStore } from '../store/gameStore.js';
+import {
+  isFullscreenSupported,
+  isInFullscreen,
+  requestAppFullscreen,
+  subscribeFullscreen,
+  toggleAppFullscreen,
+} from '../utils/fullscreen.js';
 import { voiceManager } from '../voice/voiceManager.js';
 import { CatanBoard, COLOR_HEX } from './board/CatanBoard.js';
 import { DiceTray3D } from './dice/DiceTray3D.js';
@@ -36,10 +43,19 @@ export const GameTable: React.FC = () => {
   const [editingName, setEditingName] = useState(false);
   const [volOpenFor, setVolOpenFor] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [isFullscreen, setIsFullscreen] = useState(() => isInFullscreen());
+  const [fsPromptHandled, setFsPromptHandled] = useState(() => isInFullscreen());
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 500);
     return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    return subscribeFullscreen((active) => {
+      setIsFullscreen(active);
+      if (active) setFsPromptHandled(true);
+    });
   }, []);
 
   if (!gameState || !selfId) return null;
@@ -275,6 +291,82 @@ export const GameTable: React.FC = () => {
           canPlayKnightPreRoll={canPlayKnightPreRoll}
           hasPendingClaims={(gameState.players[selfId]?.pendingClaimCount ?? 0) > 0}
         />
+
+        {/* Subtle Top-Right Fullscreen Re-entry Button when windowed */}
+        {isFullscreenSupported() && !isFullscreen && fsPromptHandled && (
+          <button
+            className="btn"
+            style={{
+              position: 'absolute',
+              top: 12,
+              right: 12,
+              zIndex: 30,
+              padding: '5px 10px',
+              fontSize: 12,
+            }}
+            onClick={requestAppFullscreen}
+            title="Enter Fullscreen"
+          >
+            ⛶ Fullscreen
+          </button>
+        )}
+
+        {/* Prominent Fullscreen Prompt Overlay */}
+        {isFullscreenSupported() && !isFullscreen && !fsPromptHandled && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 80,
+              background: 'rgba(7, 13, 20, 0.72)',
+              backdropFilter: 'blur(3px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: 20,
+            }}
+          >
+            <div
+              className="wood-panel"
+              style={{
+                maxWidth: 380,
+                padding: '22px 24px',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                textAlign: 'center',
+                gap: 12,
+                borderColor: 'var(--gold)',
+              }}
+            >
+              <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--parchment)' }}>
+                ⛶ Play in Fullscreen
+              </div>
+              <div style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+                Fullscreen gives the Catan board, numbers, and ports maximum space.
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%', marginTop: 4 }}>
+                <button
+                  className="btn btn-primary"
+                  style={{ padding: '10px 16px', fontSize: 14, width: '100%' }}
+                  onClick={() => {
+                    requestAppFullscreen();
+                    setFsPromptHandled(true);
+                  }}
+                >
+                  Enter Fullscreen
+                </button>
+                <button
+                  className="btn"
+                  style={{ padding: '6px 12px', fontSize: 12, opacity: 0.8 }}
+                  onClick={() => setFsPromptHandled(true)}
+                >
+                  Continue Windowed
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Right Full-Height Sidebar */}
@@ -299,6 +391,16 @@ export const GameTable: React.FC = () => {
               <span style={{ fontSize: 10, color: rttMs < 80 ? '#4ade80' : '#facc15' }}>
                 {rttMs}ms
               </span>
+            )}
+            {isFullscreenSupported() && (
+              <button
+                className="btn"
+                style={{ padding: '4px 8px', fontSize: 12 }}
+                onClick={toggleAppFullscreen}
+                title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+              >
+                {isFullscreen ? '🗗' : '⛶'}
+              </button>
             )}
             <button
               className="btn"
