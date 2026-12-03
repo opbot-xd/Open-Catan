@@ -1,0 +1,240 @@
+:root {
+  --wood-dark: #16100b;
+  --wood-mid: #241911;
+  --wood-light: #352519;
+  --felt-green: #163b2a;
+  --felt-border: #2b5e44;
+  --panel-bg: rgba(26, 19, 14, 0.92);
+  --panel-border: rgba(212, 168, 92, 0.25);
+  --parchment: #f5e9d0;
+  --text-main: #f3ead8;
+  --text-muted: #b7a890;
+  --gold: #eab308;
+  --gold-bright: #fde047;
+  --danger: #ef4444;
+  --success: #22c55e;
+
+  --p-red: #dc2626;
+  --p-blue: #2563eb;
+  --p-orange: #ea580c;
+  --p-white: #e2e8f0;
+  --p-green: #16a34a;
+  --p-brown: #92400e;
+}
+
+.high-contrast {
+  --panel-bg: #0c0907;
+  --panel-border: #facc15;
+  --text-main: #ffffff;
+  --text-muted: #e5e7eb;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--text-main);
+  background:
+    radial-gradient(ellipse at center, rgba(64, 42, 26, 0.45) 0%, rgba(16, 11, 8, 0.95) 100%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 214, 165, 0.018) 0px,
+      rgba(255, 214, 165, 0.018) 2px,
+      transparent 2px,
+      transparent 11px
+    ),
+    var(--wood-dark);
+}
+
+/* Subtle paper-grain overlay */
+#root::after {
+  content: '';
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  opacity: 0.04;
+  background-image: radial-gradient(#ffffff 0.6px, transparent 0.6px);
+  background-size: 6px 6px;
+  z-index: 9999;
+}
+
+.wood-panel {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(8px);
+}
+
+.felt-panel {
+  background: radial-gradient(circle at 50% 40%, #1e4d37 0%, var(--felt-green) 100%);
+  border: 2px solid var(--felt-border);
+  border-radius: 14px;
+  box-shadow: inset 0 4px 16px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #33251a;
+  color: var(--text-main);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+  user-select: none;
+}
+.btn:hover:not(:disabled) {
+  background: #463324;
+  border-color: rgba(234, 179, 8, 0.5);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, #eab308 0%, #ca8a04 100%);
+  color: #1c1308;
+  border-color: #fde047;
+}
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #facc15 0%, #eab308 100%);
+}
+
+.btn-danger {
+  background: #7f1d1d;
+  border-color: #dc2626;
+}
+.btn-danger:hover:not(:disabled) {
+  background: #991b1b;
+}
+
+.btn-success {
+  background: #15803d;
+  border-color: #22c55e;
+}
+.btn-success:hover:not(:disabled) {
+  background: #16a34a;
+}
+
+.input {
+  background: rgba(12, 9, 7, 0.75);
+  border: 1px solid rgba(212, 168, 92, 0.3);
+  border-radius: 8px;
+  color: var(--text-main);
+  padding: 8px 10px;
+  font-size: 13px;
+  outline: none;
+}
+.input:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.2);
+}
+
+/* Game Table Layout */
+.game-shell {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  grid-template-columns: 1fr 330px;
+  grid-template-areas:
+    "top top"
+    "board dock"
+    "hand dock";
+  width: 100%;
+  height: 100%;
+  gap: 8px;
+  padding: 8px;
+}
+
+.game-top {
+  grid-area: top;
+}
+.game-board-area {
+  grid-area: board;
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: radial-gradient(circle at center, #144369 0%, #0a253d 75%, #07192a 100%);
+  border: 2px solid rgba(212, 168, 92, 0.28);
+  box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.55);
+}
+.game-hand {
+  grid-area: hand;
+}
+.game-dock {
+  grid-area: dock;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+@media (max-width: 1120px) {
+  .game-shell {
+    grid-template-columns: 1fr 270px;
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.6); }
+  50% { box-shadow: 0 0 18px 4px rgba(250, 204, 21, 0.8); }
+}
+.pulse-glow {
+  animation: pulseGlow 1.5s infinite ease-in-out;
+}
+
+@keyframes boardShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-5px, 3px); }
+  40% { transform: translate(5px, -3px); }
+  60% { transform: translate(-3px, -2px); }
+  80% { transform: translate(3px, 2px); }
+}
+.board-shake {
+  animation: boardShake 0.35s ease;
+}
+
+@keyframes shimmerRoad {
+  0% { stroke-dashoffset: 40; }
+  100% { stroke-dashoffset: 0; }
+}
+.longest-road-shimmer {
+  stroke-dasharray: 12 8;
+  animation: shimmerRoad 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Custom thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(212, 168, 92, 0.35);
+  border-radius: 3px;
+}

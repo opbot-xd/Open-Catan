@@ -1,11 +1,10 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { SHARED_VERSION } from '@catan/shared';
+import { App } from './App.js';
+import './styles/tabletop.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <div style={{ padding: 24, fontFamily: 'sans-serif' }}>
-      Private Catan Client Skeleton (shared v{SHARED_VERSION})
-    </div>
+    <App />
   </React.StrictMode>,
 );

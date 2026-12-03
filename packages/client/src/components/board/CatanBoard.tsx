@@ -1,0 +1,802 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  getLegalCityVertices,
+  getLegalRoadEdges,
+  getLegalSettlementVertices,
+  hexCornerPoint,
+  HEX_SIZE,
+  type ClientGameState,
+  type PlayerColor,
+  type Resource,
+} from '@catan/shared';
+import { assetManager } from '../../assets/assetManager.js';
+import { wsClient } from '../../net/wsClient.js';
+import { useGameStore } from '../../store/gameStore.js';
+
+export const COLOR_HEX: Record<PlayerColor, { fill: string; stroke: string; text: string; pattern: string }> = {
+  red: { fill: '#dc2626', stroke: '#7f1d1d', text: '#ffffff', pattern: '▲' },
+  blue: { fill: '#2563eb', stroke: '#1e3a8a', text: '#ffffff', pattern: '●' },
+  orange: { fill: '#ea580c', stroke: '#7c2d12', text: '#ffffff', pattern: '◆' },
+  white: { fill: '#f1f5f9', stroke: '#334155', text: '#0f172a', pattern: '■' },
+  green: { fill: '#16a34a', stroke: '#14532d', text: '#ffffff', pattern: '✚' },
+  brown: { fill: '#92400e', stroke: '#451a03', text: '#ffffff', pattern: '★' },
+};
+
+const RESOURCE_COLOR: Record<Resource, string> = {
+  lumber: '#15803d',
+  brick: '#b45309',
+  wool: '#65a30d',
+  grain: '#ca8a04',
+  ore: '#475569',
+};
+
+interface CatanBoardProps {
+  gameState: ClientGameState;
+  selfId: string | null;
+  previewOnly?: boolean;
+}
+
+export const CatanBoard: React.FC<CatanBoardProps> = ({
+  gameState,
+  selfId,
+  previewOnly = false,
+}) => {
+  const board = gameState.board;
+  const buildMode = useGameStore((s) => s.buildMode);
+  const confirmTarget = useGameStore((s) => s.confirmTarget);
+  const setConfirmTarget = useGameStore((s) => s.setConfirmTarget);
+  const uiSettings = useGameStore((s) => s.uiSettings);
+  const diceVisualSettled = useGameStore((s) => s.diceVisualSettled);
+  const boardShakeTrigger = useGameStore((s) => s.boardShakeTrigger);
+  const longestRoadShimmerUntil = useGameStore((s) => s.longestRoadShimmerUntil);
+
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const dragRef = useRef<{ active: boolean; startX: number; startY: number; panX: number; panY: number; moved: boolean }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    panX: 0,
+    panY: 0,
+    moved: false,
+  });
+  const pinchDistRef = useRef<number | null>(null);
+  const [hoverVertex, setHoverVertex] = useState<string | null>(null);
+  const [hoverEdge, setHoverEdge] = useState<string | null>(null);
+  const [shaking, setShaking] = useState(false);
+
+  useEffect(() => {
+    if (boardShakeTrigger > 0) {
+      setShaking(true);
+      const t = setTimeout(() => setShaking(false), 380);
+      return () => clearTimeout(t);
+    }
+  }, [boardShakeTrigger]);
+
+  // Compute bounding box for auto-fit
+  const bounds = useMemo(() => {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const v of Object.values(board.vertices)) {
+      if (v.x < minX) minX = v.x;
+      if (v.x > maxX) maxX = v.x;
+      if (v.y < minY) minY = v.y;
+      if (v.y > maxY) maxY = v.y;
+    }
+    const pad = 95;
+    return {
+      x: minX - pad,
+      y: minY - pad,
+      w: maxX - minX + pad * 2,
+      h: maxY - minY + pad * 2,
+    };
+  }, [board]);
+
+  const activeId = useMemo(() => {
+    if (gameState.phase === 'setup' && gameState.setup) {
+      return gameState.turnOrder[gameState.setup.orderIndex] ?? null;
+    }
+    if (gameState.phase === 'sbp') {
+      return gameState.sbpQueue[gameState.sbpIndex] ?? null;
+    }
+    if (gameState.phase === 'lobby' || gameState.phase === 'gameover') return null;
+    return gameState.turnOrder[gameState.turnIndex] ?? null;
+  }, [gameState]);
+
+  const isMyTurn = !previewOnly && selfId !== null && activeId === selfId;
+
+  // Compute legal placements using shared helpers (reconstructing minimal state view)
+  const { legalVertices, legalEdges, legalCities, canMoveRobber } = useMemo(() => {
+    if (previewOnly || !selfId || !isMyTurn) {
+      return {
+        legalVertices: new Set<string>(),
+        legalEdges: new Set<string>(),
+        legalCities: new Set<string>(),
+        canMoveRobber: false,
+      };
+    }
+
+    // Build synthetic PlayerState map with pieces for shared geometry checks
+    const synthPlayers: Record<string, any> = {};
+    for (const [id, p] of Object.entries(gameState.players)) {
+      synthPlayers[id] = { ...p, resources: gameState.self?.id === id ? gameState.self.resources : { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 }, devCards: [], pendingClaims: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 }, pendingClaimSources: {} };
+    }
+    const synthState: any = { ...gameState, players: synthPlayers, devDeck: [] };
+
+    if (gameState.phase === 'setup' && gameState.setup) {
+      if (gameState.setup.step === 'settlement') {
+        return {
+          legalVertices: new Set(getLegalSettlementVertices(synthState, selfId, true)),
+          legalEdges: new Set<string>(),
+          legalCities: new Set<string>(),
+          canMoveRobber: false,
+        };
+      }
+      return {
+        legalVertices: new Set<string>(),
+        legalEdges: new Set(getLegalRoadEdges(synthState, selfId, gameState.setup.lastSettlementVertexId)),
+        legalCities: new Set<string>(),
+        canMoveRobber: false,
+      };
+    }
+
+    if (gameState.phase === 'road_building') {
+      return {
+        legalVertices: new Set<string>(),
+        legalEdges: new Set(getLegalRoadEdges(synthState, selfId)),
+        legalCities: new Set<string>(),
+        canMoveRobber: false,
+      };
+    }
+
+    if (gameState.phase === 'robber_move') {
+      return {
+        legalVertices: new Set<string>(),
+        legalEdges: new Set<string>(),
+        legalCities: new Set<string>(),
+        canMoveRobber: true,
+      };
+    }
+
+    if (gameState.phase === 'main' || gameState.phase === 'sbp') {
+      if (buildMode === 'settlement') {
+        return {
+          legalVertices: new Set(getLegalSettlementVertices(synthState, selfId, false)),
+          legalEdges: new Set<string>(),
+          legalCities: new Set<string>(),
+          canMoveRobber: false,
+        };
+      }
+      if (buildMode === 'road') {
+        return {
+          legalVertices: new Set<string>(),
+          legalEdges: new Set(getLegalRoadEdges(synthState, selfId)),
+          legalCities: new Set<string>(),
+          canMoveRobber: false,
+        };
+      }
+      if (buildMode === 'city') {
+        return {
+          legalVertices: new Set<string>(),
+          legalEdges: new Set<string>(),
+          legalCities: new Set(getLegalCityVertices(synthState, selfId)),
+          canMoveRobber: false,
+        };
+      }
+    }
+
+    return {
+      legalVertices: new Set<string>(),
+      legalEdges: new Set<string>(),
+      legalCities: new Set<string>(),
+      canMoveRobber: false,
+    };
+  }, [previewOnly, selfId, isMyTurn, gameState, buildMode]);
+
+  const recenter = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const clientToSvgCoords = useCallback(
+    (clientX: number, clientY: number) => {
+      const svg = svgRef.current;
+      if (!svg) return { x: 0, y: 0 };
+      const rect = svg.getBoundingClientRect();
+      const vbW = bounds.w / zoom;
+      const vbH = bounds.h / zoom;
+      const vbX = bounds.x + (bounds.w - vbW) / 2 - pan.x;
+      const vbY = bounds.y + (bounds.h - vbH) / 2 - pan.y;
+      const scaleX = rect.width / vbW;
+      const scaleY = rect.height / vbH;
+      const scale = Math.min(scaleX, scaleY);
+      const renderedW = vbW * scale;
+      const renderedH = vbH * scale;
+      const offsetX = rect.left + (rect.width - renderedW) / 2;
+      const offsetY = rect.top + (rect.height - renderedH) / 2;
+      return {
+        x: vbX + (clientX - offsetX) / scale,
+        y: vbY + (clientY - offsetY) / scale,
+      };
+    },
+    [bounds, zoom, pan],
+  );
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (previewOnly) return;
+    if (e.button !== 0) return;
+    dragRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      panX: pan.x,
+      panY: pan.y,
+      moved: false,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (previewOnly) return;
+    if (dragRef.current.active) {
+      const dx = e.clientX - dragRef.current.startX;
+      const dy = e.clientY - dragRef.current.startY;
+      if (Math.hypot(dx, dy) > 4) {
+        dragRef.current.moved = true;
+        const svg = svgRef.current;
+        if (svg) {
+          const rect = svg.getBoundingClientRect();
+          const factor = (bounds.w / zoom) / Math.max(1, rect.width);
+          setPan({
+            x: dragRef.current.panX + dx * factor,
+            y: dragRef.current.panY + dy * factor,
+          });
+        }
+      }
+      return;
+    }
+
+    // Snap radius hover detection for vertices/edges
+    if (legalVertices.size > 0 || legalCities.size > 0) {
+      const pt = clientToSvgCoords(e.clientX, e.clientY);
+      const pool = legalVertices.size > 0 ? legalVertices : legalCities;
+      let bestId: string | null = null;
+      let bestDist = 26;
+      for (const vId of pool) {
+        const v = board.vertices[vId];
+        const d = Math.hypot(pt.x - v.x, pt.y - v.y);
+        if (d < bestDist) {
+          bestDist = d;
+          bestId = vId;
+        }
+      }
+      setHoverVertex(bestId);
+      setHoverEdge(null);
+    } else if (legalEdges.size > 0) {
+      const pt = clientToSvgCoords(e.clientX, e.clientY);
+      let bestId: string | null = null;
+      let bestDist = 24;
+      for (const eId of legalEdges) {
+        const [v1Id, v2Id] = board.edgeToVertices[eId];
+        const v1 = board.vertices[v1Id];
+        const v2 = board.vertices[v2Id];
+        const mx = (v1.x + v2.x) / 2;
+        const my = (v1.y + v2.y) / 2;
+        const d = Math.hypot(pt.x - mx, pt.y - my);
+        if (d < bestDist) {
+          bestDist = d;
+          bestId = eId;
+        }
+      }
+      setHoverEdge(bestId);
+      setHoverVertex(null);
+    } else {
+      if (hoverVertex) setHoverVertex(null);
+      if (hoverEdge) setHoverEdge(null);
+    }
+  };
+
+  const handlePointerUp = () => {
+    dragRef.current.active = false;
+  };
+
+  const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
+    if (previewOnly) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    setZoom((z) => Math.max(0.75, Math.min(2.6, z * factor)));
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<SVGSVGElement>) => {
+    if (previewOnly || e.touches.length !== 2) return;
+    const d = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY,
+    );
+    if (pinchDistRef.current !== null) {
+      const ratio = d / pinchDistRef.current;
+      setZoom((z) => Math.max(0.75, Math.min(2.6, z * ratio)));
+    }
+    pinchDistRef.current = d;
+  };
+
+  const handleTouchEnd = () => {
+    pinchDistRef.current = null;
+  };
+
+  const handleVertexClick = (vId: string) => {
+    if (dragRef.current.moved || previewOnly) return;
+    if (gameState.phase === 'setup') {
+      wsClient.sendAction({ type: 'placeSetupSettlement', vertexId: vId });
+      return;
+    }
+    if (legalCities.has(vId)) {
+      if (uiSettings.confirmCitiesAndRoads) {
+        setConfirmTarget({ kind: 'city', id: vId });
+      } else {
+        wsClient.sendAction({ type: 'buildCity', vertexId: vId });
+      }
+      return;
+    }
+    if (legalVertices.has(vId)) {
+      wsClient.sendAction({ type: 'buildSettlement', vertexId: vId });
+    }
+  };
+
+  const handleEdgeClick = (eId: string) => {
+    if (dragRef.current.moved || previewOnly) return;
+    if (gameState.phase === 'setup') {
+      wsClient.sendAction({ type: 'placeSetupRoad', edgeId: eId });
+      return;
+    }
+    if (gameState.phase === 'road_building') {
+      if (uiSettings.confirmCitiesAndRoads) {
+        setConfirmTarget({ kind: 'freeRoad', id: eId });
+      } else {
+        wsClient.sendAction({ type: 'placeFreeRoad', edgeId: eId });
+      }
+      return;
+    }
+    if (legalEdges.has(eId)) {
+      wsClient.sendAction({ type: 'buildRoad', edgeId: eId });
+    }
+  };
+
+  const handleHexClick = (hexId: string) => {
+    if (dragRef.current.moved || previewOnly) return;
+    if (canMoveRobber && hexId !== gameState.robberHexId) {
+      wsClient.sendAction({ type: 'moveRobber', hexId });
+    }
+  };
+
+  const vbW = bounds.w / zoom;
+  const vbH = bounds.h / zoom;
+  const vbX = bounds.x + (bounds.w - vbW) / 2 - pan.x;
+  const vbY = bounds.y + (bounds.h - vbH) / 2 - pan.y;
+
+  const selfClaimsByHex = diceVisualSettled ? gameState.self?.pendingClaimSources ?? {} : {};
+  const lastRollTotal = diceVisualSettled ? gameState.lastRoll?.total ?? null : null;
+  const showShimmer = longestRoadShimmerUntil > Date.now();
+  const longestHolder = gameState.longestRoadHolder;
+
+  const myColor = selfId ? gameState.players[selfId]?.color ?? 'red' : 'red';
+  const myPalette = COLOR_HEX[myColor];
+
+  return (
+    <div style={{ width: '100%', height: '100%', position: 'relative' }} className={shaking ? 'board-shake' : ''}>
+      <svg
+        ref={svgRef}
+        viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
+        style={{ width: '100%', height: '100%', display: 'block', touchAction: 'none', cursor: dragRef.current.active ? 'grabbing' : 'grab' }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerLeave={handlePointerUp}
+        onWheel={handleWheel}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onDoubleClick={() => !previewOnly && recenter()}
+      >
+        <defs>
+          {board.hexOrder.map((hId) => {
+            const hex = board.hexes[hId];
+            const pts = Array.from({ length: 6 }, (_, i) => {
+              const p = hexCornerPoint(hex.center, i, HEX_SIZE + 0.5);
+              return `${p.x},${p.y}`;
+            }).join(' ');
+            return (
+              <clipPath key={`clip-${hId}`} id={`hex-clip-${hId}`}>
+                <polygon points={pts} />
+              </clipPath>
+            );
+          })}
+          <filter id="glow-gold" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="4" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+
+        {/* Harbors */}
+        {board.harbors.map((h) => {
+          const v1 = board.vertices[h.v1];
+          const v2 = board.vertices[h.v2];
+          const midX = (v1.x + v2.x) / 2;
+          const midY = (v1.y + v2.y) / 2;
+          const hx = midX + h.outwardNormal.x * 34;
+          const hy = midY + h.outwardNormal.y * 34;
+          return (
+            <g key={h.id}>
+              <line x1={v1.x} y1={v1.y} x2={hx} y2={hy} stroke="#926334" strokeWidth={4} strokeLinecap="round" />
+              <line x1={v2.x} y1={v2.y} x2={hx} y2={hy} stroke="#926334" strokeWidth={4} strokeLinecap="round" />
+              <image
+                href={assetManager.getUrl(`harbor_${h.type}`)}
+                x={hx - 21}
+                y={hy - 21}
+                width={42}
+                height={42}
+              />
+            </g>
+          );
+        })}
+
+        {/* Land Hexes */}
+        {board.hexOrder.map((hId) => {
+          const hex = board.hexes[hId];
+          const pts = Array.from({ length: 6 }, (_, i) => {
+            const p = hexCornerPoint(hex.center, i, HEX_SIZE);
+            return `${p.x},${p.y}`;
+          }).join(' ');
+          const isRobbed = gameState.robberHexId === hId;
+          const isProducing =
+            lastRollTotal !== null &&
+            hex.numberToken === lastRollTotal &&
+            !isRobbed &&
+            gameState.phase !== 'setup';
+          const canClickRobber = canMoveRobber && !isRobbed;
+
+          return (
+            <g
+              key={hId}
+              onClick={() => handleHexClick(hId)}
+              style={{ cursor: canClickRobber ? 'pointer' : undefined }}
+            >
+              <image
+                href={assetManager.getUrl(`hex_${hex.terrain}`)}
+                x={hex.center.x - HEX_SIZE * 0.92}
+                y={hex.center.y - HEX_SIZE * 1.04}
+                width={HEX_SIZE * 1.84}
+                height={HEX_SIZE * 2.08}
+                preserveAspectRatio="xMidYMid slice"
+                clipPath={`url(#hex-clip-${hId})`}
+              />
+              <polygon
+                points={pts}
+                fill={isRobbed ? 'rgba(0,0,0,0.35)' : isProducing ? 'rgba(250, 204, 21, 0.22)' : 'transparent'}
+                stroke={canClickRobber ? '#f87171' : isProducing ? '#fde047' : '#2a1d12'}
+                strokeWidth={canClickRobber ? 3.5 : isProducing ? 3.5 : 2.2}
+                strokeDasharray={canClickRobber ? '6 4' : undefined}
+              />
+
+              {/* Number token */}
+              {hex.numberToken !== null && (
+                <image
+                  href={assetManager.getUrl(`token_${hex.numberToken}`)}
+                  x={hex.center.x - 19}
+                  y={hex.center.y - 19}
+                  width={38}
+                  height={38}
+                  opacity={isRobbed ? 0.45 : 1}
+                />
+              )}
+
+              {/* Robber */}
+              {isRobbed && (
+                <image
+                  href={assetManager.getUrl('robber')}
+                  x={hex.center.x - 22}
+                  y={hex.center.y - 26}
+                  width={44}
+                  height={44}
+                />
+              )}
+
+              {/* Manual claim glowing badge on producing hex */}
+              {!previewOnly && selfClaimsByHex[hId] && (
+                <g transform={`translate(${hex.center.x}, ${hex.center.y + 28})`}>
+                  {Object.entries(selfClaimsByHex[hId]).map(([res, amt], idx) => (
+                    <g
+                      key={res}
+                      transform={`translate(${idx * 42}, 0)`}
+                      style={{ cursor: 'pointer' }}
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        wsClient.sendAction({ type: 'claimResource', resource: res as Resource });
+                      }}
+                    >
+                      <rect
+                        x={-28}
+                        y={-12}
+                        width={56}
+                        height={24}
+                        rx={12}
+                        fill={RESOURCE_COLOR[res as Resource]}
+                        stroke="#fde047"
+                        strokeWidth={2}
+                        filter="url(#glow-gold)"
+                      />
+                      <text
+                        x={0}
+                        y={4}
+                        textAnchor="middle"
+                        fill="#fff"
+                        fontSize={11}
+                        fontWeight={800}
+                      >
+                        +{amt} {res.slice(0, 3).toUpperCase()}
+                      </text>
+                    </g>
+                  ))}
+                </g>
+              )}
+            </g>
+          );
+        })}
+
+        {/* Roads */}
+        {Object.values(gameState.players).flatMap((p) => {
+          const pal = COLOR_HEX[p.color];
+          const isLongest = showShimmer && longestHolder === p.id;
+          return p.pieces.roads.map((eId) => {
+            const [v1Id, v2Id] = board.edgeToVertices[eId];
+            const v1 = board.vertices[v1Id];
+            const v2 = board.vertices[v2Id];
+            return (
+              <g key={`road-${eId}`}>
+                <line
+                  x1={v1.x}
+                  y1={v1.y}
+                  x2={v2.x}
+                  y2={v2.y}
+                  stroke={pal.stroke}
+                  strokeWidth={11}
+                  strokeLinecap="round"
+                />
+                <line
+                  x1={v1.x}
+                  y1={v1.y}
+                  x2={v2.x}
+                  y2={v2.y}
+                  stroke={pal.fill}
+                  strokeWidth={7}
+                  strokeLinecap="round"
+                />
+                {isLongest && (
+                  <line
+                    x1={v1.x}
+                    y1={v1.y}
+                    x2={v2.x}
+                    y2={v2.y}
+                    stroke="#fde047"
+                    strokeWidth={4}
+                    strokeLinecap="round"
+                    className="longest-road-shimmer"
+                  />
+                )}
+              </g>
+            );
+          });
+        })}
+
+        {/* Legal Road Ghosts */}
+        {!previewOnly &&
+          Array.from(legalEdges).map((eId) => {
+            const [v1Id, v2Id] = board.edgeToVertices[eId];
+            const v1 = board.vertices[v1Id];
+            const v2 = board.vertices[v2Id];
+            const isHot = hoverEdge === eId;
+            return (
+              <g
+                key={`legal-e-${eId}`}
+                onClick={() => handleEdgeClick(eId)}
+                style={{ cursor: 'pointer' }}
+              >
+                <line
+                  x1={v1.x}
+                  y1={v1.y}
+                  x2={v2.x}
+                  y2={v2.y}
+                  stroke="transparent"
+                  strokeWidth={22}
+                />
+                <line
+                  x1={v1.x}
+                  y1={v1.y}
+                  x2={v2.x}
+                  y2={v2.y}
+                  stroke={isHot ? myPalette.fill : '#fde047'}
+                  strokeWidth={isHot ? 9 : 6}
+                  strokeLinecap="round"
+                  strokeDasharray={isHot ? undefined : '5 5'}
+                  opacity={isHot ? 0.92 : 0.6}
+                />
+              </g>
+            );
+          })}
+
+        {/* Settlements & Cities */}
+        {Object.values(gameState.players).flatMap((p) => {
+          const pal = COLOR_HEX[p.color];
+          return [
+            ...p.pieces.settlements.map((vId) => {
+              const v = board.vertices[vId];
+              return (
+                <g key={`set-${vId}`} transform={`translate(${v.x}, ${v.y})`}>
+                  <image
+                    href={assetManager.getUrl(`piece_settlement_${p.color}`)}
+                    x={-15}
+                    y={-16}
+                    width={30}
+                    height={30}
+                  />
+                  {uiSettings.colorblindMode && (
+                    <text
+                      x={0}
+                      y={5}
+                      textAnchor="middle"
+                      fontSize={10}
+                      fontWeight={900}
+                      fill={pal.text}
+                      stroke="#000"
+                      strokeWidth={0.6}
+                    >
+                      {pal.pattern}
+                    </text>
+                  )}
+                </g>
+              );
+            }),
+            ...p.pieces.cities.map((vId) => {
+              const v = board.vertices[vId];
+              return (
+                <g key={`city-${vId}`} transform={`translate(${v.x}, ${v.y})`}>
+                  <image
+                    href={assetManager.getUrl(`piece_city_${p.color}`)}
+                    x={-18}
+                    y={-19}
+                    width={36}
+                    height={36}
+                  />
+                  {uiSettings.colorblindMode && (
+                    <text
+                      x={0}
+                      y={6}
+                      textAnchor="middle"
+                      fontSize={11}
+                      fontWeight={900}
+                      fill={pal.text}
+                      stroke="#000"
+                      strokeWidth={0.6}
+                    >
+                      {pal.pattern}
+                    </text>
+                  )}
+                </g>
+              );
+            }),
+          ];
+        })}
+
+        {/* Legal Settlement / City Ghosts */}
+        {!previewOnly &&
+          Array.from(legalVertices).map((vId) => {
+            const v = board.vertices[vId];
+            const isHot = hoverVertex === vId;
+            return (
+              <g
+                key={`legal-v-${vId}`}
+                transform={`translate(${v.x}, ${v.y})`}
+                onClick={() => handleVertexClick(vId)}
+                style={{ cursor: 'pointer' }}
+              >
+                <circle r={18} fill="transparent" />
+                <circle
+                  r={isHot ? 11 : 7}
+                  fill={isHot ? myPalette.fill : 'rgba(250, 204, 21, 0.35)'}
+                  stroke="#fde047"
+                  strokeWidth={2.5}
+                />
+              </g>
+            );
+          })}
+
+        {!previewOnly &&
+          Array.from(legalCities).map((vId) => {
+            const v = board.vertices[vId];
+            const isHot = hoverVertex === vId;
+            return (
+              <g
+                key={`legal-c-${vId}`}
+                transform={`translate(${v.x}, ${v.y})`}
+                onClick={() => handleVertexClick(vId)}
+                style={{ cursor: 'pointer' }}
+              >
+                <circle
+                  r={isHot ? 18 : 15}
+                  fill="rgba(250, 204, 21, 0.2)"
+                  stroke="#fde047"
+                  strokeWidth={2.5}
+                  strokeDasharray="4 3"
+                />
+              </g>
+            );
+          })}
+      </svg>
+
+      {/* Zoom / Recenter controls */}
+      {!previewOnly && (
+        <div
+          style={{
+            position: 'absolute',
+            top: 10,
+            right: 10,
+            display: 'flex',
+            gap: 4,
+          }}
+        >
+          <button className="btn" onClick={() => setZoom((z) => Math.min(2.6, z * 1.2))} title="Zoom in">
+            +
+          </button>
+          <button className="btn" onClick={() => setZoom((z) => Math.max(0.75, z / 1.2))} title="Zoom out">
+            −
+          </button>
+          <button className="btn" onClick={recenter} title="Double-click board to recenter">
+            Center
+          </button>
+        </div>
+      )}
+
+      {/* Brief Confirm mini-popup for City & Road Building */}
+      {!previewOnly && confirmTarget && (
+        <div
+          className="wood-panel"
+          style={{
+            position: 'absolute',
+            top: 12,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            padding: '8px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            zIndex: 30,
+          }}
+        >
+          <span style={{ fontSize: 13, fontWeight: 600 }}>
+            {confirmTarget.kind === 'city' ? 'Upgrade settlement to City?' : 'Place free road here?'}
+          </span>
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              if (confirmTarget.kind === 'city') {
+                wsClient.sendAction({ type: 'buildCity', vertexId: confirmTarget.id });
+              } else {
+                wsClient.sendAction({ type: 'placeFreeRoad', edgeId: confirmTarget.id });
+              }
+              setConfirmTarget(null);
+            }}
+          >
+            Confirm
+          </button>
+          <button className="btn" onClick={() => setConfirmTarget(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
