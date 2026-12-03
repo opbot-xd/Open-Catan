@@ -29,44 +29,47 @@ export const VoiceBar: React.FC = () => {
   const outputs = devices.filter((d) => d.kind === 'audiooutput');
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, position: 'relative' }}>
+    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4, position: 'relative' }}>
       <button
         className={`btn ${voiceJoined ? 'btn-success' : ''}`}
-        style={{ padding: '5px 10px', fontSize: 12 }}
+        style={{ padding: '4px 8px', fontSize: 11 }}
         onClick={() => (voiceJoined ? voiceManager.leave() : void voiceManager.join())}
+        title={voiceJoined ? 'Leave voice chat' : 'Join voice chat'}
       >
-        {voiceJoined ? `🎙️ Voice (${voicePeers.length})` : '🎙️ Join Voice'}
+        {voiceJoined ? `🎙️ Leave (${voicePeers.length})` : '🎙️ Join Voice'}
+      </button>
+
+      <button
+        className={`btn ${voiceMuted ? 'btn-danger' : ''}`}
+        style={{ padding: '4px 7px', fontSize: 11 }}
+        onClick={() => voiceManager.toggleMute()}
+        title={voiceMuted ? 'Unmute microphone' : 'Mute microphone'}
+      >
+        {voiceMuted ? '🔇 Muted' : '🎤 Mic'}
+      </button>
+
+      <button
+        className={`btn ${voicePttEnabled ? (voicePttActive ? 'btn-success' : 'btn-primary') : ''}`}
+        style={{ padding: '4px 7px', fontSize: 11 }}
+        onClick={() => voiceManager.togglePttMode()}
+        title="Toggle Push-to-Talk mode (hold V to speak)"
+      >
+        {voicePttEnabled ? (voicePttActive ? 'PTT: LIVE' : 'PTT: V') : 'PTT'}
       </button>
 
       {voiceJoined && (
         <>
           <button
-            className={`btn ${voiceMuted ? 'btn-danger' : ''}`}
-            style={{ padding: '5px 8px', fontSize: 12 }}
-            onClick={() => voiceManager.toggleMute()}
-            title="Mute microphone"
-          >
-            {voiceMuted ? '🔇' : '🎤'}
-          </button>
-          <button
             className={`btn ${voiceDeafened ? 'btn-danger' : ''}`}
-            style={{ padding: '5px 8px', fontSize: 12 }}
+            style={{ padding: '4px 7px', fontSize: 11 }}
             onClick={() => voiceManager.toggleDeafen()}
             title="Deafen audio"
           >
             {voiceDeafened ? '🔕' : '🎧'}
           </button>
           <button
-            className={`btn ${voicePttEnabled ? (voicePttActive ? 'btn-success' : 'btn-primary') : ''}`}
-            style={{ padding: '5px 8px', fontSize: 11 }}
-            onClick={() => voiceManager.togglePttMode()}
-            title="Push-to-Talk mode (hold V)"
-          >
-            {voicePttEnabled ? (voicePttActive ? 'PTT ON' : 'Hold V') : 'PTT'}
-          </button>
-          <button
             className="btn"
-            style={{ padding: '5px 8px', fontSize: 12 }}
+            style={{ padding: '4px 7px', fontSize: 11 }}
             onClick={() => setShowDevices((s) => !s)}
             title="Audio devices & mic test"
           >
@@ -80,9 +83,11 @@ export const VoiceBar: React.FC = () => {
           className="wood-panel"
           style={{
             position: 'absolute',
-            top: 40,
-            right: 0,
+            top: '100%',
+            left: 0,
+            marginTop: 6,
             width: 260,
+            maxWidth: 'calc(100vw - 24px)',
             padding: 12,
             zIndex: 120,
             display: 'flex',
@@ -140,6 +145,10 @@ export const VoiceBar: React.FC = () => {
 export const VoiceTabPanel: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
   const selfId = useGameStore((s) => s.selfId);
+  const voiceJoined = useGameStore((s) => s.voiceJoined);
+  const voiceMuted = useGameStore((s) => s.voiceMuted);
+  const voicePttEnabled = useGameStore((s) => s.voicePttEnabled);
+  const voicePttActive = useGameStore((s) => s.voicePttActive);
   const voicePeers = useGameStore((s) => s.voicePeers);
   const speakingPeers = useGameStore((s) => s.speakingPeers);
   const peerVolumes = useGameStore((s) => s.peerVolumes);
@@ -147,15 +156,79 @@ export const VoiceTabPanel: React.FC = () => {
 
   if (!gameState) return null;
 
+  const setOpenMic = () => {
+    if (voiceMuted) voiceManager.toggleMute();
+    if (voicePttEnabled) voiceManager.togglePttMode();
+  };
+
+  const setPttMode = () => {
+    if (voiceMuted) voiceManager.toggleMute();
+    if (!voicePttEnabled) voiceManager.togglePttMode();
+  };
+
+  const setMutedMode = () => {
+    if (!voiceMuted) voiceManager.toggleMute();
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <VoiceBar />
-      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--parchment)', marginTop: 4 }}>
+      {/* Clear Mic Mode Selector */}
+      <div
+        style={{
+          padding: 8,
+          borderRadius: 8,
+          background: 'rgba(0,0,0,0.25)',
+          border: '1px solid rgba(255,255,255,0.1)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+        }}
+      >
+        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--parchment)' }}>
+          Mic Mode
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4 }}>
+          <button
+            className={`btn ${!voiceMuted && !voicePttEnabled ? 'btn-success' : ''}`}
+            style={{ padding: '4px 4px', fontSize: 11 }}
+            onClick={setOpenMic}
+          >
+            🎤 Open Mic
+          </button>
+          <button
+            className={`btn ${!voiceMuted && voicePttEnabled ? 'btn-primary' : ''}`}
+            style={{ padding: '4px 4px', fontSize: 11 }}
+            onClick={setPttMode}
+          >
+            PTT (V)
+          </button>
+          <button
+            className={`btn ${voiceMuted ? 'btn-danger' : ''}`}
+            style={{ padding: '4px 4px', fontSize: 11 }}
+            onClick={setMutedMode}
+          >
+            🔇 Muted
+          </button>
+        </div>
+        {voiceJoined && voicePttEnabled && !voiceMuted && (
+          <button
+            className={`btn ${voicePttActive ? 'btn-success' : 'btn-primary'}`}
+            style={{ width: '100%', padding: '7px 10px', fontSize: 12 }}
+            onPointerDown={() => voiceManager.setPttActive(true)}
+            onPointerUp={() => voiceManager.setPttActive(false)}
+            onPointerLeave={() => voiceManager.setPttActive(false)}
+          >
+            {voicePttActive ? '🎙️ Transmitting… (Release to Mute)' : 'Hold Here or Hold V to Talk'}
+          </button>
+        )}
+      </div>
+
+      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--parchment)' }}>
         In Voice ({voicePeers.length})
       </div>
       {voicePeers.length === 0 && (
         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-          Nobody is in voice yet. Click Join Voice to talk with the table.
+          Nobody is in voice yet. Click Join Voice above to talk with the table.
         </div>
       )}
       {voicePeers.map((vp) => {

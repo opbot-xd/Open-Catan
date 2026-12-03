@@ -285,13 +285,16 @@ export const GameTable: React.FC = () => {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
             gap: 6,
             padding: '6px 10px',
             borderBottom: '1px solid rgba(212, 168, 92, 0.2)',
           }}
         >
-          <VoiceBar />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <VoiceBar />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             {rttMs !== null && (
               <span style={{ fontSize: 10, color: rttMs < 80 ? '#4ade80' : '#facc15' }}>
                 {rttMs}ms
