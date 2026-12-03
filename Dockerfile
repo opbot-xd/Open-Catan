@@ -1,12 +1,12 @@
 FROM node:20-alpine AS builder
 WORKDIR /app
 
-COPY package.json package-lock.json* ./
+COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY packages/server/package.json packages/server/
 COPY packages/client/package.json packages/client/
 
-RUN npm ci || npm install
+RUN npm ci
 
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
@@ -30,13 +30,13 @@ COPY --from=builder /app/packages/server/dist packages/server/dist
 COPY --from=builder /app/packages/client/package.json packages/client/
 COPY --from=builder /app/packages/client/dist packages/client/dist
 
-RUN mkdir -p /data && chown -R node:node /app /data
+RUN mkdir -p /data && chown node:node /data
 USER node
 
 VOLUME /data
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:${PORT}/health || exit 1
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "packages/server/dist/index.js"]

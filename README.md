@@ -70,6 +70,22 @@ npm start
 
 ## Docker Deployment
 
+### Quick Start (Docker Compose)
+```bash
+# Optional: create .env to customize ROOM_CODE (defaults to "changeme")
+cp .env.example .env
+
+# Build and start in one command
+docker compose up -d --build
+```
+Then open `http://localhost:8080`. Game state is persisted automatically in the `catan_data` volume (`/data`).
+
+To stop:
+```bash
+docker compose down
+```
+
+### Plain Docker CLI
 ```bash
 # Build production image
 docker build -t private-catan .

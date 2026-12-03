@@ -1,0 +1,9 @@
+node_modules
+.git
+assets-src
+Struggle For Catan
+data
+.env
+packages/*/dist
+*.tsbuildinfo
+.DS_Store

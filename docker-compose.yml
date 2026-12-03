@@ -1,0 +1,26 @@
+services:
+  catan:
+    build: .
+    container_name: private-catan
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - catan_data:/data
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 8080
+      DATA_DIR: /data
+      ROOM_CODE: ${ROOM_CODE:-changeme}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      STUN_URLS: ${STUN_URLS:-stun:stun.l.google.com:19302}
+      TURN_URLS: ${TURN_URLS:-}
+      TURN_USERNAME: ${TURN_USERNAME:-}
+      TURN_CREDENTIAL: ${TURN_CREDENTIAL:-}
+      DEBUG_MIN_PLAYERS: ${DEBUG_MIN_PLAYERS:-3}
+
+volumes:
+  catan_data:
