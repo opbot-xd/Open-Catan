@@ -59,6 +59,9 @@ export class GameRoom {
   ) {
     if (restored) {
       this.state = restored.state;
+      this.state.settings.sbpAllowMaritime = true;
+      this.state.settings.sbpAllowPlayDevCards = true;
+      this.state.settings.balancedBoard = true;
       this.tokensByPlayerId = restored.tokensByPlayerId ?? {};
       this.chatHistory = restored.chatHistory ?? [];
       // Mark all seats disconnected on fresh boot until clients reconnect
@@ -415,6 +418,8 @@ export class GameRoom {
         const allPlayers = Object.values(this.state.players);
         if (allPlayers.length < this.state.settings.minPlayers) return;
         if (!allPlayers.every((p) => p.ready || p.isHost)) return;
+        this.state.settings.sbpAllowMaritime = true;
+        this.state.settings.sbpAllowPlayDevCards = true;
         this.launchNewGame();
         return;
       }

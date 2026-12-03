@@ -58,7 +58,7 @@ export function createDefaultSettings(boardSeed = 'catan-1', minPlayers = 3): Lo
     targetVP: 10,
     sbpEnabled: true,
     sbpDurationSec: 30,
-    sbpAllowMaritime: false,
+    sbpAllowMaritime: true,
     sbpAllowPlayDevCards: true,
     turnTimerSec: 0,
     balancedBoard: true,

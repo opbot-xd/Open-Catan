@@ -650,7 +650,7 @@ describe('Catan 5-6p Rules Engine', () => {
     expect(s.sbpQueue).toEqual(['p2', 'p3', 'p4']);
     expect(s.sbpQueue[s.sbpIndex]).toBe('p2');
 
-    // No trading in SBP when sbpAllowMaritime = false
+    // Player trading always blocked in SBP; maritime trade blocked when sbpAllowMaritime = false
     const noTrade = applyAction(s, 'p2', {
       type: 'offerTrade',
       toPlayerIds: null,
@@ -658,6 +658,7 @@ describe('Catan 5-6p Rules Engine', () => {
       get: { ore: 1 },
     });
     expect('error' in noTrade).toBe(true);
+    s.settings.sbpAllowMaritime = false;
     const noMar = applyAction(s, 'p2', {
       type: 'maritimeTrade',
       giveResource: 'lumber',
@@ -665,6 +666,7 @@ describe('Catan 5-6p Rules Engine', () => {
       getResource: 'ore',
     });
     expect('error' in noMar).toBe(true);
+    s.settings.sbpAllowMaritime = true;
 
     // Play dev card allowed when sbpAllowPlayDevCards = true
     expect(canAffordAnySbpAction(s, 'p2')).toBe(true);

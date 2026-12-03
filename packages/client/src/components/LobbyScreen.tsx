@@ -436,35 +436,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
                       ))}
                     </select>
                   </label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        disabled={!isHost}
-                        checked={gameState.settings.sbpAllowPlayDevCards}
-                        onChange={(e) =>
-                          wsClient.send({
-                            type: 'lobbySettings',
-                            settings: { sbpAllowPlayDevCards: e.target.checked },
-                          })
-                        }
-                      />
-                      <span>Allow Dev Cards</span>
-                    </label>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        disabled={!isHost}
-                        checked={gameState.settings.sbpAllowMaritime}
-                        onChange={(e) =>
-                          wsClient.send({
-                            type: 'lobbySettings',
-                            settings: { sbpAllowMaritime: e.target.checked },
-                          })
-                        }
-                      />
-                      <span>Maritime Trade</span>
-                    </label>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                    Allowed: Build, Buy &amp; Play Dev Cards, Bank / Harbor Trade. No player-to-player trading.
                   </div>
                 </div>
               )}

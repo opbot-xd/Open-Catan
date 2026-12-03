@@ -207,7 +207,9 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
         </div>
         {!isMyMain && (
           <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-            Only the active player in their main phase can propose trades.
+            {gameState.phase === 'sbp'
+              ? 'Player trading is disabled during Special Building Phase — use Bank / Harbor Trade below.'
+              : 'Only the active player in their main phase can propose trades.'}
           </div>
         )}
 
