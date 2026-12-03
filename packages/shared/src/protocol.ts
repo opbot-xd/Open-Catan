@@ -77,6 +77,7 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('rerollBoard'), seed: z.string().max(64).optional() }),
   z.object({ type: z.literal('startGame') }),
   z.object({ type: z.literal('rematch') }),
+  z.object({ type: z.literal('resetToLobby') }),
   z.object({
     type: z.literal('claimSeat'),
     roomCode: z.string(),

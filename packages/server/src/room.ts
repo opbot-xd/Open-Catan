@@ -429,6 +429,45 @@ export class GameRoom {
         return;
       }
 
+      case 'resetToLobby': {
+        if (this.state.phase === 'lobby' || !player.isHost) return;
+        const prevVersion = this.state.stateVersion;
+        const newSeed = crypto.randomBytes(4).toString('hex');
+        const nextLobby = createLobbyState({
+          ...this.state.settings,
+          boardSeed: newSeed,
+        });
+        nextLobby.stateVersion = prevVersion + 1;
+
+        const connectedPlayers = Object.values(this.state.players)
+          .filter((p) => p.connected)
+          .sort((a, b) => a.seatIndex - b.seatIndex);
+
+        const nextTokens: Record<string, string> = {};
+        connectedPlayers.forEach((p, idx) => {
+          const fresh = createPlayerState(p.id, idx, p.name, p.color, p.isHost);
+          fresh.connected = true;
+          fresh.autoCollect = p.autoCollect;
+          nextLobby.players[p.id] = fresh;
+          if (this.tokensByPlayerId[p.id]) {
+            nextTokens[p.id] = this.tokensByPlayerId[p.id];
+          }
+        });
+        if (!Object.values(nextLobby.players).some((p) => p.isHost)) {
+          const first = Object.values(nextLobby.players)[0];
+          if (first) first.isHost = true;
+        }
+
+        this.tokensByPlayerId = nextTokens;
+        this.state = nextLobby;
+        this.placeRobberOnDesert();
+        for (const t of this.discardTimers.values()) clearTimeout(t);
+        this.discardTimers.clear();
+        this.broadcastSnapshot();
+        void this.flushPersist();
+        return;
+      }
+
       case 'kickSeat': {
         const target = this.state.players[msg.seatId];
         if (!target || target.connected) return;

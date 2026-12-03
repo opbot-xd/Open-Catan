@@ -34,6 +34,7 @@ export const GameTable: React.FC = () => {
   const emojiBursts = useGameStore((s) => s.emojiBursts);
 
   const [showSettings, setShowSettings] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [volOpenFor, setVolOpenFor] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -384,6 +385,40 @@ export const GameTable: React.FC = () => {
             <div style={{ fontSize: 10, color: 'var(--text-muted)', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 6 }}>
               Shortcuts: Space (Roll/End), B (Build), T (Trade), D (Dev), V (PTT), Esc (Cancel)
             </div>
+            {gameState.players[selfId]?.isHost && (
+              <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 8 }}>
+                {!confirmReset ? (
+                  <button
+                    className="btn btn-danger"
+                    style={{ width: '100%', fontSize: 12 }}
+                    onClick={() => setConfirmReset(true)}
+                  >
+                    Reset Game to Lobby
+                  </button>
+                ) : (
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      className="btn btn-danger"
+                      style={{ flex: 1, fontSize: 11 }}
+                      onClick={() => {
+                        wsClient.send({ type: 'resetToLobby' });
+                        setConfirmReset(false);
+                        setShowSettings(false);
+                      }}
+                    >
+                      Confirm Reset
+                    </button>
+                    <button
+                      className="btn"
+                      style={{ fontSize: 11 }}
+                      onClick={() => setConfirmReset(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
