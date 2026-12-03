@@ -3,6 +3,7 @@ import { RESOURCES, type ClientGameState, type Resource } from '@catan/shared';
 import { assetManager } from '../../assets/assetManager.js';
 import { wsClient } from '../../net/wsClient.js';
 import { useGameStore } from '../../store/gameStore.js';
+import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
 
 export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameState }) => {
   const devModal = useGameStore((s) => s.devModal);
@@ -51,14 +52,14 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
               <select className="input" value={yop1} onChange={(e) => setYop1(e.target.value as Resource)}>
                 {RESOURCES.map((r) => (
                   <option key={r} value={r} disabled={gameState.bank[r] <= 0}>
-                    1st: {r} ({gameState.bank[r]} in bank)
+                    1st: {RESOURCE_LABEL[r]} ({gameState.bank[r]} in bank)
                   </option>
                 ))}
               </select>
               <select className="input" value={yop2} onChange={(e) => setYop2(e.target.value as Resource)}>
                 {RESOURCES.map((r) => (
                   <option key={r} value={r} disabled={gameState.bank[r] <= 0}>
-                    2nd: {r} ({gameState.bank[r]} in bank)
+                    2nd: {RESOURCE_LABEL[r]} ({gameState.bank[r]} in bank)
                   </option>
                 ))}
               </select>
@@ -105,13 +106,12 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
                 <button
                   key={r}
                   className="btn"
-                  style={{ textTransform: 'capitalize' }}
                   onClick={() => {
                     wsClient.sendAction({ type: 'playMonopoly', resource: r });
                     setDevModal('none');
                   }}
                 >
-                  {r}
+                  {RESOURCE_LABEL[r]}
                 </button>
               ))}
             </div>
@@ -173,7 +173,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
         >
           💰 {gameState.players[monopolyBanner.playerId]?.name ?? 'Player'} monopolized{' '}
           <span style={{ textTransform: 'uppercase', color: '#fde047' }}>
-            {monopolyBanner.resource}
+            {RESOURCE_LABEL[monopolyBanner.resource]}
           </span>{' '}
           and took {monopolyBanner.totalTaken} cards!
         </div>

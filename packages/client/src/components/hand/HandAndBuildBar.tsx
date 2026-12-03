@@ -13,6 +13,7 @@ import {
 import { assetManager } from '../../assets/assetManager.js';
 import { wsClient } from '../../net/wsClient.js';
 import { useGameStore } from '../../store/gameStore.js';
+import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
 
 interface HandAndBuildBarProps {
   gameState: ClientGameState;
@@ -70,7 +71,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
     : remRoads <= 0
       ? 'No roads left'
       : !hasResources(self.resources, BUILDING_COSTS.road)
-        ? 'Need 1 Lumber + 1 Brick'
+        ? 'Need 1 Wood + 1 Brick'
         : legalRoadsCount === 0
           ? 'No legal connected edges'
           : '';
@@ -80,7 +81,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
     : remSets <= 0
       ? 'No settlements left'
       : !hasResources(self.resources, BUILDING_COSTS.settlement)
-        ? 'Need 1 Lumber + 1 Brick + 1 Wool + 1 Grain'
+        ? 'Need 1 Wood + 1 Brick + 1 Sheep + 1 Grain'
         : legalSetsCount === 0
           ? 'No legal vertices'
           : '';
@@ -100,7 +101,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
     : gameState.devDeckCount <= 0
       ? 'Dev deck empty'
       : !hasResources(self.resources, BUILDING_COSTS.devCard)
-        ? 'Need 1 Ore + 1 Wool + 1 Grain'
+        ? 'Need 1 Ore + 1 Sheep + 1 Grain'
         : '';
 
   const totalPending = diceVisualSettled
@@ -145,13 +146,14 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
                 alignItems: 'center',
                 opacity: count > 0 ? 1 : 0.38,
               }}
-              title={`${r}: ${count}`}
+              title={`${RESOURCE_LABEL[r]}: ${count}`}
             >
               <img
                 src={assetManager.getUrl(`card_${r}`)}
-                alt={r}
+                alt={RESOURCE_LABEL[r]}
                 style={{
                   width: '100%',
+                  maxWidth: 64,
                   aspectRatio: '54 / 76',
                   objectFit: 'cover',
                   borderRadius: 6,
@@ -163,17 +165,17 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
                   position: 'absolute',
                   top: -4,
                   right: -4,
-                  minWidth: 18,
-                  height: 18,
+                  minWidth: 20,
+                  height: 20,
                   borderRadius: 999,
                   background: count > 0 ? '#eab308' : '#334155',
                   color: count > 0 ? '#1c1308' : '#e2e8f0',
-                  fontSize: 10,
+                  fontSize: 11,
                   fontWeight: 900,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  padding: '0 4px',
+                  padding: '0 5px',
                   boxShadow: '0 2px 4px rgba(0,0,0,0.5)',
                 }}
               >
@@ -245,28 +247,28 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
       )}
 
       {/* Build Buttons */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
         <button
           className={`btn ${buildMode === 'road' ? 'btn-primary' : ''}`}
-          style={{ padding: '5px 6px', fontSize: 11 }}
+          style={{ padding: '7px 8px', fontSize: 12.5 }}
           disabled={!!roadReason}
-          title={roadReason || 'Build Road (1 Lumber, 1 Brick)'}
+          title={roadReason || 'Build Road (1 Wood, 1 Brick)'}
           onClick={() => setBuildMode(buildMode === 'road' ? 'none' : 'road')}
         >
           🛣️ Road ({remRoads})
         </button>
         <button
           className={`btn ${buildMode === 'settlement' ? 'btn-primary' : ''}`}
-          style={{ padding: '5px 6px', fontSize: 11 }}
+          style={{ padding: '7px 8px', fontSize: 12.5 }}
           disabled={!!setReason}
-          title={setReason || 'Build Settlement (1 Lumber, 1 Brick, 1 Wool, 1 Grain)'}
+          title={setReason || 'Build Settlement (1 Wood, 1 Brick, 1 Sheep, 1 Grain)'}
           onClick={() => setBuildMode(buildMode === 'settlement' ? 'none' : 'settlement')}
         >
           🏠 Settle ({remSets})
         </button>
         <button
           className={`btn ${buildMode === 'city' ? 'btn-primary' : ''}`}
-          style={{ padding: '5px 6px', fontSize: 11 }}
+          style={{ padding: '7px 8px', fontSize: 12.5 }}
           disabled={!!cityReason}
           title={cityReason || 'Upgrade to City (3 Ore, 2 Grain)'}
           onClick={() => setBuildMode(buildMode === 'city' ? 'none' : 'city')}
@@ -275,9 +277,9 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
         </button>
         <button
           className="btn"
-          style={{ padding: '5px 6px', fontSize: 11 }}
+          style={{ padding: '7px 8px', fontSize: 12.5 }}
           disabled={!!devReason}
-          title={devReason || 'Buy Dev Card (1 Ore, 1 Wool, 1 Grain) — Shortcut: D'}
+          title={devReason || 'Buy Dev Card (1 Ore, 1 Sheep, 1 Grain) — Shortcut: D'}
           onClick={() => wsClient.sendAction({ type: 'buyDevCard' })}
         >
           📜 Dev Card
@@ -290,7 +292,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
           {totalPending > 0 && (
             <button
               className="btn btn-primary pulse-glow"
-              style={{ flex: 1, padding: '6px 8px', fontSize: 12 }}
+              style={{ flex: 1, padding: '8px 10px', fontSize: 13 }}
               onClick={() => wsClient.sendAction({ type: 'claimAll' })}
             >
               Collect (+{totalPending})
@@ -299,7 +301,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
           {isMyMain && (
             <button
               className="btn btn-success"
-              style={{ flex: 1, padding: '6px 8px', fontSize: 12 }}
+              style={{ flex: 1, padding: '8px 10px', fontSize: 13 }}
               onClick={() => wsClient.sendAction({ type: 'endTurn' })}
               title="Shortcut: Space"
             >
@@ -309,7 +311,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
           {isMySbp && (
             <button
               className="btn btn-primary"
-              style={{ flex: 1, padding: '6px 8px', fontSize: 12 }}
+              style={{ flex: 1, padding: '8px 10px', fontSize: 13 }}
               onClick={() => wsClient.sendAction({ type: 'passSbp' })}
               title="Shortcut: Space"
             >

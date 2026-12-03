@@ -12,6 +12,7 @@ import {
 import { assetManager } from '../../assets/assetManager.js';
 import { wsClient } from '../../net/wsClient.js';
 import { useGameStore } from '../../store/gameStore.js';
+import { RESOURCE_SHORT } from '../../utils/resourceLabels.js';
 
 export const COLOR_HEX: Record<PlayerColor, { fill: string; stroke: string; text: string; pattern: string }> = {
   red: { fill: '#dc2626', stroke: '#7f1d1d', text: '#ffffff', pattern: '▲' },
@@ -94,7 +95,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
       if (v.y < minY) minY = v.y;
       if (v.y > maxY) maxY = v.y;
     }
-    const pad = 76;
+    const pad = 96;
     return {
       x: minX - pad,
       y: minY - pad,
@@ -431,7 +432,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
             <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#000000" floodOpacity="0.65" />
           </filter>
           <clipPath id="port-circle-clip">
-            <circle cx="0" cy="0" r="16" />
+            <circle cx="0" cy="0" r="23" />
           </clipPath>
         </defs>
 
@@ -443,8 +444,8 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
           const midY = (v1.y + v2.y) / 2;
           const cx = midX + h.outwardNormal.x * 26;
           const cy = midY + h.outwardNormal.y * 26;
-          const ox = midX + h.outwardNormal.x * 52;
-          const oy = midY + h.outwardNormal.y * 52;
+          const ox = midX + h.outwardNormal.x * 69;
+          const oy = midY + h.outwardNormal.y * 69;
           const isGeneric = h.type === 'generic';
           const sailColor = isGeneric ? '#334155' : RESOURCE_COLOR[h.type as Resource];
 
@@ -477,32 +478,32 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
               {/* Circular central resource medallion (or ? medallion for 3:1) outside the ship circle */}
               {isGeneric ? (
                 <g transform={`translate(${ox}, ${oy})`}>
-                  <circle cx={0} cy={0} r={16} fill="#0f172a" stroke="#fbbf24" strokeWidth={2.4} />
+                  <circle cx={0} cy={0} r={23} fill="#0f172a" stroke="#fbbf24" strokeWidth={3} />
                   <text
                     x={0}
-                    y={7}
+                    y={10}
                     textAnchor="middle"
                     fill="#fde047"
                     fontFamily="system-ui, sans-serif"
                     fontWeight={900}
-                    fontSize={21}
+                    fontSize={28}
                   >
                     ?
                   </text>
                 </g>
               ) : (
                 <g transform={`translate(${ox}, ${oy})`}>
-                  <circle cx={0} cy={0} r={16} fill="#1c1308" />
+                  <circle cx={0} cy={0} r={23} fill="#1c1308" />
                   <image
                     href={assetManager.getUrl(RESOURCE_HEX_ART[h.type as Resource])}
-                    x={-24}
-                    y={-27}
-                    width={48}
-                    height={54}
+                    x={-34}
+                    y={-38}
+                    width={68}
+                    height={76}
                     preserveAspectRatio="xMidYMid slice"
                     clipPath="url(#port-circle-clip)"
                   />
-                  <circle cx={0} cy={0} r={16} fill="none" stroke="#fbbf24" strokeWidth={2.5} />
+                  <circle cx={0} cy={0} r={23} fill="none" stroke="#fbbf24" strokeWidth={3} />
                 </g>
               )}
             </g>
@@ -606,7 +607,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
                         fontSize={11}
                         fontWeight={800}
                       >
-                        +{amt} {res.slice(0, 3).toUpperCase()}
+                        +{amt} {RESOURCE_SHORT[res as Resource]}
                       </text>
                     </g>
                   ))}

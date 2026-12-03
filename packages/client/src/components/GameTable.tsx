@@ -20,7 +20,7 @@ import { DevCardModals } from './modals/DevCardModals.js';
 import { DiscardModal } from './modals/DiscardModal.js';
 import { GameOverModal } from './modals/GameOverModal.js';
 import { StealModal } from './modals/StealModal.js';
-import { VoiceBar, VoiceTabPanel } from './voice/VoiceBar.js';
+import { VoiceBar } from './voice/VoiceBar.js';
 
 export const GameTable: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
@@ -525,32 +525,32 @@ export const GameTable: React.FC = () => {
         {/* 2. Your Hand & Build Controls */}
         <HandAndBuildBar gameState={gameState} selfId={selfId} />
 
-        {/* 3. Dock Tabs (Trade / Bank / Voice — no Chat or Logs) */}
+        {/* 3. Dock Tabs (Trade / Bank — no Chat, Logs, or Voice tab) */}
         <div
           style={{
             display: 'flex',
             borderBottom: '1px solid rgba(212, 168, 92, 0.2)',
-            padding: '5px 8px',
-            gap: 4,
+            padding: '6px 10px',
+            gap: 6,
           }}
         >
-          {(['trade', 'bank', 'voice'] as const).map((tab) => (
+          {(['trade', 'bank'] as const).map((tab) => (
             <button
               key={tab}
               className={`btn ${dockTab === tab ? 'btn-primary' : ''}`}
-              style={{ flex: 1, padding: '4px 6px', fontSize: 11, textTransform: 'capitalize' }}
+              style={{ flex: 1, padding: '7px 10px', fontSize: 13, textTransform: 'capitalize' }}
               onClick={() => setDockTab(tab)}
             >
               {tab}
               {tab === 'trade' && incomingOfferCount > 0 && (
                 <span
                   style={{
-                    marginLeft: 4,
+                    marginLeft: 5,
                     background: '#ef4444',
                     color: '#fff',
                     borderRadius: 999,
-                    fontSize: 9,
-                    padding: '0 4px',
+                    fontSize: 10,
+                    padding: '0 5px',
                   }}
                 >
                   {incomingOfferCount}
@@ -560,10 +560,9 @@ export const GameTable: React.FC = () => {
           ))}
         </div>
 
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 10 }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 12 }}>
           {dockTab === 'trade' && <TradePanel gameState={gameState} selfId={selfId} />}
           {dockTab === 'bank' && <BankPanel gameState={gameState} />}
-          {dockTab === 'voice' && <VoiceTabPanel />}
         </div>
 
         {/* 4. Players List pinned at Bottom (no opponent VP or card counts revealed) */}
@@ -595,11 +594,11 @@ export const GameTable: React.FC = () => {
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 6,
-                  padding: '4px 8px',
+                  padding: '5px 10px',
                   borderRadius: 7,
                   border: `1.5px solid ${isAct ? '#fde047' : 'rgba(255,255,255,0.08)'}`,
                   background: isAct ? 'rgba(234, 179, 8, 0.14)' : 'rgba(0,0,0,0.22)',
-                  fontSize: 12,
+                  fontSize: 13,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>

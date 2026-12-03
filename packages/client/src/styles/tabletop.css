@@ -20,6 +20,9 @@
   --p-white: #e2e8f0;
   --p-green: #16a34a;
   --p-brown: #92400e;
+
+  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Cinzel', Georgia, 'Times New Roman', serif;
 }
 
 .high-contrast {
@@ -39,7 +42,10 @@ html, body, #root {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: tabular-nums;
   color: var(--text-main);
   background:
     radial-gradient(ellipse at center, rgba(64, 42, 26, 0.45) 0%, rgba(16, 11, 8, 0.95) 100%),
@@ -51,6 +57,15 @@ html, body, #root {
       transparent 11px
     ),
     var(--wood-dark);
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
 }
 
 /* Subtle paper-grain overlay */
@@ -151,7 +166,7 @@ html, body, #root {
 .game-shell {
   display: grid;
   grid-template-rows: 1fr;
-  grid-template-columns: 1fr 340px;
+  grid-template-columns: 1fr 440px;
   grid-template-areas:
     "board dock";
   width: 100%;
@@ -182,9 +197,15 @@ html, body, #root {
   border-bottom: none;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1280px) {
   .game-shell {
-    grid-template-columns: 1fr 290px;
+    grid-template-columns: 1fr 390px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .game-shell {
+    grid-template-columns: 1fr 330px;
   }
 }
 

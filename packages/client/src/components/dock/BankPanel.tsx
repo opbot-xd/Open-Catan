@@ -3,6 +3,7 @@ import { RESOURCES, type ClientGameState, type Resource } from '@catan/shared';
 import { assetManager } from '../../assets/assetManager.js';
 import { wsClient } from '../../net/wsClient.js';
 import { useGameStore } from '../../store/gameStore.js';
+import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
 
 interface BankPanelProps {
   gameState: ClientGameState;
@@ -57,11 +58,11 @@ export const BankPanel: React.FC<BankPanelProps> = ({ gameState }) => {
             >
               <img
                 src={assetManager.getUrl(`card_${r}`)}
-                alt={r}
+                alt={RESOURCE_LABEL[r]}
                 style={{ width: 34, height: 48, objectFit: 'cover', borderRadius: 4 }}
               />
               <div style={{ flex: 1 }}>
-                <div style={{ textTransform: 'capitalize', fontWeight: 700, fontSize: 13 }}>{r}</div>
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{RESOURCE_LABEL[r]}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                   {gameState.bank[r]} / 24
                 </div>

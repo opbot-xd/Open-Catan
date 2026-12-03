@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { RESOURCES, type Resource, type ResourceCounts } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
+import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
 
 interface DiscardModalProps {
   required: number;
@@ -62,8 +63,8 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                 background: 'rgba(0,0,0,0.3)',
               }}
             >
-              <span style={{ textTransform: 'capitalize', fontWeight: 600 }}>
-                {r} <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>(have {hand[r]})</span>
+              <span style={{ fontWeight: 600 }}>
+                {RESOURCE_LABEL[r]} <span style={{ color: 'var(--text-muted)', fontSize: 12 }}>(have {hand[r]})</span>
               </span>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <button className="btn" style={{ padding: '4px 10px' }} onClick={() => adjust(r, -1)}>

@@ -4,14 +4,19 @@ import { voiceManager } from '../../voice/voiceManager.js';
 import { COLOR_HEX } from '../board/CatanBoard.js';
 
 export const VoiceBar: React.FC = () => {
+  const gameState = useGameStore((s) => s.gameState);
+  const selfId = useGameStore((s) => s.selfId);
   const voiceJoined = useGameStore((s) => s.voiceJoined);
   const voiceMuted = useGameStore((s) => s.voiceMuted);
   const voiceDeafened = useGameStore((s) => s.voiceDeafened);
   const voicePttEnabled = useGameStore((s) => s.voicePttEnabled);
   const voicePttActive = useGameStore((s) => s.voicePttActive);
   const voicePeers = useGameStore((s) => s.voicePeers);
+  const speakingPeers = useGameStore((s) => s.speakingPeers);
+  const peerVolumes = useGameStore((s) => s.peerVolumes);
 
   const [showDevices, setShowDevices] = useState(false);
+  const [showRoster, setShowRoster] = useState(false);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [micLevel, setMicLevel] = useState(0);
 
@@ -43,6 +48,18 @@ export const VoiceBar: React.FC = () => {
         {voiceJoined ? `🎙️ Leave (${voicePeers.length})` : '🎙️ Join Voice'}
       </button>
 
+      <button
+        className={`btn ${showRoster ? 'btn-primary' : ''}`}
+        style={{ padding: '4px 7px', fontSize: 11 }}
+        onClick={() => {
+          setShowRoster((r) => !r);
+          setShowDevices(false);
+        }}
+        title="People in Voice"
+      >
+        👥 {voicePeers.length}
+      </button>
+
       {voiceJoined && (
         <>
           <button
@@ -72,14 +89,110 @@ export const VoiceBar: React.FC = () => {
             {voiceDeafened ? '🔕' : '🎧'}
           </button>
           <button
-            className="btn"
+            className={`btn ${showDevices ? 'btn-primary' : ''}`}
             style={{ padding: '4px 7px', fontSize: 11 }}
-            onClick={() => setShowDevices((s) => !s)}
+            onClick={() => {
+              setShowDevices((s) => !s);
+              setShowRoster(false);
+            }}
             title="Audio devices & mic test"
           >
             🎚️
           </button>
         </>
+      )}
+
+      {showRoster && (
+        <div
+          className="wood-panel"
+          style={{
+            position: 'absolute',
+            top: '100%',
+            left: 0,
+            marginTop: 6,
+            width: 245,
+            maxWidth: 'calc(100vw - 24px)',
+            padding: 10,
+            zIndex: 120,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+            fontSize: 12,
+          }}
+        >
+          <div style={{ fontWeight: 700, color: 'var(--parchment)' }}>
+            In Voice ({voicePeers.length})
+          </div>
+          {voicePeers.length === 0 ? (
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              Nobody is in voice yet.
+            </div>
+          ) : (
+            voicePeers.map((vp) => {
+              const p = gameState?.players[vp.playerId];
+              if (!p) return null;
+              const isMe = vp.playerId === selfId;
+              const speaking = !!speakingPeers[vp.playerId];
+              const vol = peerVolumes[vp.playerId] ?? 1;
+
+              return (
+                <div
+                  key={vp.playerId}
+                  style={{
+                    padding: '6px 8px',
+                    borderRadius: 7,
+                    background: 'rgba(0,0,0,0.28)',
+                    border: `1px solid ${speaking ? '#22c55e' : 'rgba(255,255,255,0.1)'}`,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                      <span
+                        style={{
+                          width: 9,
+                          height: 9,
+                          borderRadius: '50%',
+                          background: COLOR_HEX[p.color].fill,
+                          flexShrink: 0,
+                        }}
+                      />
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {p.name}{isMe ? ' (You)' : ''}
+                      </span>
+                    </div>
+                    <span style={{ flexShrink: 0 }}>
+                      {vp.muted ? '🔇' : '🎤'} {vp.deafened ? '🔕' : ''}
+                    </span>
+                  </div>
+                  {!isMe && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>Vol</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={vol}
+                        onChange={(e) => voiceManager.setPeerVolume(vp.playerId, Number(e.target.value))}
+                        style={{ flex: 1 }}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
       )}
 
       {showDevices && (
@@ -142,170 +255,6 @@ export const VoiceBar: React.FC = () => {
           </button>
         </div>
       )}
-    </div>
-  );
-};
-
-export const VoiceTabPanel: React.FC = () => {
-  const gameState = useGameStore((s) => s.gameState);
-  const selfId = useGameStore((s) => s.selfId);
-  const voiceJoined = useGameStore((s) => s.voiceJoined);
-  const voiceMuted = useGameStore((s) => s.voiceMuted);
-  const voicePttEnabled = useGameStore((s) => s.voicePttEnabled);
-  const voicePttActive = useGameStore((s) => s.voicePttActive);
-  const voicePeers = useGameStore((s) => s.voicePeers);
-  const speakingPeers = useGameStore((s) => s.speakingPeers);
-  const peerVolumes = useGameStore((s) => s.peerVolumes);
-  const peerStats = useGameStore((s) => s.peerStats);
-
-  if (!gameState) return null;
-
-  const setOpenMic = () => {
-    if (voiceMuted) voiceManager.toggleMute();
-    if (voicePttEnabled) voiceManager.togglePttMode();
-  };
-
-  const setPttMode = () => {
-    if (voiceMuted) voiceManager.toggleMute();
-    if (!voicePttEnabled) voiceManager.togglePttMode();
-  };
-
-  const setMutedMode = () => {
-    if (!voiceMuted) voiceManager.toggleMute();
-  };
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {!voiceJoined ? (
-        <button
-          className="btn btn-primary"
-          style={{ width: '100%', padding: '7px 10px', fontSize: 12 }}
-          onClick={() => void voiceManager.join()}
-        >
-          🎙️ Join Voice
-        </button>
-      ) : (
-        <div
-          style={{
-            padding: 8,
-            borderRadius: 8,
-            background: 'rgba(0,0,0,0.25)',
-            border: '1px solid rgba(255,255,255,0.1)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6,
-          }}
-        >
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--parchment)' }}>
-            Mic Mode
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4 }}>
-            <button
-              className={`btn ${!voiceMuted && !voicePttEnabled ? 'btn-success' : ''}`}
-              style={{ padding: '4px 4px', fontSize: 11 }}
-              onClick={setOpenMic}
-            >
-              🎤 Open Mic
-            </button>
-            <button
-              className={`btn ${!voiceMuted && voicePttEnabled ? 'btn-primary' : ''}`}
-              style={{ padding: '4px 4px', fontSize: 11 }}
-              onClick={setPttMode}
-            >
-              PTT (V)
-            </button>
-            <button
-              className={`btn ${voiceMuted ? 'btn-danger' : ''}`}
-              style={{ padding: '4px 4px', fontSize: 11 }}
-              onClick={setMutedMode}
-            >
-              🔇 Muted
-            </button>
-          </div>
-          {voicePttEnabled && !voiceMuted && (
-            <button
-              className={`btn ${voicePttActive ? 'btn-success' : 'btn-primary'}`}
-              style={{ width: '100%', padding: '7px 10px', fontSize: 12 }}
-              onPointerDown={() => voiceManager.setPttActive(true)}
-              onPointerUp={() => voiceManager.setPttActive(false)}
-              onPointerLeave={() => voiceManager.setPttActive(false)}
-            >
-              {voicePttActive ? '🎙️ Transmitting… (Release to Mute)' : 'Hold Here or Hold V to Talk'}
-            </button>
-          )}
-        </div>
-      )}
-
-      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--parchment)' }}>
-        In Voice ({voicePeers.length})
-      </div>
-      {voicePeers.length === 0 && (
-        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-          Nobody is in voice yet. Click Join Voice above to talk with the table.
-        </div>
-      )}
-      {voicePeers.map((vp) => {
-        const p = gameState.players[vp.playerId];
-        if (!p) return null;
-        const isMe = vp.playerId === selfId;
-        const speaking = !!speakingPeers[vp.playerId];
-        const stats = peerStats[vp.playerId];
-        const vol = peerVolumes[vp.playerId] ?? 1;
-
-        return (
-          <div
-            key={vp.playerId}
-            style={{
-              padding: 8,
-              borderRadius: 8,
-              background: 'rgba(0,0,0,0.25)',
-              border: `1px solid ${speaking ? '#22c55e' : 'rgba(255,255,255,0.1)'}`,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-              fontSize: 12,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span
-                  style={{
-                    width: 10,
-                    height: 10,
-                    borderRadius: '50%',
-                    background: COLOR_HEX[p.color].fill,
-                  }}
-                />
-                <strong>{p.name}{isMe ? ' (You)' : ''}</strong>
-              </div>
-              <span>
-                {vp.muted ? '🔇' : '🎤'} {vp.deafened ? '🔕' : ''}
-              </span>
-            </div>
-            {!isMe && (
-              <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Vol</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    value={vol}
-                    onChange={(e) => voiceManager.setPeerVolume(vp.playerId, Number(e.target.value))}
-                    style={{ flex: 1 }}
-                  />
-                </div>
-                {stats && (
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-                    RTT: {stats.rttMs} ms · Loss: {stats.packetLossPct}%
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        );
-      })}
     </div>
   );
 };

@@ -7,6 +7,7 @@ interface PeerEntry {
   makingOffer: boolean;
   ignoreOffer: boolean;
   isSettingRemoteAnswerPending: boolean;
+  pendingCandidates: RTCIceCandidateInit[];
   audioEl: HTMLAudioElement;
   gainNode: GainNode | null;
   analyser: AnalyserNode | null;
@@ -68,6 +69,11 @@ class VoiceManager {
   private monitorRaf = 0;
   private statsTimer: number | null = null;
   private micLevelListeners = new Set<(level: number) => void>();
+  private gestureUnlockBound = false;
+
+  private readonly onUserGesture = () => {
+    this.resumeRemoteAudio();
+  };
 
   constructor() {
     wsClient.setRtcListener((fromId, payload) => {
@@ -105,6 +111,7 @@ class VoiceManager {
         muted: store.voiceMuted,
         deafened: store.voiceDeafened,
       });
+      this.bindGestureUnlock();
       this.startLoops();
       this.syncPeers(useGameStore.getState().voicePeers);
     } catch (err) {
@@ -124,6 +131,7 @@ class VoiceManager {
       muted: store.voiceMuted,
       deafened: store.voiceDeafened,
     });
+    this.unbindGestureUnlock();
     this.stopLoops();
     for (const id of Array.from(this.peers.keys())) {
       this.closePeer(id);
@@ -288,13 +296,41 @@ class VoiceManager {
     }
   }
 
+  private bindGestureUnlock(): void {
+    if (this.gestureUnlockBound || typeof window === 'undefined') return;
+    this.gestureUnlockBound = true;
+    window.addEventListener('pointerdown', this.onUserGesture, true);
+    window.addEventListener('keydown', this.onUserGesture, true);
+  }
+
+  private unbindGestureUnlock(): void {
+    if (!this.gestureUnlockBound || typeof window === 'undefined') return;
+    this.gestureUnlockBound = false;
+    window.removeEventListener('pointerdown', this.onUserGesture, true);
+    window.removeEventListener('keydown', this.onUserGesture, true);
+  }
+
+  private resumeRemoteAudio(): void {
+    if (this.audioCtx?.state === 'suspended') {
+      void this.audioCtx.resume().catch(() => {});
+    }
+    for (const entry of this.peers.values()) {
+      if (entry.remoteStream && entry.audioEl.paused) {
+        void entry.audioEl.play().catch(() => {});
+      }
+    }
+  }
+
   private createPeer(peerId: string): PeerEntry {
     const s = useGameStore.getState();
     const pc = new RTCPeerConnection({ iceServers: s.iceServers });
     const audioEl = new Audio();
     audioEl.autoplay = true;
+    audioEl.setAttribute('playsinline', 'true');
+    audioEl.style.display = 'none';
     audioEl.muted = s.voiceDeafened;
     audioEl.volume = s.peerVolumes[peerId] ?? 1;
+    document.body?.appendChild(audioEl);
     if (this.outputDeviceId) {
       const el = audioEl as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
       void el.setSinkId?.(this.outputDeviceId).catch(() => {});
@@ -305,6 +341,7 @@ class VoiceManager {
       makingOffer: false,
       ignoreOffer: false,
       isSettingRemoteAnswerPending: false,
+      pendingCandidates: [],
       audioEl,
       gainNode: null,
       analyser: null,
@@ -321,8 +358,11 @@ class VoiceManager {
     }
 
     pc.ontrack = (ev) => {
+      const cur = useGameStore.getState();
       const stream = ev.streams[0] ?? new MediaStream([ev.track]);
       entry.remoteStream = stream;
+      entry.audioEl.muted = cur.voiceDeafened;
+      entry.audioEl.volume = cur.peerVolumes[peerId] ?? 1;
       entry.audioEl.srcObject = stream;
       void entry.audioEl.play().catch(() => {});
 
@@ -393,9 +433,20 @@ class VoiceManager {
         entry.ignoreOffer = !polite && offerCollision;
         if (entry.ignoreOffer) return;
 
+        if (offerCollision && polite && pc.signalingState !== 'stable') {
+          await pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
+        }
+
         entry.isSettingRemoteAnswerPending = description.type === 'answer';
         await pc.setRemoteDescription(description);
         entry.isSettingRemoteAnswerPending = false;
+
+        if (entry.pendingCandidates.length > 0) {
+          const queued = entry.pendingCandidates.splice(0);
+          for (const cand of queued) {
+            await pc.addIceCandidate(cand).catch(() => {});
+          }
+        }
 
         if (description.type === 'offer') {
           const answer = await pc.createAnswer();
@@ -408,6 +459,10 @@ class VoiceManager {
           });
         }
       } else if ('candidate' in payload && payload.candidate) {
+        if (!pc.remoteDescription) {
+          entry.pendingCandidates.push(payload.candidate);
+          return;
+        }
         try {
           await pc.addIceCandidate(payload.candidate);
         } catch (err) {
@@ -423,7 +478,9 @@ class VoiceManager {
     const entry = this.peers.get(peerId);
     if (!entry) return;
     entry.pc.close();
+    entry.audioEl.pause();
     entry.audioEl.srcObject = null;
+    entry.audioEl.remove();
     entry.sourceNode?.disconnect();
     this.peers.delete(peerId);
     useGameStore.getState().setSpeakingPeer(peerId, false);

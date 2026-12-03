@@ -12,6 +12,7 @@ import {
   type Resource,
   type VoicePeerInfo,
 } from '@catan/shared';
+import { RESOURCE_LABEL } from '../utils/resourceLabels.js';
 
 export interface ToastItem {
   id: string;
@@ -78,7 +79,7 @@ interface GameStore {
   // UI state
   buildMode: 'none' | 'road' | 'settlement' | 'city';
   confirmTarget: { kind: 'city' | 'freeRoad'; id: string } | null;
-  dockTab: 'trade' | 'bank' | 'voice';
+  dockTab: 'trade' | 'bank';
   devModal: 'none' | 'yearOfPlenty' | 'monopoly';
   tradeCounterTarget: string | null;
   toasts: ToastItem[];
@@ -181,7 +182,7 @@ function formatEventToText(ev: GameEvent, state: ClientGameState): { text: strin
       };
     case 'resourceClaimed':
       return {
-        text: `${name(ev.playerId)} claimed ${ev.amount} ${ev.resource}.`,
+        text: `${name(ev.playerId)} claimed ${ev.amount} ${RESOURCE_LABEL[ev.resource]}.`,
         color: color(ev.playerId),
       };
     case 'cardsDiscarded':
@@ -191,7 +192,7 @@ function formatEventToText(ev: GameEvent, state: ClientGameState): { text: strin
     case 'cardStolen':
       return {
         text: ev.resource
-          ? `${name(ev.thiefId)} stole ${ev.resource} from ${name(ev.victimId)}.`
+          ? `${name(ev.thiefId)} stole ${RESOURCE_LABEL[ev.resource]} from ${name(ev.victimId)}.`
           : `${name(ev.thiefId)} stole a card from ${name(ev.victimId)}.`,
         color: color(ev.thiefId),
       };
@@ -210,17 +211,17 @@ function formatEventToText(ev: GameEvent, state: ClientGameState): { text: strin
       return { text: `${name(ev.playerId)} played ${ev.cardType}.`, color: color(ev.playerId) };
     case 'yearOfPlentyTaken':
       return {
-        text: `${name(ev.playerId)} took ${ev.resources.join(' & ')} (Year of Plenty).`,
+        text: `${name(ev.playerId)} took ${ev.resources.map((r) => RESOURCE_LABEL[r]).join(' & ')} (Year of Plenty).`,
         color: color(ev.playerId),
       };
     case 'monopolyClaimed':
       return {
-        text: `${name(ev.playerId)} monopolized ${ev.resource} (+${ev.totalTaken}!).`,
+        text: `${name(ev.playerId)} monopolized ${RESOURCE_LABEL[ev.resource]} (+${ev.totalTaken}!).`,
         color: color(ev.playerId),
       };
     case 'maritimeTraded':
       return {
-        text: `${name(ev.playerId)} traded ${ev.giveAmount} ${ev.giveResource} for 1 ${ev.getResource}.`,
+        text: `${name(ev.playerId)} traded ${ev.giveAmount} ${RESOURCE_LABEL[ev.giveResource]} for 1 ${RESOURCE_LABEL[ev.getResource]}.`,
         color: color(ev.playerId),
       };
     case 'tradeAccepted':

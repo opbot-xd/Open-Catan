@@ -7,7 +7,9 @@ import {
   type Resource,
   type ResourceCounts,
 } from '@catan/shared';
+import { assetManager } from '../../assets/assetManager.js';
 import { wsClient } from '../../net/wsClient.js';
+import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
 import { COLOR_HEX } from '../board/CatanBoard.js';
 
 interface TradePanelProps {
@@ -79,7 +81,7 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
 
   const formatBundle = (b: Partial<ResourceCounts>) =>
     RESOURCES.filter((r) => (b[r] ?? 0) > 0)
-      .map((r) => `${b[r]} ${r}`)
+      .map((r) => `${b[r]} ${RESOURCE_LABEL[r]}`)
       .join(', ');
 
   return (
@@ -87,7 +89,7 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
       {/* Incoming Offers */}
       {incomingOffers.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ fontWeight: 700, fontSize: 13, color: '#fde047' }}>
+          <div style={{ fontWeight: 700, fontSize: 14, color: '#fde047' }}>
             Incoming Trade Offers
           </div>
           {incomingOffers.map((o) => {
@@ -98,14 +100,14 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
               <div
                 key={o.id}
                 style={{
-                  padding: 10,
+                  padding: 12,
                   borderRadius: 10,
                   background: 'rgba(234, 179, 8, 0.1)',
                   border: '1px solid rgba(234, 179, 8, 0.45)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 6,
-                  fontSize: 12,
+                  gap: 8,
+                  fontSize: 13,
                 }}
               >
                 <div style={{ fontWeight: 700 }}>
@@ -113,27 +115,27 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
                   <span style={{ color: '#4ade80' }}>{formatBundle(o.give)}</span>
                 </div>
                 <div>
-                  Wants: <span style={{ color: '#fca5a5' }}>{formatBundle(o.get)}</span>
+                  Wants: <span style={{ color: '#fca5a5', fontWeight: 600 }}>{formatBundle(o.get)}</span>
                 </div>
-                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <button
                     className="btn btn-success"
                     disabled={!canAfford}
-                    style={{ padding: '4px 10px', fontSize: 11 }}
+                    style={{ padding: '6px 14px', fontSize: 12.5 }}
                     onClick={() => wsClient.sendAction({ type: 'acceptTrade', offerId: o.id })}
                   >
                     Accept
                   </button>
                   <button
                     className="btn btn-danger"
-                    style={{ padding: '4px 10px', fontSize: 11 }}
+                    style={{ padding: '6px 14px', fontSize: 12.5 }}
                     onClick={() => wsClient.sendAction({ type: 'declineTrade', offerId: o.id })}
                   >
                     Decline
                   </button>
                   <button
                     className="btn"
-                    style={{ padding: '4px 8px', fontSize: 11 }}
+                    style={{ padding: '6px 10px', fontSize: 12.5 }}
                     disabled={isInterested}
                     onClick={() => wsClient.sendAction({ type: 'markTradeInterested', offerId: o.id })}
                   >
@@ -149,18 +151,18 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
       {/* Outgoing Offers */}
       {myOffers.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--parchment)' }}>
+          <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--parchment)' }}>
             Your Active Offers
           </div>
           {myOffers.map((o) => (
             <div
               key={o.id}
               style={{
-                padding: 8,
+                padding: 10,
                 borderRadius: 8,
                 background: 'rgba(0,0,0,0.3)',
                 border: '1px solid rgba(255,255,255,0.12)',
-                fontSize: 12,
+                fontSize: 13,
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
@@ -173,14 +175,14 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
                   <strong>{formatBundle(o.get)}</strong>
                 </div>
                 {o.interestedBy.length > 0 && (
-                  <div style={{ fontSize: 11, color: '#4ade80' }}>
+                  <div style={{ fontSize: 12, color: '#4ade80', marginTop: 2 }}>
                     👍 {o.interestedBy.map((id) => gameState.players[id]?.name).join(', ')}
                   </div>
                 )}
               </div>
               <button
                 className="btn btn-danger"
-                style={{ padding: '4px 8px', fontSize: 11 }}
+                style={{ padding: '6px 12px', fontSize: 12 }}
                 onClick={() => wsClient.sendAction({ type: 'cancelTrade', offerId: o.id })}
               >
                 Cancel
@@ -193,85 +195,157 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
       {/* Propose Player Trade */}
       <div
         style={{
-          padding: 10,
+          padding: 12,
           borderRadius: 10,
           background: 'rgba(0,0,0,0.25)',
           border: '1px solid rgba(255,255,255,0.1)',
           display: 'flex',
           flexDirection: 'column',
-          gap: 8,
+          gap: 10,
         }}
       >
-        <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--parchment)' }}>
+        <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--parchment)' }}>
           Propose Player Trade
         </div>
         {!isMyMain && (
-          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.35 }}>
             {gameState.phase === 'sbp'
               ? 'Player trading is disabled during Special Building Phase — use Bank / Harbor Trade below.'
               : 'Only the active player in their main phase can propose trades.'}
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 11 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
           <div>
-            <div style={{ fontWeight: 700, marginBottom: 4, color: '#fca5a5' }}>You Give</div>
-            {RESOURCES.map((r) => (
-              <div key={r} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 }}>
-                <span style={{ textTransform: 'capitalize' }}>{r}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <button
-                    className="btn"
-                    style={{ padding: '1px 6px', fontSize: 11 }}
-                    onClick={() => setGive((g) => ({ ...g, [r]: Math.max(0, g[r] - 1) }))}
-                  >
-                    −
-                  </button>
-                  <span style={{ width: 14, textAlign: 'center', fontWeight: 700 }}>{give[r]}</span>
-                  <button
-                    className="btn"
-                    style={{ padding: '1px 6px', fontSize: 11 }}
-                    disabled={give[r] >= self.resources[r]}
-                    onClick={() => setGive((g) => ({ ...g, [r]: g[r] + 1 }))}
-                  >
-                    +
-                  </button>
+            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6, color: '#fca5a5' }}>
+              You Give
+            </div>
+            {RESOURCES.map((r) => {
+              const val = give[r];
+              return (
+                <div
+                  key={r}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                    padding: '4px 6px',
+                    marginBottom: 5,
+                    borderRadius: 7,
+                    background: val > 0 ? 'rgba(234, 179, 8, 0.12)' : 'rgba(255,255,255,0.03)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <img
+                      src={assetManager.getUrl(`card_${r}`)}
+                      alt={r}
+                      style={{ width: 18, height: 25, objectFit: 'cover', borderRadius: 3, flexShrink: 0 }}
+                    />
+                    <span style={{ fontSize: 13.5, fontWeight: 600 }}>
+                      {RESOURCE_LABEL[r]}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                    <button
+                      className="btn"
+                      style={{ width: 30, height: 28, padding: 0, fontSize: 16, fontWeight: 800 }}
+                      onClick={() => setGive((g) => ({ ...g, [r]: Math.max(0, g[r] - 1) }))}
+                    >
+                      −
+                    </button>
+                    <span
+                      style={{
+                        minWidth: 22,
+                        textAlign: 'center',
+                        fontSize: 14,
+                        fontWeight: 800,
+                        color: val > 0 ? '#fde047' : 'var(--text-main)',
+                      }}
+                    >
+                      {val}
+                    </span>
+                    <button
+                      className="btn"
+                      style={{ width: 30, height: 28, padding: 0, fontSize: 16, fontWeight: 800 }}
+                      disabled={val >= self.resources[r]}
+                      onClick={() => setGive((g) => ({ ...g, [r]: g[r] + 1 }))}
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div>
-            <div style={{ fontWeight: 700, marginBottom: 4, color: '#86efac' }}>You Want</div>
-            {RESOURCES.map((r) => (
-              <div key={r} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 }}>
-                <span style={{ textTransform: 'capitalize' }}>{r}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <button
-                    className="btn"
-                    style={{ padding: '1px 6px', fontSize: 11 }}
-                    onClick={() => setGet((g) => ({ ...g, [r]: Math.max(0, g[r] - 1) }))}
-                  >
-                    −
-                  </button>
-                  <span style={{ width: 14, textAlign: 'center', fontWeight: 700 }}>{get[r]}</span>
-                  <button
-                    className="btn"
-                    style={{ padding: '1px 6px', fontSize: 11 }}
-                    onClick={() => setGet((g) => ({ ...g, [r]: g[r] + 1 }))}
-                  >
-                    +
-                  </button>
+            <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6, color: '#86efac' }}>
+              You Want
+            </div>
+            {RESOURCES.map((r) => {
+              const val = get[r];
+              return (
+                <div
+                  key={r}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                    padding: '4px 6px',
+                    marginBottom: 5,
+                    borderRadius: 7,
+                    background: val > 0 ? 'rgba(234, 179, 8, 0.12)' : 'rgba(255,255,255,0.03)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <img
+                      src={assetManager.getUrl(`card_${r}`)}
+                      alt={r}
+                      style={{ width: 18, height: 25, objectFit: 'cover', borderRadius: 3, flexShrink: 0 }}
+                    />
+                    <span style={{ fontSize: 13.5, fontWeight: 600 }}>
+                      {RESOURCE_LABEL[r]}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                    <button
+                      className="btn"
+                      style={{ width: 30, height: 28, padding: 0, fontSize: 16, fontWeight: 800 }}
+                      onClick={() => setGet((g) => ({ ...g, [r]: Math.max(0, g[r] - 1) }))}
+                    >
+                      −
+                    </button>
+                    <span
+                      style={{
+                        minWidth: 22,
+                        textAlign: 'center',
+                        fontSize: 14,
+                        fontWeight: 800,
+                        color: val > 0 ? '#fde047' : 'var(--text-main)',
+                      }}
+                    >
+                      {val}
+                    </span>
+                    <button
+                      className="btn"
+                      style={{ width: 30, height: 28, padding: 0, fontSize: 16, fontWeight: 800 }}
+                      onClick={() => setGet((g) => ({ ...g, [r]: g[r] + 1 }))}
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <select
             className="input"
-            style={{ flex: 1, fontSize: 12, padding: '5px 8px' }}
+            style={{ flex: 1, fontSize: 13, padding: '8px 10px' }}
             value={targetId}
             onChange={(e) => setTargetId(e.target.value)}
           >
@@ -291,7 +365,7 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
             className="btn btn-primary"
             disabled={!canSendOffer}
             onClick={sendOffer}
-            style={{ fontSize: 12, padding: '6px 12px' }}
+            style={{ fontSize: 13.5, padding: '8px 18px' }}
           >
             Send
           </button>
@@ -301,65 +375,66 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
       {/* Maritime Trade */}
       <div
         style={{
-          padding: 10,
+          padding: 12,
           borderRadius: 10,
           background: 'rgba(0,0,0,0.25)',
           border: '1px solid rgba(255,255,255,0.1)',
           display: 'flex',
           flexDirection: 'column',
-          gap: 8,
+          gap: 10,
         }}
       >
-        <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--parchment)' }}>
+        <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--parchment)' }}>
           Maritime / Harbor Trade
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
           {RESOURCES.map((r) => (
             <span
               key={r}
               style={{
-                fontSize: 11,
-                padding: '2px 7px',
+                fontSize: 12,
+                fontWeight: 600,
+                padding: '3px 9px',
                 borderRadius: 999,
                 background: rates[r] < 4 ? 'rgba(234, 179, 8, 0.2)' : 'rgba(255,255,255,0.08)',
                 border: `1px solid ${rates[r] < 4 ? '#eab308' : 'rgba(255,255,255,0.1)'}`,
-                textTransform: 'capitalize',
               }}
             >
-              {r}: {rates[r]}:1
+              {RESOURCE_LABEL[r]}: {rates[r]}:1
             </span>
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12 }}>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
           <select
             className="input"
-            style={{ flex: 1, padding: '5px 6px' }}
+            style={{ flex: 1, fontSize: 13, padding: '7px 8px' }}
             value={marGive}
             onChange={(e) => setMarGive(e.target.value as Resource)}
           >
             {RESOURCES.map((r) => (
               <option key={r} value={r}>
-                Give {rates[r]} {r}
+                Give {rates[r]} {RESOURCE_LABEL[r]}
               </option>
             ))}
           </select>
           <span>→</span>
           <select
             className="input"
-            style={{ flex: 1, padding: '5px 6px' }}
+            style={{ flex: 1, fontSize: 13, padding: '7px 8px' }}
             value={marGet}
             onChange={(e) => setMarGet(e.target.value as Resource)}
           >
             {RESOURCES.map((r) => (
               <option key={r} value={r}>
-                1 {r} ({gameState.bank[r]})
+                1 {RESOURCE_LABEL[r]} ({gameState.bank[r]})
               </option>
             ))}
           </select>
         </div>
         <button
           className="btn btn-primary"
+          style={{ padding: '8px 12px', fontSize: 13.5 }}
           disabled={
             !canMaritime ||
             marGive === marGet ||
@@ -375,7 +450,7 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
             })
           }
         >
-          Trade {rates[marGive]} {marGive} → 1 {marGet}
+          Trade {rates[marGive]} {RESOURCE_LABEL[marGive]} → 1 {RESOURCE_LABEL[marGet]}
         </button>
       </div>
     </div>
