@@ -86,7 +86,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
       if (v.y < minY) minY = v.y;
       if (v.y > maxY) maxY = v.y;
     }
-    const pad = 54;
+    const pad = 76;
     return {
       x: minX - pad,
       y: minY - pad,
@@ -430,18 +430,43 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
           const v2 = board.vertices[h.v2];
           const midX = (v1.x + v2.x) / 2;
           const midY = (v1.y + v2.y) / 2;
-          const hx = midX + h.outwardNormal.x * 33;
-          const hy = midY + h.outwardNormal.y * 33;
+          const cx = midX + h.outwardNormal.x * 26;
+          const cy = midY + h.outwardNormal.y * 26;
+          const ox = midX + h.outwardNormal.x * 55;
+          const oy = midY + h.outwardNormal.y * 55;
           const isGeneric = h.type === 'generic';
+          const sailColor = isGeneric ? '#334155' : RESOURCE_COLOR[h.type as Resource];
+
           return (
             <g key={h.id} filter="url(#token-shadow)">
-              <line x1={v1.x} y1={v1.y} x2={hx} y2={hy} stroke="#78350f" strokeWidth={5.5} strokeLinecap="round" />
-              <line x1={v2.x} y1={v2.y} x2={hx} y2={hy} stroke="#78350f" strokeWidth={5.5} strokeLinecap="round" />
-              <line x1={v1.x} y1={v1.y} x2={hx} y2={hy} stroke="#d97706" strokeWidth={2.5} strokeLinecap="round" />
-              <line x1={v2.x} y1={v2.y} x2={hx} y2={hy} stroke="#d97706" strokeWidth={2.5} strokeLinecap="round" />
+              <line x1={v1.x} y1={v1.y} x2={cx} y2={cy} stroke="#78350f" strokeWidth={5.5} strokeLinecap="round" />
+              <line x1={v2.x} y1={v2.y} x2={cx} y2={cy} stroke="#78350f" strokeWidth={5.5} strokeLinecap="round" />
+              <line x1={v1.x} y1={v1.y} x2={cx} y2={cy} stroke="#d97706" strokeWidth={2.4} strokeLinecap="round" />
+              <line x1={v2.x} y1={v2.y} x2={cx} y2={cy} stroke="#d97706" strokeWidth={2.4} strokeLinecap="round" />
+
+              {/* Classic parchment ship circle + high-contrast dark rate pill */}
+              <g transform={`translate(${cx}, ${cy})`}>
+                <circle cx={0} cy={0} r={18} fill="#fef3c7" stroke="#78350f" strokeWidth={2.8} />
+                <path d="M-11,2 L11,2 L7,9 L-7,9 Z" fill="#78350f" />
+                <path d="M-1,-13 L-1,1 L10,-3 Z" fill={sailColor} />
+                <rect x={-14} y={9} width={28} height={13} rx={6.5} fill="#0f172a" stroke="#fbbf24" strokeWidth={1.4} />
+                <text
+                  x={0}
+                  y={18.8}
+                  textAnchor="middle"
+                  fill="#fde047"
+                  fontFamily="system-ui, sans-serif"
+                  fontWeight={900}
+                  fontSize={9.5}
+                >
+                  {isGeneric ? '3:1' : '2:1'}
+                </text>
+              </g>
+
+              {/* Resource card (or ? medallion for generic) cleanly outside the circle */}
               {isGeneric ? (
-                <g transform={`translate(${hx}, ${hy})`}>
-                  <circle cx={0} cy={-2} r={22} fill="#0f172a" stroke="#fbbf24" strokeWidth={3} />
+                <g transform={`translate(${ox}, ${oy})`}>
+                  <circle cx={0} cy={0} r={13} fill="#0f172a" stroke="#fbbf24" strokeWidth={2.2} />
                   <text
                     x={0}
                     y={6}
@@ -449,46 +474,22 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
                     fill="#fde047"
                     fontFamily="system-ui, sans-serif"
                     fontWeight={900}
-                    fontSize={27}
+                    fontSize={18}
                   >
                     ?
                   </text>
-                  <rect x={-18} y={13} width={36} height={16} rx={8} fill="#111827" stroke="#fbbf24" strokeWidth={1.8} />
-                  <text
-                    x={0}
-                    y={24.5}
-                    textAnchor="middle"
-                    fill="#ffffff"
-                    fontFamily="system-ui, sans-serif"
-                    fontWeight={900}
-                    fontSize={11}
-                  >
-                    3:1
-                  </text>
                 </g>
               ) : (
-                <g transform={`translate(${hx}, ${hy})`}>
-                  <rect x={-19} y={-26} width={38} height={50} rx={6} fill="#1c1308" stroke="#fbbf24" strokeWidth={2.6} />
+                <g transform={`translate(${ox}, ${oy})`}>
+                  <rect x={-15} y={-20} width={30} height={40} rx={4.5} fill="#1c1308" stroke="#fbbf24" strokeWidth={2} />
                   <image
                     href={assetManager.getUrl(`card_${h.type}`)}
-                    x={-17}
-                    y={-24}
-                    width={34}
-                    height={46}
+                    x={-14}
+                    y={-19}
+                    width={28}
+                    height={38}
                     preserveAspectRatio="xMidYMid slice"
                   />
-                  <rect x={-18} y={14} width={36} height={16} rx={8} fill="#0f172a" stroke="#fbbf24" strokeWidth={1.8} />
-                  <text
-                    x={0}
-                    y={25.5}
-                    textAnchor="middle"
-                    fill="#fde047"
-                    fontFamily="system-ui, sans-serif"
-                    fontWeight={900}
-                    fontSize={11}
-                  >
-                    2:1
-                  </text>
                 </g>
               )}
             </g>
