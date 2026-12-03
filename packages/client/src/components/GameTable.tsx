@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { canAffordAnySbpAction, computeTotalVP } from '@catan/shared';
+import { canAffordAnySbpAction, computeTotalVP, RESOURCES, type Resource } from '@catan/shared';
 import { wsClient } from '../net/wsClient.js';
 import { useGameStore } from '../store/gameStore.js';
 import {
@@ -9,6 +9,7 @@ import {
   subscribeFullscreen,
   toggleAppFullscreen,
 } from '../utils/fullscreen.js';
+import { RESOURCE_LABEL } from '../utils/resourceLabels.js';
 import { voiceManager } from '../voice/voiceManager.js';
 import { CatanBoard, COLOR_HEX } from './board/CatanBoard.js';
 import { DiceTray3D } from './dice/DiceTray3D.js';
@@ -37,6 +38,7 @@ export const GameTable: React.FC = () => {
   const voicePeers = useGameStore((s) => s.voicePeers);
   const peerVolumes = useGameStore((s) => s.peerVolumes);
   const diceVisualSettled = useGameStore((s) => s.diceVisualSettled);
+  const turnCollections = useGameStore((s) => s.turnCollections);
 
   const [showSettings, setShowSettings] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -113,6 +115,26 @@ export const GameTable: React.FC = () => {
     sbpNoBuildsNudge = !hasPending && !canAffordAnySbpAction(synthState, selfId);
   }
 
+  const collectedEntries = gameState.turnOrder
+    .map((pId) => {
+      const player = gameState.players[pId];
+      const col = turnCollections[pId];
+      if (!player || !col) return null;
+      const items = RESOURCES.filter((r) => (col[r] ?? 0) > 0).map(
+        (r) => `+${col[r]} ${RESOURCE_LABEL[r]}`,
+      );
+      if (items.length === 0) return null;
+      return { playerId: pId, player, summary: items.join(', ') };
+    })
+    .filter((x): x is { playerId: string; player: (typeof gameState.players)[string]; summary: string } => x !== null);
+
+  const largestArmyHolderPlayer = gameState.largestArmyHolder
+    ? gameState.players[gameState.largestArmyHolder]
+    : null;
+  const longestRoadHolderPlayer = gameState.longestRoadHolder
+    ? gameState.players[gameState.longestRoadHolder]
+    : null;
+
   return (
     <div className="game-shell">
       <FlyingCardsLayer />
@@ -162,6 +184,275 @@ export const GameTable: React.FC = () => {
           </div>
         )}
 
+        {/* Top-Left Players & Turn Box */}
+        <div
+          className="wood-panel"
+          style={{
+            position: 'absolute',
+            top: 12,
+            left: 12,
+            width: 274,
+            padding: '9px 11px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+            zIndex: 25,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+              paddingBottom: 4,
+              borderBottom: '1px solid rgba(212, 168, 92, 0.22)',
+            }}
+          >
+            <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--parchment)' }}>
+              Players
+            </span>
+            <span
+              style={{
+                fontSize: 11.5,
+                fontWeight: 700,
+                color: isMe ? '#fde047' : 'var(--text-muted)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {gameState.phase === 'gameover'
+                ? 'Game Over'
+                : `${isMe ? 'Your Turn' : activePlayer?.name ?? 'Turn'}${remainingSec !== null ? ` · ${remainingSec}s` : ''}`}
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+            {gameState.turnOrder.map((pId) => {
+              const p = gameState.players[pId];
+              if (!p) return null;
+              const pal = COLOR_HEX[p.color];
+              const isAct = pId === activeId;
+              const speaking = !!speakingPeers[pId];
+              const inVoice = voicePeers.some((vp) => vp.playerId === pId);
+              const publicVP =
+                p.pieces.settlements.length +
+                p.pieces.cities.length * 2 +
+                (gameState.longestRoadHolder === pId ? 2 : 0) +
+                (gameState.largestArmyHolder === pId ? 2 : 0);
+              const myHiddenVP = pId === selfId ? Math.max(0, myTotalVP - publicVP) : 0;
+
+              return (
+                <div
+                  key={pId}
+                  style={{
+                    position: 'relative',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 6,
+                    padding: '5px 9px',
+                    borderRadius: 7,
+                    border: `1.5px solid ${isAct ? '#fde047' : 'rgba(255,255,255,0.08)'}`,
+                    background: isAct ? 'rgba(234, 179, 8, 0.16)' : 'rgba(0,0,0,0.22)',
+                    fontSize: 13,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+                    <span
+                      style={{
+                        width: 11,
+                        height: 11,
+                        borderRadius: '50%',
+                        background: pal.fill,
+                        border: `1.5px solid ${pal.stroke}`,
+                        boxShadow: speaking ? '0 0 0 2.5px #22c55e' : undefined,
+                        flexShrink: 0,
+                      }}
+                    />
+                    {pId === selfId && editingName ? (
+                      <input
+                        className="input"
+                        style={{ padding: '1px 4px', width: 100, fontSize: 12 }}
+                        defaultValue={p.name}
+                        autoFocus
+                        maxLength={24}
+                        onBlur={(e) => {
+                          const v = e.target.value.trim();
+                          if (v && v !== p.name) wsClient.send({ type: 'setName', name: v });
+                          setEditingName(false);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                        }}
+                      />
+                    ) : (
+                      <span
+                        style={{
+                          fontWeight: isAct || pId === selfId ? 700 : 600,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                          cursor: pId === selfId ? 'pointer' : undefined,
+                        }}
+                        onClick={() => pId === selfId && setEditingName(true)}
+                        title={pId === selfId ? 'Click to rename' : undefined}
+                      >
+                        {p.name}{pId === selfId ? ' (You)' : ''}
+                      </span>
+                    )}
+                    <span
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: '50%',
+                        background: p.connected ? '#22c55e' : '#ef4444',
+                        flexShrink: 0,
+                      }}
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, flexShrink: 0 }}>
+                    <span
+                      style={{ color: '#fde047', fontWeight: 800 }}
+                      title={
+                        pId === selfId && myHiddenVP > 0
+                          ? `Public VP: ${publicVP} (+${myHiddenVP} hidden VP cards)`
+                          : 'Public Victory Points (excludes hidden dev card VPs)'
+                      }
+                    >
+                      ★{publicVP}
+                      {pId === selfId && myHiddenVP > 0 ? `+${myHiddenVP}` : ''}
+                    </span>
+                    <span
+                      style={{ color: '#cbd5e1', fontWeight: 700 }}
+                      title="Development cards held"
+                    >
+                      📜{p.devCardCount}
+                    </span>
+                    {gameState.longestRoadHolder === pId && <span title="Longest Road">🏆LR</span>}
+                    {gameState.largestArmyHolder === pId && <span title="Largest Army">🛡️LA</span>}
+                    {isAct && remainingSec !== null && (
+                      <span
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          color: remainingSec <= 10 ? '#f87171' : '#fde047',
+                        }}
+                      >
+                        {remainingSec}s
+                      </span>
+                    )}
+                    {pId !== selfId && inVoice && (
+                      <button
+                        type="button"
+                        onClick={() => setVolOpenFor((cur) => (cur === pId ? null : pId))}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          cursor: 'pointer',
+                          color: 'inherit',
+                          fontSize: 12,
+                        }}
+                        title="Adjust player voice volume"
+                      >
+                        🔊
+                      </button>
+                    )}
+                  </div>
+
+                  {volOpenFor === pId && (
+                    <div
+                      className="wood-panel"
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: '100%',
+                        marginLeft: 6,
+                        padding: '6px 10px',
+                        zIndex: 95,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 12,
+                      }}
+                    >
+                      <span>Vol</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={peerVolumes[pId] ?? 1}
+                        onChange={(e) => voiceManager.setPeerVolume(pId, Number(e.target.value))}
+                        style={{ width: 85 }}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Largest Army & Longest Road Summary */}
+          <div
+            style={{
+              marginTop: 2,
+              paddingTop: 6,
+              borderTop: '1px solid rgba(212, 168, 92, 0.22)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 4,
+              fontSize: 12,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+              <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>🛡️ Largest Army</span>
+              {largestArmyHolderPlayer ? (
+                <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700, color: '#fde047' }}>
+                  <span
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      background: COLOR_HEX[largestArmyHolderPlayer.color].fill,
+                      border: `1px solid ${COLOR_HEX[largestArmyHolderPlayer.color].stroke}`,
+                    }}
+                  />
+                  <span>
+                    {largestArmyHolderPlayer.name} ({gameState.largestArmyCount})
+                  </span>
+                </span>
+              ) : (
+                <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>N/A</span>
+              )}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+              <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>🏆 Longest Road</span>
+              {longestRoadHolderPlayer ? (
+                <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700, color: '#fde047' }}>
+                  <span
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      background: COLOR_HEX[longestRoadHolderPlayer.color].fill,
+                      border: `1px solid ${COLOR_HEX[longestRoadHolderPlayer.color].stroke}`,
+                    }}
+                  />
+                  <span>
+                    {longestRoadHolderPlayer.name} ({gameState.longestRoadLength})
+                  </span>
+                </span>
+              ) : (
+                <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>N/A</span>
+              )}
+            </div>
+          </div>
+        </div>
+
         {/* Phase Banners */}
         {gameState.phase === 'setup' && gameState.setup && (
           <div
@@ -169,11 +460,13 @@ export const GameTable: React.FC = () => {
             style={{
               position: 'absolute',
               top: 12,
-              left: 12,
-              padding: '8px 14px',
-              fontSize: 13,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              padding: '8px 16px',
+              fontSize: 13.5,
               fontWeight: 600,
               borderColor: isMe ? 'var(--gold)' : undefined,
+              zIndex: 35,
             }}
           >
             {isMe
@@ -284,6 +577,60 @@ export const GameTable: React.FC = () => {
             Turn Order: {gameState.turnOrder.map((id) => gameState.players[id]?.name).join(' → ')}
           </div>
         )}
+
+        {/* Per-Turn Collection Announcement */}
+        {diceVisualSettled &&
+          !showTurnReveal &&
+          gameState.phase !== 'setup' &&
+          gameState.phase !== 'lobby' &&
+          collectedEntries.length > 0 && (
+            <div
+              className="wood-panel"
+              style={{
+                position: 'absolute',
+                bottom: 12,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                zIndex: 25,
+                padding: '7px 14px',
+                maxWidth: 'calc(100% - 520px)',
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                gap: 8,
+                fontSize: 13,
+              }}
+            >
+              <span style={{ fontWeight: 700, color: '#fde047' }}>Collected:</span>
+              {collectedEntries.map(({ playerId, player, summary }) => (
+                <span
+                  key={playerId}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    background: 'rgba(0, 0, 0, 0.3)',
+                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      background: COLOR_HEX[player.color].fill,
+                      border: `1px solid ${COLOR_HEX[player.color].stroke}`,
+                    }}
+                  />
+                  <strong>{player.name}:</strong>
+                  <span style={{ color: '#e2e8f0' }}>{summary}</span>
+                </span>
+              ))}
+            </div>
+          )}
 
         {/* Left-bottom 3D Dice Tray */}
         <DiceTray3D
@@ -430,6 +777,16 @@ export const GameTable: React.FC = () => {
             }}
           >
             <div style={{ fontWeight: 700, color: 'var(--parchment)' }}>Table Settings</div>
+            {self && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={self.autoCollect}
+                  onChange={(e) => wsClient.send({ type: 'setAutoCollect', autoCollect: e.target.checked })}
+                />
+                Auto-collect dice resources
+              </label>
+            )}
             <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <input
                 type="checkbox"
@@ -560,185 +917,9 @@ export const GameTable: React.FC = () => {
           ))}
         </div>
 
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 12 }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 14 }}>
           {dockTab === 'trade' && <TradePanel gameState={gameState} selfId={selfId} />}
-          {dockTab === 'bank' && <BankPanel gameState={gameState} />}
-        </div>
-
-        {/* 4. Players List pinned at Bottom (no opponent VP or card counts revealed) */}
-        <div
-          style={{
-            borderTop: '1px solid rgba(212, 168, 92, 0.25)',
-            padding: '6px 8px',
-            background: 'rgba(0, 0, 0, 0.28)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 4,
-          }}
-        >
-          {gameState.turnOrder.map((pId) => {
-            const p = gameState.players[pId];
-            if (!p) return null;
-            const pal = COLOR_HEX[p.color];
-            const isAct = pId === activeId;
-            const speaking = !!speakingPeers[pId];
-            const hasPendingClaims = p.pendingClaimCount > 0 && (pId !== selfId || diceVisualSettled);
-            const inVoice = voicePeers.some((vp) => vp.playerId === pId);
-
-            return (
-              <div
-                key={pId}
-                style={{
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 6,
-                  padding: '5px 10px',
-                  borderRadius: 7,
-                  border: `1.5px solid ${isAct ? '#fde047' : 'rgba(255,255,255,0.08)'}`,
-                  background: isAct ? 'rgba(234, 179, 8, 0.14)' : 'rgba(0,0,0,0.22)',
-                  fontSize: 13,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
-                  <span
-                    style={{
-                      width: 11,
-                      height: 11,
-                      borderRadius: '50%',
-                      background: pal.fill,
-                      border: `1.5px solid ${pal.stroke}`,
-                      boxShadow: speaking ? '0 0 0 2.5px #22c55e' : undefined,
-                      flexShrink: 0,
-                    }}
-                  />
-                  {pId === selfId && editingName ? (
-                    <input
-                      className="input"
-                      style={{ padding: '1px 4px', width: 100, fontSize: 12 }}
-                      defaultValue={p.name}
-                      autoFocus
-                      maxLength={24}
-                      onBlur={(e) => {
-                        const v = e.target.value.trim();
-                        if (v && v !== p.name) wsClient.send({ type: 'setName', name: v });
-                        setEditingName(false);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                      }}
-                    />
-                  ) : (
-                    <span
-                      style={{
-                        fontWeight: isAct || pId === selfId ? 700 : 600,
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        cursor: pId === selfId ? 'pointer' : undefined,
-                      }}
-                      onClick={() => pId === selfId && setEditingName(true)}
-                      title={pId === selfId ? 'Click to rename' : undefined}
-                    >
-                      {p.name}{pId === selfId ? ' (You)' : ''}
-                    </span>
-                  )}
-                  <span
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: '50%',
-                      background: p.connected ? '#22c55e' : '#ef4444',
-                      flexShrink: 0,
-                    }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, flexShrink: 0 }}>
-                  {pId === selfId && (
-                    <span style={{ color: '#fde047', fontWeight: 800 }} title="Your Victory Points">
-                      ★{myTotalVP}
-                    </span>
-                  )}
-                  {gameState.longestRoadHolder === pId && <span title="Longest Road">🏆LR</span>}
-                  {gameState.largestArmyHolder === pId && <span title="Largest Army">🛡️LA</span>}
-                  {hasPendingClaims && (
-                    <span
-                      title="Has unclaimed dice resources"
-                      style={{
-                        background: '#eab308',
-                        color: '#1c1308',
-                        borderRadius: 999,
-                        fontSize: 9,
-                        fontWeight: 900,
-                        padding: '1px 5px',
-                      }}
-                    >
-                      +{p.pendingClaimCount}
-                    </span>
-                  )}
-                  {isAct && remainingSec !== null && (
-                    <span
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 800,
-                        color: remainingSec <= 10 ? '#f87171' : '#fde047',
-                      }}
-                    >
-                      {remainingSec}s
-                    </span>
-                  )}
-                  {pId !== selfId && inVoice && (
-                    <button
-                      type="button"
-                      onClick={() => setVolOpenFor((cur) => (cur === pId ? null : pId))}
-                      style={{
-                        background: 'none',
-                        border: 'none',
-                        padding: 0,
-                        cursor: 'pointer',
-                        color: 'inherit',
-                        fontSize: 11,
-                      }}
-                      title="Adjust player voice volume"
-                    >
-                      🔊
-                    </button>
-                  )}
-                </div>
-
-                {volOpenFor === pId && (
-                  <div
-                    className="wood-panel"
-                    style={{
-                      position: 'absolute',
-                      bottom: '100%',
-                      right: 0,
-                      marginBottom: 4,
-                      padding: '6px 10px',
-                      zIndex: 95,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      fontSize: 11,
-                    }}
-                  >
-                    <span>Vol</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={peerVolumes[pId] ?? 1}
-                      onChange={(e) => voiceManager.setPeerVolume(pId, Number(e.target.value))}
-                      style={{ width: 80 }}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })}
+          {dockTab === 'bank' && <BankPanel gameState={gameState} selfId={selfId} />}
         </div>
       </div>
 

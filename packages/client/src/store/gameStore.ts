@@ -73,6 +73,7 @@ interface GameStore {
   longestRoadShimmerUntil: number;
   turnOrderRevealUntil: number;
   flyingCards: FlyingCardAnim[];
+  turnCollections: Record<string, Partial<Record<Resource, number>>>;
   monopolyBanner: { playerId: string; resource: Resource; totalTaken: number } | null;
   boughtDevReveal: DevCardInstance | null;
 
@@ -273,6 +274,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   longestRoadShimmerUntil: 0,
   turnOrderRevealUntil: 0,
   flyingCards: [],
+  turnCollections: {},
   monopolyBanner: null,
   boughtDevReveal: null,
 
@@ -313,12 +315,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
       buildMode: 'none',
       confirmTarget: null,
       diceVisualSettled: true,
+      turnCollections: {},
     }),
 
   applySnapshot: ({ state, voicePeers, turnDeadline, sbpDeadline }) =>
     set((prev) => {
       const wasLobby = prev.gameState?.phase === 'lobby';
       const nowSetup = state.phase === 'setup';
+      const resetTurnCol =
+        state.phase === 'lobby' || state.phase === 'setup' || state.phase === 'gameover';
       return {
         gameState: state,
         voicePeers,
@@ -326,6 +331,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         sbpDeadline,
         buildMode: 'none',
         confirmTarget: null,
+        turnCollections: resetTurnCol ? {} : prev.turnCollections,
         turnOrderRevealUntil: wasLobby && nowSetup ? Date.now() + 3500 : prev.turnOrderRevealUntil,
       };
     }),
@@ -343,6 +349,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     let longestRoadShimmerUntil = prev.longestRoadShimmerUntil;
     let monopolyBanner = prev.monopolyBanner;
     let boughtDevReveal = prev.boughtDevReveal;
+    let turnCollections = { ...prev.turnCollections };
     const newFlying: FlyingCardAnim[] = [];
 
     for (const ev of events) {
@@ -360,6 +367,9 @@ export const useGameStore = create<GameStore>((set, get) => ({
       if (ev.type === 'diceRolled') {
         activeDiceAnim = ev.roll;
         diceVisualSettled = false;
+        turnCollections = {};
+      } else if (ev.type === 'turnStarted') {
+        turnCollections = {};
       } else if (ev.type === 'robberMoved') {
         robberAnimTrigger++;
         boardShakeTrigger++;
@@ -373,13 +383,19 @@ export const useGameStore = create<GameStore>((set, get) => ({
         };
       } else if (ev.type === 'devCardBought' && ev.playerId === prev.selfId && ev.card) {
         boughtDevReveal = ev.card;
-      } else if (ev.type === 'resourceClaimed' && ev.playerId === prev.selfId) {
-        const count = Math.min(ev.amount, 5);
-        for (let i = 0; i < count; i++) {
-          newFlying.push({
-            id: `${Date.now()}_${ev.resource}_${i}_${Math.random().toString(36).slice(2, 6)}`,
-            resource: ev.resource,
-          });
+      } else if (ev.type === 'resourceClaimed') {
+        const curPlayerCol = { ...(turnCollections[ev.playerId] ?? {}) };
+        curPlayerCol[ev.resource] = (curPlayerCol[ev.resource] ?? 0) + ev.amount;
+        turnCollections = { ...turnCollections, [ev.playerId]: curPlayerCol };
+
+        if (ev.playerId === prev.selfId) {
+          const count = Math.min(ev.amount, 5);
+          for (let i = 0; i < count; i++) {
+            newFlying.push({
+              id: `${Date.now()}_${ev.resource}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+              resource: ev.resource,
+            });
+          }
         }
       }
     }
@@ -403,6 +419,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       longestRoadShimmerUntil,
       monopolyBanner,
       boughtDevReveal,
+      turnCollections,
       flyingCards: [...prev.flyingCards, ...newFlying],
       eventFeed: [...prev.eventFeed, ...newLogs].slice(-120),
       buildMode: 'none',
@@ -477,5 +494,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       wsStatus: 'idle',
       authError: null,
       disconnectedSeats: [],
+      turnCollections: {},
     }),
 }));

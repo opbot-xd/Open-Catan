@@ -12,7 +12,7 @@ import {
 import { assetManager } from '../../assets/assetManager.js';
 import { wsClient } from '../../net/wsClient.js';
 import { useGameStore } from '../../store/gameStore.js';
-import { RESOURCE_SHORT } from '../../utils/resourceLabels.js';
+import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
 
 export const COLOR_HEX: Record<PlayerColor, { fill: string; stroke: string; text: string; pattern: string }> = {
   red: { fill: '#dc2626', stroke: '#7f1d1d', text: '#ffffff', pattern: '▲' },
@@ -95,7 +95,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
       if (v.y < minY) minY = v.y;
       if (v.y > maxY) maxY = v.y;
     }
-    const pad = 96;
+    const pad = 104;
     return {
       x: minX - pad,
       y: minY - pad,
@@ -314,7 +314,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
   const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
     if (previewOnly) return;
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    const factor = e.deltaY < 0 ? 1.04 : 1 / 1.04;
     setZoom((z) => Math.max(0.75, Math.min(3.2, z * factor)));
   };
 
@@ -377,6 +377,15 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
     if (dragRef.current.moved || previewOnly) return;
     if (canMoveRobber && hexId !== gameState.robberHexId) {
       wsClient.sendAction({ type: 'moveRobber', hexId });
+      return;
+    }
+    const claims = selfClaimsByHex[hexId];
+    if (claims) {
+      for (const res of Object.keys(claims) as Resource[]) {
+        if ((claims[res] ?? 0) > 0) {
+          wsClient.sendAction({ type: 'claimResource', resource: res });
+        }
+      }
     }
   };
 
@@ -387,6 +396,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
 
   const selfClaimsByHex = diceVisualSettled ? gameState.self?.pendingClaimSources ?? {} : {};
   const lastRollTotal = diceVisualSettled ? gameState.lastRoll?.total ?? null : null;
+  const lastRollId = diceVisualSettled ? gameState.lastRoll?.rollId ?? null : null;
   const showShimmer = longestRoadShimmerUntil > Date.now();
   const longestHolder = gameState.longestRoadHolder;
 
@@ -422,7 +432,14 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
             );
           })}
           <filter id="glow-gold" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="4" result="blur" />
+            <feGaussianBlur stdDeviation="5.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+          <filter id="glow-white" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="6" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
@@ -435,6 +452,61 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
             <circle cx="0" cy="0" r="23" />
           </clipPath>
         </defs>
+
+        {/* Thick Island Coastline Boundary */}
+        <g pointerEvents="none">
+          {board.coastalEdges.map((eId) => {
+            const [v1Id, v2Id] = board.edgeToVertices[eId];
+            const v1 = board.vertices[v1Id];
+            const v2 = board.vertices[v2Id];
+            return (
+              <line
+                key={`coast-outer-${eId}`}
+                x1={v1.x}
+                y1={v1.y}
+                x2={v2.x}
+                y2={v2.y}
+                stroke="#2a1a0e"
+                strokeWidth={22}
+                strokeLinecap="round"
+              />
+            );
+          })}
+          {board.coastalEdges.map((eId) => {
+            const [v1Id, v2Id] = board.edgeToVertices[eId];
+            const v1 = board.vertices[v1Id];
+            const v2 = board.vertices[v2Id];
+            return (
+              <line
+                key={`coast-sand-${eId}`}
+                x1={v1.x}
+                y1={v1.y}
+                x2={v2.x}
+                y2={v2.y}
+                stroke="#e9d2a2"
+                strokeWidth={14}
+                strokeLinecap="round"
+              />
+            );
+          })}
+          {board.coastalEdges.map((eId) => {
+            const [v1Id, v2Id] = board.edgeToVertices[eId];
+            const v1 = board.vertices[v1Id];
+            const v2 = board.vertices[v2Id];
+            return (
+              <line
+                key={`coast-trim-${eId}`}
+                x1={v1.x}
+                y1={v1.y}
+                x2={v2.x}
+                y2={v2.y}
+                stroke="#a67432"
+                strokeWidth={8}
+                strokeLinecap="round"
+              />
+            );
+          })}
+        </g>
 
         {/* Harbors */}
         {board.harbors.map((h) => {
@@ -524,13 +596,24 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
             !isRobbed &&
             gameState.phase !== 'setup';
           const canClickRobber = canMoveRobber && !isRobbed;
+          const hexClaims = !previewOnly ? selfClaimsByHex[hId] : undefined;
+          const hasHexClaim =
+            !!hexClaims && Object.values(hexClaims).some((amt) => (amt ?? 0) > 0);
+          const claimTooltip =
+            hasHexClaim && hexClaims
+              ? `Click to collect ${Object.entries(hexClaims)
+                  .filter(([, amt]) => (amt ?? 0) > 0)
+                  .map(([r, amt]) => `+${amt} ${RESOURCE_LABEL[r as Resource]}`)
+                  .join(', ')}`
+              : undefined;
 
           return (
             <g
               key={hId}
               onClick={() => handleHexClick(hId)}
-              style={{ cursor: canClickRobber ? 'pointer' : undefined }}
+              style={{ cursor: canClickRobber || hasHexClaim ? 'pointer' : undefined }}
             >
+              {claimTooltip && <title>{claimTooltip}</title>}
               <image
                 href={assetManager.getUrl(`hex_${hex.terrain}`)}
                 x={hex.center.x - HEX_SIZE * 0.92}
@@ -542,15 +625,44 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
               />
               <polygon
                 points={pts}
-                fill={isRobbed ? 'rgba(0,0,0,0.35)' : isProducing ? 'rgba(250, 204, 21, 0.22)' : 'transparent'}
-                stroke={canClickRobber ? '#f87171' : isProducing ? '#fde047' : '#2a1d12'}
-                strokeWidth={canClickRobber ? 3.5 : isProducing ? 3.5 : 2.2}
+                fill={isRobbed ? 'rgba(0,0,0,0.35)' : 'transparent'}
+                stroke={canClickRobber ? '#f87171' : hasHexClaim ? '#0f172a' : '#2f1f12'}
+                strokeWidth={canClickRobber ? 3.8 : hasHexClaim ? 6 : 3.6}
                 strokeDasharray={canClickRobber ? '6 4' : undefined}
               />
+
+              {/* Pulsing Luminous White Glow for Claimable Hex */}
+              {hasHexClaim && (
+                <polygon
+                  className="hex-claim-glow"
+                  points={pts}
+                  fill="rgba(255, 255, 255, 0.48)"
+                  stroke="#ffffff"
+                  strokeWidth={5.5}
+                  filter="url(#glow-white)"
+                  pointerEvents="none"
+                />
+              )}
+
+              {/* 2-Flash Luminous White Glow on Rolled Number */}
+              {isProducing && lastRollId && !hasHexClaim && (
+                <polygon
+                  key={`flash-${hId}-${lastRollId}`}
+                  className="hex-roll-flash"
+                  points={pts}
+                  fill="rgba(255, 255, 255, 0.72)"
+                  stroke="#ffffff"
+                  strokeWidth={6.5}
+                  filter="url(#glow-white)"
+                  pointerEvents="none"
+                />
+              )}
 
               {/* Number token */}
               {hex.numberToken !== null && (
                 <image
+                  key={`token-${hId}-${isProducing && lastRollId ? lastRollId : 'idle'}`}
+                  className={isProducing && lastRollId ? 'token-roll-pulse' : undefined}
                   href={assetManager.getUrl(`token_${hex.numberToken}`)}
                   x={hex.center.x - 27}
                   y={hex.center.y - 27}
@@ -573,45 +685,6 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
                   height={58}
                   filter="url(#token-shadow)"
                 />
-              )}
-
-              {/* Manual claim glowing badge on producing hex */}
-              {!previewOnly && selfClaimsByHex[hId] && (
-                <g transform={`translate(${hex.center.x}, ${hex.center.y + 28})`}>
-                  {Object.entries(selfClaimsByHex[hId]).map(([res, amt], idx) => (
-                    <g
-                      key={res}
-                      transform={`translate(${idx * 42}, 0)`}
-                      style={{ cursor: 'pointer' }}
-                      onClick={(ev) => {
-                        ev.stopPropagation();
-                        wsClient.sendAction({ type: 'claimResource', resource: res as Resource });
-                      }}
-                    >
-                      <rect
-                        x={-28}
-                        y={-12}
-                        width={56}
-                        height={24}
-                        rx={12}
-                        fill={RESOURCE_COLOR[res as Resource]}
-                        stroke="#fde047"
-                        strokeWidth={2}
-                        filter="url(#glow-gold)"
-                      />
-                      <text
-                        x={0}
-                        y={4}
-                        textAnchor="middle"
-                        fill="#fff"
-                        fontSize={11}
-                        fontWeight={800}
-                      >
-                        +{amt} {RESOURCE_SHORT[res as Resource]}
-                      </text>
-                    </g>
-                  ))}
-                </g>
               )}
             </g>
           );
@@ -824,10 +897,10 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
             gap: 4,
           }}
         >
-          <button className="btn" onClick={() => setZoom((z) => Math.min(2.6, z * 1.2))} title="Zoom in">
+          <button className="btn" onClick={() => setZoom((z) => Math.min(2.6, z * 1.06))} title="Zoom in">
             +
           </button>
-          <button className="btn" onClick={() => setZoom((z) => Math.max(0.75, z / 1.2))} title="Zoom out">
+          <button className="btn" onClick={() => setZoom((z) => Math.max(0.75, z / 1.06))} title="Zoom out">
             −
           </button>
           <button className="btn" onClick={recenter} title="Double-click board to recenter">

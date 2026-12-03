@@ -21,8 +21,9 @@
   --p-green: #16a34a;
   --p-brown: #92400e;
 
-  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-display: 'Cinzel', Georgia, 'Times New Roman', serif;
+  --font-body: 'Alegreya', Georgia, 'Times New Roman', serif;
+  --font-heading: 'Cinzel', Georgia, 'Times New Roman', serif;
+  --font-royal: 'Cinzel Decorative', 'Cinzel', Georgia, serif;
 }
 
 .high-contrast {
@@ -42,7 +43,9 @@ html, body, #root {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  font-family: var(--font-sans);
+  font-family: var(--font-body);
+  font-weight: 500;
+  letter-spacing: 0.015em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-variant-numeric: tabular-nums;
@@ -63,9 +66,14 @@ button, input, select, textarea {
   font-family: inherit;
 }
 
-h1, h2, h3 {
-  font-family: var(--font-display);
-  letter-spacing: 0.02em;
+h1, h2 {
+  font-family: var(--font-royal);
+  letter-spacing: 0.03em;
+}
+
+h3 {
+  font-family: var(--font-heading);
+  letter-spacing: 0.03em;
 }
 
 /* Subtle paper-grain overlay */
@@ -166,7 +174,7 @@ h1, h2, h3 {
 .game-shell {
   display: grid;
   grid-template-rows: 1fr;
-  grid-template-columns: 1fr 440px;
+  grid-template-columns: 1fr 460px;
   grid-template-areas:
     "board dock";
   width: 100%;
@@ -199,13 +207,13 @@ h1, h2, h3 {
 
 @media (max-width: 1280px) {
   .game-shell {
-    grid-template-columns: 1fr 390px;
+    grid-template-columns: 1fr 410px;
   }
 }
 
 @media (max-width: 1024px) {
   .game-shell {
-    grid-template-columns: 1fr 330px;
+    grid-template-columns: 1fr 350px;
   }
 }
 
@@ -341,6 +349,39 @@ h1, h2, h3 {
   animation: robberHop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   transform-box: fill-box;
   transform-origin: center;
+}
+
+@keyframes hexRollFlash {
+  0%   { opacity: 0; }
+  16%  { opacity: 1; }
+  38%  { opacity: 0.08; }
+  62%  { opacity: 1; }
+  88%  { opacity: 0; }
+  100% { opacity: 0; }
+}
+.hex-roll-flash {
+  animation: hexRollFlash 1.35s ease-in-out forwards;
+}
+
+@keyframes tokenRollPulse {
+  0%   { transform: scale(1); }
+  18%  { transform: scale(1.22); }
+  38%  { transform: scale(1); }
+  60%  { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.token-roll-pulse {
+  animation: tokenRollPulse 1.35s ease-in-out forwards;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes hexClaimGlow {
+  0%, 100% { opacity: 0.12; }
+  50% { opacity: 0.95; }
+}
+.hex-claim-glow {
+  animation: hexClaimGlow 1.15s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

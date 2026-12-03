@@ -351,6 +351,35 @@ export function getMaritimeRates(state: GameState, playerId: string): Record<Res
   return rates;
 }
 
+export function getAvailableMaritimeRates(
+  state: GameState,
+  playerId: string,
+): Record<Resource, number[]> {
+  const player = state.players[playerId];
+  const ownedVerts = player
+    ? new Set([...player.pieces.settlements, ...player.pieces.cities])
+    : new Set<string>();
+  let hasGeneric = false;
+  const specific = new Set<Resource>();
+  if (player) {
+    for (const harbor of state.board.harbors) {
+      if (ownedVerts.has(harbor.v1) || ownedVerts.has(harbor.v2)) {
+        if (harbor.type === 'generic') hasGeneric = true;
+        else specific.add(harbor.type);
+      }
+    }
+  }
+  const out = {} as Record<Resource, number[]>;
+  for (const r of RESOURCES) {
+    const rates: number[] = [];
+    if (specific.has(r)) rates.push(2);
+    if (hasGeneric) rates.push(3);
+    rates.push(4);
+    out[r] = rates;
+  }
+  return out;
+}
+
 export function hasResources(
   hand: ResourceCounts,
   cost: Partial<ResourceCounts>,
@@ -1141,26 +1170,28 @@ export function applyAction(
       if (action.giveResource === action.getResource) {
         return { error: 'Cannot trade a resource for itself.' };
       }
-      const rates = getMaritimeRates(state, playerId);
-      const requiredRate = rates[action.giveResource];
-      if (action.giveAmount !== requiredRate) {
-        return { error: `Your rate for ${action.giveResource} is ${requiredRate}:1.` };
+      const availableRates = getAvailableMaritimeRates(state, playerId)[action.giveResource];
+      if (!availableRates.includes(action.giveAmount)) {
+        return {
+          error: `Available rates for ${action.giveResource} are ${availableRates.map((r) => `${r}:1`).join(', ')}.`,
+        };
       }
-      if (player.resources[action.giveResource] < requiredRate) {
+      const giveAmt = action.giveAmount;
+      if (player.resources[action.giveResource] < giveAmt) {
         return { error: `Not enough ${action.giveResource}.` };
       }
       if (state.bank[action.getResource] < 1) {
         return { error: `Bank is out of ${action.getResource}.` };
       }
-      player.resources[action.giveResource] -= requiredRate;
-      state.bank[action.giveResource] += requiredRate;
+      player.resources[action.giveResource] -= giveAmt;
+      state.bank[action.giveResource] += giveAmt;
       state.bank[action.getResource] -= 1;
       player.resources[action.getResource] += 1;
       events.push({
         type: 'maritimeTraded',
         playerId,
         giveResource: action.giveResource,
-        giveAmount: requiredRate,
+        giveAmount: giveAmt,
         getResource: action.getResource,
       });
       if (isMain) pruneUnaffordableOffers(state, events);

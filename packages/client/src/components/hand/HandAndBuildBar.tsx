@@ -32,7 +32,6 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
   const buildMode = useGameStore((s) => s.buildMode);
   const setBuildMode = useGameStore((s) => s.setBuildMode);
   const setDevModal = useGameStore((s) => s.setDevModal);
-  const diceVisualSettled = useGameStore((s) => s.diceVisualSettled);
 
   const self = gameState.self;
   if (!self) return null;
@@ -103,10 +102,6 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
       : !hasResources(self.resources, BUILDING_COSTS.devCard)
         ? 'Need 1 Ore + 1 Sheep + 1 Grain'
         : '';
-
-  const totalPending = diceVisualSettled
-    ? RESOURCES.reduce((sum, r) => sum + (self.pendingClaims[r] ?? 0), 0)
-    : 0;
 
   const canPlayDevPhase =
     (isMyMain ||
@@ -286,18 +281,9 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
         </button>
       </div>
 
-      {/* Collect All / End Turn / Pass SBP */}
-      {(totalPending > 0 || isMyMain || isMySbp) && (
+      {/* End Turn / Pass SBP */}
+      {(isMyMain || isMySbp) && (
         <div style={{ display: 'flex', gap: 6 }}>
-          {totalPending > 0 && (
-            <button
-              className="btn btn-primary pulse-glow"
-              style={{ flex: 1, padding: '8px 10px', fontSize: 13 }}
-              onClick={() => wsClient.sendAction({ type: 'claimAll' })}
-            >
-              Collect (+{totalPending})
-            </button>
-          )}
           {isMyMain && (
             <button
               className="btn btn-success"
