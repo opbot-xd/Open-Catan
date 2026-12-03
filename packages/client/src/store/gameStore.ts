@@ -78,7 +78,7 @@ interface GameStore {
   // UI state
   buildMode: 'none' | 'road' | 'settlement' | 'city';
   confirmTarget: { kind: 'city' | 'freeRoad'; id: string } | null;
-  dockTab: 'trade' | 'bank' | 'log' | 'chat' | 'voice';
+  dockTab: 'trade' | 'bank' | 'voice';
   devModal: 'none' | 'yearOfPlenty' | 'monopoly';
   tradeCounterTarget: string | null;
   toasts: ToastItem[];

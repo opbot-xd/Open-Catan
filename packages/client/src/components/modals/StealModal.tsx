@@ -48,7 +48,7 @@ export const StealModal: React.FC<StealModalProps> = ({ gameState }) => {
                   border: `1px solid ${pal.stroke}`,
                 }}
               />
-              {p.name} ({p.resourceCount} cards)
+              {p.name}
             </button>
           );
         })}

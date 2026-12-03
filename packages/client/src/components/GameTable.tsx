@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { canAffordAnySbpAction, computePlayerLongestRoad, type PublicPlayerState } from '@catan/shared';
+import { canAffordAnySbpAction, computeTotalVP } from '@catan/shared';
 import { wsClient } from '../net/wsClient.js';
 import { useGameStore } from '../store/gameStore.js';
+import { voiceManager } from '../voice/voiceManager.js';
 import { CatanBoard, COLOR_HEX } from './board/CatanBoard.js';
 import { DiceTray3D } from './dice/DiceTray3D.js';
 import { BankPanel } from './dock/BankPanel.js';
-import { ChatPanel, EventLogPanel } from './dock/LogAndChatPanel.js';
 import { TradePanel } from './dock/TradePanel.js';
 import { FlyingCardsLayer } from './hand/FlyingCardsLayer.js';
 import { HandAndBuildBar } from './hand/HandAndBuildBar.js';
@@ -14,7 +14,6 @@ import { DiscardModal } from './modals/DiscardModal.js';
 import { GameOverModal } from './modals/GameOverModal.js';
 import { StealModal } from './modals/StealModal.js';
 import { VoiceBar, VoiceTabPanel } from './voice/VoiceBar.js';
-import { voiceManager } from '../voice/voiceManager.js';
 
 export const GameTable: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
@@ -31,7 +30,6 @@ export const GameTable: React.FC = () => {
   const voicePeers = useGameStore((s) => s.voicePeers);
   const peerVolumes = useGameStore((s) => s.peerVolumes);
   const diceVisualSettled = useGameStore((s) => s.diceVisualSettled);
-  const emojiBursts = useGameStore((s) => s.emojiBursts);
 
   const [showSettings, setShowSettings] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -74,12 +72,10 @@ export const GameTable: React.FC = () => {
       !o.declinedBy.includes(selfId),
   ).length;
 
-  const computePublicVP = (p: PublicPlayerState) => {
-    let vp = p.pieces.settlements.length + p.pieces.cities.length * 2;
-    if (gameState.longestRoadHolder === p.id) vp += 2;
-    if (gameState.largestArmyHolder === p.id) vp += 2;
-    return vp;
-  };
+  // Own total VP (only shown for yourself; opponent VP & card counts remain hidden)
+  const myTotalVP = self
+    ? computeTotalVP({ ...gameState, players: { [selfId]: self } } as any, selfId)
+    : 0;
 
   const deadline = gameState.phase === 'sbp' ? sbpDeadline : turnDeadline;
   const remainingSec = deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : null;
@@ -90,7 +86,6 @@ export const GameTable: React.FC = () => {
       ? Math.floor((now - activePlayer.disconnectedAt) / 1000)
       : 0;
 
-  // Check if active SBP player can afford anything
   let sbpNoBuildsNudge = false;
   if (gameState.phase === 'sbp' && isMe && self) {
     const synthPlayers: Record<string, any> = {};
@@ -108,322 +103,7 @@ export const GameTable: React.FC = () => {
       <DevCardModals gameState={gameState} />
       <GameOverModal gameState={gameState} />
 
-      {/* Top Turn-Order Ribbon */}
-      <div
-        className="game-top wood-panel"
-        style={{
-          padding: '6px 12px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
-          position: 'relative',
-          zIndex: 50,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1 }}>
-          {gameState.turnOrder.map((pId) => {
-            const p = gameState.players[pId];
-            if (!p) return null;
-            const pal = COLOR_HEX[p.color];
-            const isAct = pId === activeId;
-            const speaking = !!speakingPeers[pId];
-            const roadLen = computePlayerLongestRoad(
-              gameState.board,
-              Object.fromEntries(
-                Object.entries(gameState.players).map(([k, v]) => [k, v as any]),
-              ),
-              pId,
-            );
-            const hasPendingClaims = p.pendingClaimCount > 0 && (pId !== selfId || diceVisualSettled);
-            const bursts = emojiBursts.filter((b) => b.playerId === pId);
-
-            return (
-              <div
-                key={pId}
-                style={{
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  padding: isAct ? '6px 12px' : '4px 9px',
-                  borderRadius: 10,
-                  border: `2px solid ${isAct ? '#fde047' : 'rgba(255,255,255,0.1)'}`,
-                  background: isAct ? 'rgba(234, 179, 8, 0.16)' : 'rgba(0,0,0,0.28)',
-                  transform: isAct ? 'scale(1.03)' : 'scale(1)',
-                  transition: 'transform 0.15s ease, border-color 0.15s ease',
-                }}
-              >
-                {bursts.map((b) => (
-                  <span
-                    key={b.id}
-                    style={{
-                      position: 'absolute',
-                      top: -18,
-                      right: 6,
-                      fontSize: 18,
-                      pointerEvents: 'none',
-                    }}
-                  >
-                    {b.emoji}
-                  </span>
-                ))}
-                <span
-                  style={{
-                    width: 12,
-                    height: 12,
-                    borderRadius: '50%',
-                    background: pal.fill,
-                    border: `2px solid ${pal.stroke}`,
-                    boxShadow: speaking ? '0 0 0 3px #22c55e' : undefined,
-                  }}
-                />
-                <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.15 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                    {pId === selfId && editingName ? (
-                      <input
-                        className="input"
-                        style={{ padding: '1px 4px', width: 90, fontSize: 12 }}
-                        defaultValue={p.name}
-                        autoFocus
-                        maxLength={24}
-                        onBlur={(e) => {
-                          const v = e.target.value.trim();
-                          if (v && v !== p.name) wsClient.send({ type: 'setName', name: v });
-                          setEditingName(false);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                        }}
-                      />
-                    ) : (
-                      <span
-                        style={{ fontWeight: 700, fontSize: 12, cursor: pId === selfId ? 'pointer' : undefined }}
-                        onClick={() => pId === selfId && setEditingName(true)}
-                        title={pId === selfId ? 'Click to rename' : undefined}
-                      >
-                        {p.name}
-                      </span>
-                    )}
-                    <span
-                      style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: '50%',
-                        background: p.connected ? '#22c55e' : '#ef4444',
-                      }}
-                      title={p.connected ? 'Online' : 'Disconnected'}
-                    />
-                    {hasPendingClaims && (
-                      <span
-                        title={`${p.name} has ${p.pendingClaimCount} unclaimed resources`}
-                        style={{
-                          background: '#eab308',
-                          color: '#1c1308',
-                          borderRadius: 999,
-                          fontSize: 9,
-                          fontWeight: 900,
-                          padding: '1px 5px',
-                        }}
-                      >
-                        +{p.pendingClaimCount}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, fontSize: 10, color: 'var(--text-muted)' }}>
-                    <span title="Public VP">★{computePublicVP(p)}</span>
-                    <span title="Resource cards">🃏{p.resourceCount}</span>
-                    <span title="Dev cards">📜{p.devCardCount}</span>
-                    <span title="Played Knights">⚔️{p.playedKnights}</span>
-                    <span title="Longest Road">🛣️{roadLen}</span>
-                    {gameState.longestRoadHolder === pId && <span title="Longest Road (2 VP)">🏆LR</span>}
-                    {gameState.largestArmyHolder === pId && <span title="Largest Army (2 VP)">🛡️LA</span>}
-                    {pId !== selfId && voicePeers.some((vp) => vp.playerId === pId) && (
-                      <button
-                        type="button"
-                        onClick={() => setVolOpenFor((cur) => (cur === pId ? null : pId))}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          padding: 0,
-                          cursor: 'pointer',
-                          color: 'inherit',
-                          fontSize: 11,
-                        }}
-                        title="Adjust player voice volume"
-                      >
-                        🔊
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {volOpenFor === pId && (
-                  <div
-                    className="wood-panel"
-                    style={{
-                      position: 'absolute',
-                      top: '100%',
-                      left: 0,
-                      marginTop: 4,
-                      padding: '6px 10px',
-                      zIndex: 95,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      fontSize: 11,
-                    }}
-                  >
-                    <span>Vol</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={peerVolumes[pId] ?? 1}
-                      onChange={(e) => voiceManager.setPeerVolume(pId, Number(e.target.value))}
-                      style={{ width: 80 }}
-                    />
-                  </div>
-                )}
-                {isAct && remainingSec !== null && (
-                  <span
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 800,
-                      color: remainingSec <= 10 ? '#f87171' : '#fde047',
-                    }}
-                  >
-                    {remainingSec}s
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <VoiceBar />
-          {rttMs !== null && (
-            <span style={{ fontSize: 11, color: rttMs < 80 ? '#4ade80' : '#facc15' }}>
-              {rttMs} ms
-            </span>
-          )}
-          <button className="btn" style={{ padding: '5px 10px', fontSize: 12 }} onClick={() => setShowSettings((s) => !s)}>
-            ⚙️
-          </button>
-        </div>
-
-        {showSettings && (
-          <div
-            className="wood-panel"
-            style={{
-              position: 'absolute',
-              top: 52,
-              right: 12,
-              width: 260,
-              padding: 12,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-              zIndex: 90,
-              fontSize: 12,
-            }}
-          >
-            <div style={{ fontWeight: 700, color: 'var(--parchment)' }}>Table Settings</div>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={uiSettings.confirmCitiesAndRoads}
-                onChange={(e) => updateUiSettings({ confirmCitiesAndRoads: e.target.checked })}
-              />
-              Confirm cities & Road Building
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={uiSettings.holdToShakeDice}
-                onChange={(e) => updateUiSettings({ holdToShakeDice: e.target.checked })}
-              />
-              Hold button to shake dice
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={uiSettings.colorblindMode}
-                onChange={(e) => updateUiSettings({ colorblindMode: e.target.checked })}
-              />
-              Colorblind piece symbols
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={uiSettings.highContrast}
-                onChange={(e) => updateUiSettings({ highContrast: e.target.checked })}
-              />
-              High contrast UI
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <input
-                type="checkbox"
-                checked={uiSettings.soundMuted}
-                onChange={(e) => updateUiSettings({ soundMuted: e.target.checked })}
-              />
-              Mute sound effects
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span>SFX Vol</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={uiSettings.soundVolume}
-                onChange={(e) => updateUiSettings({ soundVolume: Number(e.target.value) })}
-                style={{ flex: 1 }}
-              />
-            </label>
-            <div style={{ fontSize: 10, color: 'var(--text-muted)', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 6 }}>
-              Shortcuts: Space (Roll/End), B (Build), T (Trade), D (Dev), V (PTT), Esc (Cancel)
-            </div>
-            {gameState.players[selfId]?.isHost && (
-              <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 8 }}>
-                {!confirmReset ? (
-                  <button
-                    className="btn btn-danger"
-                    style={{ width: '100%', fontSize: 12 }}
-                    onClick={() => setConfirmReset(true)}
-                  >
-                    Reset Game to Lobby
-                  </button>
-                ) : (
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <button
-                      className="btn btn-danger"
-                      style={{ flex: 1, fontSize: 11 }}
-                      onClick={() => {
-                        wsClient.send({ type: 'resetToLobby' });
-                        setConfirmReset(false);
-                        setShowSettings(false);
-                      }}
-                    >
-                      Confirm Reset
-                    </button>
-                    <button
-                      className="btn"
-                      style={{ fontSize: 11 }}
-                      onClick={() => setConfirmReset(false)}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Center Interactive Board */}
+      {/* Full-Height Interactive Board */}
       <div className="game-board-area">
         <CatanBoard gameState={gameState} selfId={selfId} />
 
@@ -597,31 +277,170 @@ export const GameTable: React.FC = () => {
         />
       </div>
 
-      {/* Bottom Hand & Build Bar */}
-      <HandAndBuildBar gameState={gameState} selfId={selfId} />
+      {/* Right Full-Height Sidebar */}
+      <div className="game-dock wood-panel" style={{ position: 'relative' }}>
+        {/* 1. Compact Header: Voice + Ping + Settings */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 6,
+            padding: '6px 10px',
+            borderBottom: '1px solid rgba(212, 168, 92, 0.2)',
+          }}
+        >
+          <VoiceBar />
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {rttMs !== null && (
+              <span style={{ fontSize: 10, color: rttMs < 80 ? '#4ade80' : '#facc15' }}>
+                {rttMs}ms
+              </span>
+            )}
+            <button
+              className="btn"
+              style={{ padding: '4px 8px', fontSize: 12 }}
+              onClick={() => setShowSettings((s) => !s)}
+              title="Table Settings"
+            >
+              ⚙️
+            </button>
+          </div>
+        </div>
 
-      {/* Right Dock */}
-      <div className="game-dock wood-panel">
+        {showSettings && (
+          <div
+            className="wood-panel"
+            style={{
+              position: 'absolute',
+              top: 44,
+              right: 8,
+              width: 260,
+              padding: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+              zIndex: 90,
+              fontSize: 12,
+            }}
+          >
+            <div style={{ fontWeight: 700, color: 'var(--parchment)' }}>Table Settings</div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="checkbox"
+                checked={uiSettings.confirmCitiesAndRoads}
+                onChange={(e) => updateUiSettings({ confirmCitiesAndRoads: e.target.checked })}
+              />
+              Confirm cities & Road Building
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="checkbox"
+                checked={uiSettings.holdToShakeDice}
+                onChange={(e) => updateUiSettings({ holdToShakeDice: e.target.checked })}
+              />
+              Hold button to shake dice
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="checkbox"
+                checked={uiSettings.colorblindMode}
+                onChange={(e) => updateUiSettings({ colorblindMode: e.target.checked })}
+              />
+              Colorblind piece symbols
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="checkbox"
+                checked={uiSettings.highContrast}
+                onChange={(e) => updateUiSettings({ highContrast: e.target.checked })}
+              />
+              High contrast UI
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="checkbox"
+                checked={uiSettings.soundMuted}
+                onChange={(e) => updateUiSettings({ soundMuted: e.target.checked })}
+              />
+              Mute sound effects
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span>SFX Vol</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={uiSettings.soundVolume}
+                onChange={(e) => updateUiSettings({ soundVolume: Number(e.target.value) })}
+                style={{ flex: 1 }}
+              />
+            </label>
+            <div style={{ fontSize: 10, color: 'var(--text-muted)', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 6 }}>
+              Shortcuts: Space (Roll/End), B (Build), T (Trade), D (Dev), V (PTT), Esc (Cancel)
+            </div>
+            {gameState.players[selfId]?.isHost && (
+              <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 8 }}>
+                {!confirmReset ? (
+                  <button
+                    className="btn btn-danger"
+                    style={{ width: '100%', fontSize: 12 }}
+                    onClick={() => setConfirmReset(true)}
+                  >
+                    Reset Game to Lobby
+                  </button>
+                ) : (
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      className="btn btn-danger"
+                      style={{ flex: 1, fontSize: 11 }}
+                      onClick={() => {
+                        wsClient.send({ type: 'resetToLobby' });
+                        setConfirmReset(false);
+                        setShowSettings(false);
+                      }}
+                    >
+                      Confirm Reset
+                    </button>
+                    <button
+                      className="btn"
+                      style={{ fontSize: 11 }}
+                      onClick={() => setConfirmReset(false)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 2. Your Hand & Build Controls */}
+        <HandAndBuildBar gameState={gameState} selfId={selfId} />
+
+        {/* 3. Dock Tabs (Trade / Bank / Voice — no Chat or Logs) */}
         <div
           style={{
             display: 'flex',
             borderBottom: '1px solid rgba(212, 168, 92, 0.2)',
-            padding: 6,
+            padding: '5px 8px',
             gap: 4,
           }}
         >
-          {(['trade', 'bank', 'log', 'chat', 'voice'] as const).map((tab) => (
+          {(['trade', 'bank', 'voice'] as const).map((tab) => (
             <button
               key={tab}
               className={`btn ${dockTab === tab ? 'btn-primary' : ''}`}
-              style={{ flex: 1, padding: '5px 4px', fontSize: 11, textTransform: 'capitalize', position: 'relative' }}
+              style={{ flex: 1, padding: '4px 6px', fontSize: 11, textTransform: 'capitalize' }}
               onClick={() => setDockTab(tab)}
             >
               {tab}
               {tab === 'trade' && incomingOfferCount > 0 && (
                 <span
                   style={{
-                    marginLeft: 3,
+                    marginLeft: 4,
                     background: '#ef4444',
                     color: '#fff',
                     borderRadius: 999,
@@ -635,12 +454,187 @@ export const GameTable: React.FC = () => {
             </button>
           ))}
         </div>
-        <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
+
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 10 }}>
           {dockTab === 'trade' && <TradePanel gameState={gameState} selfId={selfId} />}
           {dockTab === 'bank' && <BankPanel gameState={gameState} />}
-          {dockTab === 'log' && <EventLogPanel />}
-          {dockTab === 'chat' && <ChatPanel />}
           {dockTab === 'voice' && <VoiceTabPanel />}
+        </div>
+
+        {/* 4. Players List pinned at Bottom (no opponent VP or card counts revealed) */}
+        <div
+          style={{
+            borderTop: '1px solid rgba(212, 168, 92, 0.25)',
+            padding: '6px 8px',
+            background: 'rgba(0, 0, 0, 0.28)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 4,
+          }}
+        >
+          {gameState.turnOrder.map((pId) => {
+            const p = gameState.players[pId];
+            if (!p) return null;
+            const pal = COLOR_HEX[p.color];
+            const isAct = pId === activeId;
+            const speaking = !!speakingPeers[pId];
+            const hasPendingClaims = p.pendingClaimCount > 0 && (pId !== selfId || diceVisualSettled);
+            const inVoice = voicePeers.some((vp) => vp.playerId === pId);
+
+            return (
+              <div
+                key={pId}
+                style={{
+                  position: 'relative',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  padding: '4px 8px',
+                  borderRadius: 7,
+                  border: `1.5px solid ${isAct ? '#fde047' : 'rgba(255,255,255,0.08)'}`,
+                  background: isAct ? 'rgba(234, 179, 8, 0.14)' : 'rgba(0,0,0,0.22)',
+                  fontSize: 12,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+                  <span
+                    style={{
+                      width: 11,
+                      height: 11,
+                      borderRadius: '50%',
+                      background: pal.fill,
+                      border: `1.5px solid ${pal.stroke}`,
+                      boxShadow: speaking ? '0 0 0 2.5px #22c55e' : undefined,
+                      flexShrink: 0,
+                    }}
+                  />
+                  {pId === selfId && editingName ? (
+                    <input
+                      className="input"
+                      style={{ padding: '1px 4px', width: 100, fontSize: 12 }}
+                      defaultValue={p.name}
+                      autoFocus
+                      maxLength={24}
+                      onBlur={(e) => {
+                        const v = e.target.value.trim();
+                        if (v && v !== p.name) wsClient.send({ type: 'setName', name: v });
+                        setEditingName(false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                      }}
+                    />
+                  ) : (
+                    <span
+                      style={{
+                        fontWeight: isAct || pId === selfId ? 700 : 600,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        cursor: pId === selfId ? 'pointer' : undefined,
+                      }}
+                      onClick={() => pId === selfId && setEditingName(true)}
+                      title={pId === selfId ? 'Click to rename' : undefined}
+                    >
+                      {p.name}{pId === selfId ? ' (You)' : ''}
+                    </span>
+                  )}
+                  <span
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      background: p.connected ? '#22c55e' : '#ef4444',
+                      flexShrink: 0,
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, flexShrink: 0 }}>
+                  {pId === selfId && (
+                    <span style={{ color: '#fde047', fontWeight: 800 }} title="Your Victory Points">
+                      ★{myTotalVP}
+                    </span>
+                  )}
+                  {gameState.longestRoadHolder === pId && <span title="Longest Road">🏆LR</span>}
+                  {gameState.largestArmyHolder === pId && <span title="Largest Army">🛡️LA</span>}
+                  {hasPendingClaims && (
+                    <span
+                      title="Has unclaimed dice resources"
+                      style={{
+                        background: '#eab308',
+                        color: '#1c1308',
+                        borderRadius: 999,
+                        fontSize: 9,
+                        fontWeight: 900,
+                        padding: '1px 5px',
+                      }}
+                    >
+                      +{p.pendingClaimCount}
+                    </span>
+                  )}
+                  {isAct && remainingSec !== null && (
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 800,
+                        color: remainingSec <= 10 ? '#f87171' : '#fde047',
+                      }}
+                    >
+                      {remainingSec}s
+                    </span>
+                  )}
+                  {pId !== selfId && inVoice && (
+                    <button
+                      type="button"
+                      onClick={() => setVolOpenFor((cur) => (cur === pId ? null : pId))}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        cursor: 'pointer',
+                        color: 'inherit',
+                        fontSize: 11,
+                      }}
+                      title="Adjust player voice volume"
+                    >
+                      🔊
+                    </button>
+                  )}
+                </div>
+
+                {volOpenFor === pId && (
+                  <div
+                    className="wood-panel"
+                    style={{
+                      position: 'absolute',
+                      bottom: '100%',
+                      right: 0,
+                      marginBottom: 4,
+                      padding: '6px 10px',
+                      zIndex: 95,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 11,
+                    }}
+                  >
+                    <span>Vol</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={peerVolumes[pId] ?? 1}
+                      onChange={(e) => voiceManager.setPeerVolume(pId, Number(e.target.value))}
+                      style={{ width: 80 }}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 

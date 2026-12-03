@@ -86,7 +86,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
       if (v.y < minY) minY = v.y;
       if (v.y > maxY) maxY = v.y;
     }
-    const pad = 56;
+    const pad = 54;
     return {
       x: minX - pad,
       y: minY - pad,
@@ -430,19 +430,67 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
           const v2 = board.vertices[h.v2];
           const midX = (v1.x + v2.x) / 2;
           const midY = (v1.y + v2.y) / 2;
-          const hx = midX + h.outwardNormal.x * 30;
-          const hy = midY + h.outwardNormal.y * 30;
+          const hx = midX + h.outwardNormal.x * 33;
+          const hy = midY + h.outwardNormal.y * 33;
+          const isGeneric = h.type === 'generic';
           return (
-            <g key={h.id}>
-              <line x1={v1.x} y1={v1.y} x2={hx} y2={hy} stroke="#926334" strokeWidth={4} strokeLinecap="round" />
-              <line x1={v2.x} y1={v2.y} x2={hx} y2={hy} stroke="#926334" strokeWidth={4} strokeLinecap="round" />
-              <image
-                href={assetManager.getUrl(`harbor_${h.type}`)}
-                x={hx - 23}
-                y={hy - 23}
-                width={46}
-                height={46}
-              />
+            <g key={h.id} filter="url(#token-shadow)">
+              <line x1={v1.x} y1={v1.y} x2={hx} y2={hy} stroke="#78350f" strokeWidth={5.5} strokeLinecap="round" />
+              <line x1={v2.x} y1={v2.y} x2={hx} y2={hy} stroke="#78350f" strokeWidth={5.5} strokeLinecap="round" />
+              <line x1={v1.x} y1={v1.y} x2={hx} y2={hy} stroke="#d97706" strokeWidth={2.5} strokeLinecap="round" />
+              <line x1={v2.x} y1={v2.y} x2={hx} y2={hy} stroke="#d97706" strokeWidth={2.5} strokeLinecap="round" />
+              {isGeneric ? (
+                <g transform={`translate(${hx}, ${hy})`}>
+                  <circle cx={0} cy={-2} r={22} fill="#0f172a" stroke="#fbbf24" strokeWidth={3} />
+                  <text
+                    x={0}
+                    y={6}
+                    textAnchor="middle"
+                    fill="#fde047"
+                    fontFamily="system-ui, sans-serif"
+                    fontWeight={900}
+                    fontSize={27}
+                  >
+                    ?
+                  </text>
+                  <rect x={-18} y={13} width={36} height={16} rx={8} fill="#111827" stroke="#fbbf24" strokeWidth={1.8} />
+                  <text
+                    x={0}
+                    y={24.5}
+                    textAnchor="middle"
+                    fill="#ffffff"
+                    fontFamily="system-ui, sans-serif"
+                    fontWeight={900}
+                    fontSize={11}
+                  >
+                    3:1
+                  </text>
+                </g>
+              ) : (
+                <g transform={`translate(${hx}, ${hy})`}>
+                  <rect x={-19} y={-26} width={38} height={50} rx={6} fill="#1c1308" stroke="#fbbf24" strokeWidth={2.6} />
+                  <image
+                    href={assetManager.getUrl(`card_${h.type}`)}
+                    x={-17}
+                    y={-24}
+                    width={34}
+                    height={46}
+                    preserveAspectRatio="xMidYMid slice"
+                  />
+                  <rect x={-18} y={14} width={36} height={16} rx={8} fill="#0f172a" stroke="#fbbf24" strokeWidth={1.8} />
+                  <text
+                    x={0}
+                    y={25.5}
+                    textAnchor="middle"
+                    fill="#fde047"
+                    fontFamily="system-ui, sans-serif"
+                    fontWeight={900}
+                    fontSize={11}
+                  >
+                    2:1
+                  </text>
+                </g>
+              )}
             </g>
           );
         })}
@@ -504,10 +552,11 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
                   key={`robber-${hId}`}
                   className="robber-hop"
                   href={assetManager.getUrl('robber')}
-                  x={hex.center.x - 24}
-                  y={hex.center.y - 28}
-                  width={48}
-                  height={48}
+                  x={hex.center.x - 27}
+                  y={hex.center.y - 31}
+                  width={54}
+                  height={58}
+                  filter="url(#token-shadow)"
                 />
               )}
 

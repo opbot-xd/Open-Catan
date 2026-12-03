@@ -37,7 +37,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
   if (!self) return null;
 
   const activeId =
-    gameState.phase === 'sbp'
+    gameState.phase === 'sbp' || gameState.returnPhase === 'sbp'
       ? gameState.sbpQueue[gameState.sbpIndex]
       : gameState.turnOrder[gameState.turnIndex];
 
@@ -45,7 +45,6 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
   const isMySbp = gameState.phase === 'sbp' && activeId === selfId;
   const canBuildPhase = isMyMain || isMySbp;
 
-  // Build synthetic state for legal placement counts
   const synthPlayers: Record<string, any> = {};
   for (const [id, p] of Object.entries(gameState.players)) {
     synthPlayers[id] = {
@@ -108,7 +107,6 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
     ? RESOURCES.reduce((sum, r) => sum + (self.pendingClaims[r] ?? 0), 0)
     : 0;
 
-  // Group dev cards by type & playable vs new
   const canPlayDevPhase =
     (isMyMain ||
       (gameState.phase === 'roll' && activeId === selfId) ||
@@ -124,18 +122,17 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
 
   return (
     <div
-      className="game-hand wood-panel"
       style={{
-        padding: '8px 12px',
+        padding: '8px 10px',
+        borderBottom: '1px solid rgba(212, 168, 92, 0.22)',
+        background: 'rgba(0, 0, 0, 0.22)',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 12,
-        flexWrap: 'wrap',
+        flexDirection: 'column',
+        gap: 8,
       }}
     >
-      {/* Left: Fanned Resource Cards */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      {/* 5 Resource Cards Grid */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
         {RESOURCES.map((r) => {
           const count = self.resources[r];
           return (
@@ -146,8 +143,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                opacity: count > 0 ? 1 : 0.4,
-                transition: 'transform 0.15s ease',
+                opacity: count > 0 ? 1 : 0.38,
               }}
               title={`${r}: ${count}`}
             >
@@ -155,29 +151,30 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
                 src={assetManager.getUrl(`card_${r}`)}
                 alt={r}
                 style={{
-                  width: 52,
-                  height: 74,
+                  width: '100%',
+                  aspectRatio: '54 / 76',
                   objectFit: 'cover',
                   borderRadius: 6,
-                  border: '1px solid rgba(255,255,255,0.25)',
+                  border: count > 0 ? '1px solid rgba(253, 224, 71, 0.5)' : '1px solid rgba(255,255,255,0.12)',
                 }}
               />
               <span
                 style={{
                   position: 'absolute',
-                  top: -6,
-                  right: -6,
-                  minWidth: 20,
-                  height: 20,
+                  top: -4,
+                  right: -4,
+                  minWidth: 18,
+                  height: 18,
                   borderRadius: 999,
                   background: count > 0 ? '#eab308' : '#334155',
                   color: count > 0 ? '#1c1308' : '#e2e8f0',
-                  fontSize: 11,
-                  fontWeight: 800,
+                  fontSize: 10,
+                  fontWeight: 900,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  padding: '0 5px',
+                  padding: '0 4px',
+                  boxShadow: '0 2px 4px rgba(0,0,0,0.5)',
                 }}
               >
                 {count}
@@ -185,145 +182,142 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
             </div>
           );
         })}
-
-        {/* Dev Cards */}
-        {self.devCards.length > 0 && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              paddingLeft: 10,
-              borderLeft: '1px solid rgba(212, 168, 92, 0.25)',
-              maxWidth: 260,
-              overflowX: 'auto',
-            }}
-          >
-            {self.devCards.map((c) => {
-              const isNew = c.boughtTurn >= gameState.turnNumber;
-              const playable = c.type !== 'vp' && !isNew && canPlayDevPhase;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  disabled={!playable}
-                  onClick={() => playable && playDev(c.type)}
-                  style={{
-                    position: 'relative',
-                    padding: 0,
-                    background: 'none',
-                    border: playable ? '2px solid #fde047' : '1px solid rgba(255,255,255,0.2)',
-                    borderRadius: 6,
-                    cursor: playable ? 'pointer' : 'default',
-                    flexShrink: 0,
-                  }}
-                  title={
-                    c.type === 'vp'
-                      ? 'Victory Point (counted automatically)'
-                      : isNew
-                        ? 'Bought this turn — playable next turn'
-                        : playable
-                          ? `Click to play ${DEV_LABELS[c.type]}`
-                          : DEV_LABELS[c.type]
-                  }
-                >
-                  <img
-                    src={assetManager.getUrl(`dev_${c.type}`)}
-                    alt={c.type}
-                    style={{ width: 42, height: 60, objectFit: 'cover', borderRadius: 5, display: 'block' }}
-                  />
-                  {isNew && (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        bottom: 2,
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        background: '#991b1b',
-                        color: '#fff',
-                        fontSize: 9,
-                        fontWeight: 800,
-                        padding: '1px 4px',
-                        borderRadius: 4,
-                      }}
-                    >
-                      NEW
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
 
-      {/* Right: Build Bar & Turn Actions */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        {totalPending > 0 && (
-          <button
-            className="btn btn-primary pulse-glow"
-            onClick={() => wsClient.sendAction({ type: 'claimAll' })}
-          >
-            Collect All (+{totalPending})
-          </button>
-        )}
+      {/* Dev Cards Strip */}
+      {self.devCards.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+          {self.devCards.map((c) => {
+            const isNew = c.boughtTurn >= gameState.turnNumber;
+            const playable = c.type !== 'vp' && !isNew && canPlayDevPhase;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                disabled={!playable}
+                onClick={() => playable && playDev(c.type)}
+                style={{
+                  position: 'relative',
+                  padding: 0,
+                  background: 'none',
+                  border: playable ? '2px solid #fde047' : '1px solid rgba(255,255,255,0.2)',
+                  borderRadius: 5,
+                  cursor: playable ? 'pointer' : 'default',
+                  flexShrink: 0,
+                }}
+                title={
+                  c.type === 'vp'
+                    ? 'Victory Point (counted automatically)'
+                    : isNew
+                      ? 'Bought this turn — playable next turn'
+                      : playable
+                        ? `Click to play ${DEV_LABELS[c.type]}`
+                        : DEV_LABELS[c.type]
+                }
+              >
+                <img
+                  src={assetManager.getUrl(`dev_${c.type}`)}
+                  alt={c.type}
+                  style={{ width: 34, height: 48, objectFit: 'cover', borderRadius: 4, display: 'block' }}
+                />
+                {isNew && (
+                  <span
+                    style={{
+                      position: 'absolute',
+                      bottom: 1,
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      background: '#991b1b',
+                      color: '#fff',
+                      fontSize: 8,
+                      fontWeight: 800,
+                      padding: '1px 3px',
+                      borderRadius: 3,
+                    }}
+                  >
+                    NEW
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
+      {/* Build Buttons */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
         <button
           className={`btn ${buildMode === 'road' ? 'btn-primary' : ''}`}
+          style={{ padding: '5px 6px', fontSize: 11 }}
           disabled={!!roadReason}
           title={roadReason || 'Build Road (1 Lumber, 1 Brick)'}
           onClick={() => setBuildMode(buildMode === 'road' ? 'none' : 'road')}
         >
           🛣️ Road ({remRoads})
         </button>
-
         <button
           className={`btn ${buildMode === 'settlement' ? 'btn-primary' : ''}`}
+          style={{ padding: '5px 6px', fontSize: 11 }}
           disabled={!!setReason}
           title={setReason || 'Build Settlement (1 Lumber, 1 Brick, 1 Wool, 1 Grain)'}
           onClick={() => setBuildMode(buildMode === 'settlement' ? 'none' : 'settlement')}
         >
-          🏠 Settlement ({remSets})
+          🏠 Settle ({remSets})
         </button>
-
         <button
           className={`btn ${buildMode === 'city' ? 'btn-primary' : ''}`}
+          style={{ padding: '5px 6px', fontSize: 11 }}
           disabled={!!cityReason}
           title={cityReason || 'Upgrade to City (3 Ore, 2 Grain)'}
           onClick={() => setBuildMode(buildMode === 'city' ? 'none' : 'city')}
         >
           🏰 City ({remCities})
         </button>
-
         <button
           className="btn"
+          style={{ padding: '5px 6px', fontSize: 11 }}
           disabled={!!devReason}
           title={devReason || 'Buy Dev Card (1 Ore, 1 Wool, 1 Grain) — Shortcut: D'}
           onClick={() => wsClient.sendAction({ type: 'buyDevCard' })}
         >
           📜 Dev Card
         </button>
-
-        {isMyMain && (
-          <button
-            className="btn btn-success"
-            onClick={() => wsClient.sendAction({ type: 'endTurn' })}
-            title="Shortcut: Space"
-          >
-            End Turn →
-          </button>
-        )}
-
-        {isMySbp && (
-          <button
-            className="btn btn-primary"
-            onClick={() => wsClient.sendAction({ type: 'passSbp' })}
-            title="Shortcut: Space"
-          >
-            Pass SBP →
-          </button>
-        )}
       </div>
+
+      {/* Collect All / End Turn / Pass SBP */}
+      {(totalPending > 0 || isMyMain || isMySbp) && (
+        <div style={{ display: 'flex', gap: 6 }}>
+          {totalPending > 0 && (
+            <button
+              className="btn btn-primary pulse-glow"
+              style={{ flex: 1, padding: '6px 8px', fontSize: 12 }}
+              onClick={() => wsClient.sendAction({ type: 'claimAll' })}
+            >
+              Collect (+{totalPending})
+            </button>
+          )}
+          {isMyMain && (
+            <button
+              className="btn btn-success"
+              style={{ flex: 1, padding: '6px 8px', fontSize: 12 }}
+              onClick={() => wsClient.sendAction({ type: 'endTurn' })}
+              title="Shortcut: Space"
+            >
+              End Turn →
+            </button>
+          )}
+          {isMySbp && (
+            <button
+              className="btn btn-primary"
+              style={{ flex: 1, padding: '6px 8px', fontSize: 12 }}
+              onClick={() => wsClient.sendAction({ type: 'passSbp' })}
+              title="Shortcut: Space"
+            >
+              Pass SBP →
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

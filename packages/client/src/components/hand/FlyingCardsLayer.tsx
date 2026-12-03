@@ -22,22 +22,22 @@ export const FlyingCardsLayer: React.FC = () => {
             src={assetManager.getUrl(`card_${fc.resource}`)}
             alt={fc.resource}
             initial={{
-              x: window.innerWidth - 180,
-              y: 220,
-              scale: 0.7,
+              x: window.innerWidth / 2 - 40,
+              y: window.innerHeight / 2 - 40,
+              scale: 0.75,
               opacity: 0.95,
-              rotate: -12,
+              rotate: -10,
             }}
             animate={{
-              x: 160 + (idx % 5) * 44,
-              y: window.innerHeight - 90,
-              scale: 1,
+              x: window.innerWidth - 310 + (idx % 5) * 52,
+              y: 66,
+              scale: 0.95,
               opacity: 0,
               rotate: 0,
             }}
             exit={{ opacity: 0 }}
             transition={{
-              duration: 0.65,
+              duration: 0.6,
               delay: (idx % 4) * 0.06,
               ease: [0.22, 1, 0.36, 1],
             }}

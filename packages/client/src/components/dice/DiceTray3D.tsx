@@ -224,8 +224,8 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = ({
     const el = containerRef.current;
     if (!el) return;
 
-    const width = 200;
-    const height = 112;
+    const width = 172;
+    const height = 94;
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -388,7 +388,7 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = ({
     >
       <div
         ref={containerRef}
-        style={{ width: 200, height: 112, borderRadius: 8, overflow: 'hidden', position: 'relative' }}
+        style={{ width: 172, height: 94, borderRadius: 8, overflow: 'hidden', position: 'relative' }}
       />
 
       {activeDiceAnim && diceVisualSettled && (

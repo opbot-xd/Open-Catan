@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 230">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f3c978" />
+      <stop offset="55%" stop-color="#df9e48" />
+      <stop offset="100%" stop-color="#b56c26" />
+    </linearGradient>
+    <linearGradient id="dune1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f6d692" />
+      <stop offset="100%" stop-color="#c97e33" />
+    </linearGradient>
+    <linearGradient id="dune2" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eab564" />
+      <stop offset="100%" stop-color="#9e561d" />
+    </linearGradient>
+    <radialGradient id="sun" cx="50%" cy="28%" r="32%">
+      <stop offset="0%" stop-color="#fff7d6" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="200" height="230" fill="url(#sky)" />
+  <circle cx="100" cy="64" r="55" fill="url(#sun)" />
+  <path d="M-10,125 Q45,88 108,118 T210,110 L210,235 L-10,235 Z" fill="url(#dune1)" />
+  <path d="M-10,158 Q68,125 135,152 T215,146 L215,235 L-10,235 Z" fill="url(#dune2)" />
+  <path d="M-10,192 Q55,170 115,188 T210,180 L210,235 L-10,235 Z" fill="#8b4717" opacity="0.65" />
+  <path d="M28,150 L36,136 L44,150 M148,176 L154,164 L160,176" stroke="#7c3e12" stroke-width="2.5" fill="none" stroke-linecap="round" />
+</svg>

@@ -139,18 +139,6 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
                   >
                     {isInterested ? '👍 Sent' : '👍'}
                   </button>
-                  <button
-                    className="btn"
-                    style={{ padding: '4px 8px', fontSize: 11 }}
-                    onClick={() =>
-                      wsClient.send({
-                        type: 'chat',
-                        text: `Counter to ${fromP?.name ?? 'player'}: swap the offer? (${formatBundle(o.get)} ↔ ${formatBundle(o.give)})`,
-                      })
-                    }
-                  >
-                    Counter
-                  </button>
                 </div>
               </div>
             );
