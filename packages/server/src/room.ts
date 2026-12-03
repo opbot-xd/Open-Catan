@@ -414,6 +414,12 @@ export class GameRoom {
         const allPlayers = Object.values(this.state.players);
         if (allPlayers.length < this.state.settings.minPlayers) return;
         if (!allPlayers.every((p) => p.ready || p.isHost)) return;
+        if (!this.state.settings.balancedBoard) {
+          const freshSeed = crypto.randomBytes(4).toString('hex');
+          this.state.settings.boardSeed = freshSeed;
+          this.state.board = generateBoard(freshSeed, { balanced: false });
+          this.placeRobberOnDesert();
+        }
         this.launchNewGame();
         return;
       }
