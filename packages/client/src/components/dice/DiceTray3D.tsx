@@ -132,12 +132,12 @@ function simulateSeededThrow(seed: string): { frames: SimFrame[]; bounceFrames: 
     b.quaternion.setFromEuler(0, ry, 0);
     world.addBody(b);
   };
-  addWall(-2.1, 0, Math.PI / 2);
-  addWall(2.1, 0, -Math.PI / 2);
-  addWall(0, -1.35, 0);
-  addWall(0, 1.35, Math.PI);
+  addWall(-2.45, 0, Math.PI / 2);
+  addWall(2.45, 0, -Math.PI / 2);
+  addWall(0, -1.55, 0);
+  addWall(0, 1.55, Math.PI);
 
-  const half = 0.42;
+  const half = 0.56;
   const makeDie = (startX: number, startZ: number) => {
     const b = new CANNON.Body({
       mass: 1,
@@ -224,8 +224,8 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = ({
     const el = containerRef.current;
     if (!el) return;
 
-    const width = 172;
-    const height = 94;
+    const width = 224;
+    const height = 126;
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -233,20 +233,20 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = ({
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 50);
-    camera.position.set(0, 6.2, 3.3);
-    camera.lookAt(0, 0.2, 0);
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 50);
+    camera.position.set(0, 4.9, 2.55);
+    camera.lookAt(0, 0.35, 0);
 
     scene.add(new THREE.AmbientLight(0xffffff, 0.85));
     const dir = new THREE.DirectionalLight(0xfff1d6, 1.1);
     dir.position.set(3, 8, 4);
     scene.add(dir);
 
-    const geo = new THREE.BoxGeometry(0.84, 0.84, 0.84);
+    const geo = new THREE.BoxGeometry(1.12, 1.12, 1.12);
     const die1 = new THREE.Mesh(geo, buildRiggedMaterials(2, 3));
     const die2 = new THREE.Mesh(geo, buildRiggedMaterials(2, 4));
-    die1.position.set(-0.75, 0.42, 0);
-    die2.position.set(0.75, 0.42, 0);
+    die1.position.set(-0.88, 0.56, 0);
+    die2.position.set(0.88, 0.56, 0);
     scene.add(die1, die2);
 
     sceneRef.current = { renderer, scene, camera, die1, die2 };
@@ -388,7 +388,7 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = ({
     >
       <div
         ref={containerRef}
-        style={{ width: 172, height: 94, borderRadius: 8, overflow: 'hidden', position: 'relative' }}
+        style={{ width: 224, height: 126, borderRadius: 8, overflow: 'hidden', position: 'relative' }}
       />
 
       {activeDiceAnim && diceVisualSettled && (

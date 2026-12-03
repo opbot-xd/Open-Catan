@@ -30,6 +30,14 @@ const RESOURCE_COLOR: Record<Resource, string> = {
   ore: '#475569',
 };
 
+const RESOURCE_HEX_ART: Record<Resource, string> = {
+  lumber: 'hex_forest',
+  brick: 'hex_hills',
+  wool: 'hex_pasture',
+  grain: 'hex_fields',
+  ore: 'hex_mountains',
+};
+
 interface CatanBoardProps {
   gameState: ClientGameState;
   selfId: string | null;
@@ -422,6 +430,9 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
           <filter id="token-shadow" x="-25%" y="-25%" width="150%" height="150%">
             <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#000000" floodOpacity="0.65" />
           </filter>
+          <clipPath id="port-circle-clip">
+            <circle cx="0" cy="0" r="16" />
+          </clipPath>
         </defs>
 
         {/* Harbors */}
@@ -432,8 +443,8 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
           const midY = (v1.y + v2.y) / 2;
           const cx = midX + h.outwardNormal.x * 26;
           const cy = midY + h.outwardNormal.y * 26;
-          const ox = midX + h.outwardNormal.x * 55;
-          const oy = midY + h.outwardNormal.y * 55;
+          const ox = midX + h.outwardNormal.x * 52;
+          const oy = midY + h.outwardNormal.y * 52;
           const isGeneric = h.type === 'generic';
           const sailColor = isGeneric ? '#334155' : RESOURCE_COLOR[h.type as Resource];
 
@@ -463,33 +474,35 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
                 </text>
               </g>
 
-              {/* Resource card (or ? medallion for generic) cleanly outside the circle */}
+              {/* Circular central resource medallion (or ? medallion for 3:1) outside the ship circle */}
               {isGeneric ? (
                 <g transform={`translate(${ox}, ${oy})`}>
-                  <circle cx={0} cy={0} r={13} fill="#0f172a" stroke="#fbbf24" strokeWidth={2.2} />
+                  <circle cx={0} cy={0} r={16} fill="#0f172a" stroke="#fbbf24" strokeWidth={2.4} />
                   <text
                     x={0}
-                    y={6}
+                    y={7}
                     textAnchor="middle"
                     fill="#fde047"
                     fontFamily="system-ui, sans-serif"
                     fontWeight={900}
-                    fontSize={18}
+                    fontSize={21}
                   >
                     ?
                   </text>
                 </g>
               ) : (
                 <g transform={`translate(${ox}, ${oy})`}>
-                  <rect x={-15} y={-20} width={30} height={40} rx={4.5} fill="#1c1308" stroke="#fbbf24" strokeWidth={2} />
+                  <circle cx={0} cy={0} r={16} fill="#1c1308" />
                   <image
-                    href={assetManager.getUrl(`card_${h.type}`)}
-                    x={-14}
-                    y={-19}
-                    width={28}
-                    height={38}
+                    href={assetManager.getUrl(RESOURCE_HEX_ART[h.type as Resource])}
+                    x={-24}
+                    y={-27}
+                    width={48}
+                    height={54}
                     preserveAspectRatio="xMidYMid slice"
+                    clipPath="url(#port-circle-clip)"
                   />
+                  <circle cx={0} cy={0} r={16} fill="none" stroke="#fbbf24" strokeWidth={2.5} />
                 </g>
               )}
             </g>
