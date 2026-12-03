@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 230">
+  <defs>
+    <radialGradient id="g-ocean" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#1e6aa3" />
+      <stop offset="100%" stop-color="#164e78" />
+    </radialGradient>
+  </defs>
+  <polygon points="100,4 196,59 196,171 100,226 4,171 4,59" fill="url(#g-ocean)" stroke="#2a1f14" stroke-width="4" />
+</svg>

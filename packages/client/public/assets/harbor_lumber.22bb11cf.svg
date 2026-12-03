@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90">
+  <circle cx="45" cy="45" r="40" fill="#fef3c7" stroke="#78350f" stroke-width="4" />
+  <path d="M25,52 L65,52 L57,66 L33,66 Z" fill="#78350f" />
+  <path d="M45,16 L45,50 L62,42 Z" fill="#166534" />
+  <rect x="21" y="54" width="48" height="22" rx="6" fill="#166534" />
+  <text x="45" y="69" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="13" fill="#ffffff">2:1 LUMBER</text>
+</svg>

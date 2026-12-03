@@ -1,0 +1,25 @@
+{
+  "name": "private-catan",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c cyan,green \"npm -w packages/server run dev\" \"npm -w packages/client run dev\"",
+    "build": "npm -w packages/shared run build && npm -w packages/client run build && npm -w packages/server run build",
+    "test": "npm -w packages/shared run test",
+    "lint": "npm -w packages/shared run lint && npm -w packages/server run lint && npm -w packages/client run lint",
+    "build:assets": "tsx tools/build-assets.ts",
+    "bots": "tsx tools/bots.ts",
+    "start": "node packages/server/dist/index.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "sharp": "^0.33.5",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
