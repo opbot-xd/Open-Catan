@@ -1,0 +1,698 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyAction,
+  canAffordAnySbpAction,
+  computePlayerLongestRoad,
+  computePublicVP,
+  computeTotalVP,
+  createDefaultSettings,
+  createLobbyState,
+  createPlayerState,
+  getLegalRoadEdges,
+  getLegalSettlementVertices,
+  getMaritimeRates,
+  PLAYER_COLORS,
+  redactEvent,
+  redactState,
+  RESOURCES,
+  startGameState,
+  type GameState,
+  type Resource,
+} from '../src/index.js';
+
+function makeStartedGame(playerCount = 4, sbpEnabled = true): GameState {
+  const settings = createDefaultSettings('test-seed-1', 3);
+  settings.sbpEnabled = sbpEnabled;
+  const lobby = createLobbyState(settings);
+  const order: string[] = [];
+  for (let i = 0; i < playerCount; i++) {
+    const id = `p${i + 1}`;
+    lobby.players[id] = createPlayerState(id, i, `Player ${i + 1}`, PLAYER_COLORS[i], i === 0);
+    order.push(id);
+  }
+  return startGameState(lobby, order, 'deck-seed-1', 0).state;
+}
+
+function completeSetup(state: GameState): GameState {
+  let cur = state;
+  while (cur.phase === 'setup' && cur.setup) {
+    const pId = cur.turnOrder[cur.setup.orderIndex];
+    if (cur.setup.step === 'settlement') {
+      const legal = getLegalSettlementVertices(cur, pId, true);
+      const res = applyAction(cur, pId, { type: 'placeSetupSettlement', vertexId: legal[0] });
+      if ('error' in res) throw new Error(res.error);
+      cur = res.state;
+    } else {
+      const legal = getLegalRoadEdges(cur, pId, cur.setup.lastSettlementVertexId);
+      const res = applyAction(cur, pId, { type: 'placeSetupRoad', edgeId: legal[0] });
+      if ('error' in res) throw new Error(res.error);
+      cur = res.state;
+    }
+  }
+  return cur;
+}
+
+function giveRes(state: GameState, playerId: string, partial: Partial<Record<Resource, number>>): void {
+  for (const r of RESOURCES) {
+    const amt = partial[r] ?? 0;
+    state.players[playerId].resources[r] += amt;
+    state.bank[r] = Math.max(0, state.bank[r] - amt);
+  }
+}
+
+describe('Catan 5-6p Rules Engine', () => {
+  it('enforces setup snake order, distance rule, and second-settlement payout', () => {
+    let s = makeStartedGame(4);
+    const seenOrder: string[] = [];
+    let secondRoundPayoutCount = 0;
+
+    while (s.phase === 'setup' && s.setup) {
+      const pId = s.turnOrder[s.setup.orderIndex];
+      if (s.setup.step === 'settlement') {
+        seenOrder.push(pId);
+        const legal = getLegalSettlementVertices(s, pId, true);
+        // Verify distance rule: adjacent vertex to any placed settlement is NOT in legal
+        for (const p of Object.values(s.players)) {
+          for (const sv of p.pieces.settlements) {
+            expect(legal).not.toContain(sv);
+            for (const adj of s.board.vertexToVertices[sv]) {
+              expect(legal).not.toContain(adj);
+            }
+          }
+        }
+        // Pick a vertex adjacent to >= 1 producing hex when in round 2
+        let pick = legal[0];
+        if (s.setup.round === 2) {
+          pick =
+            legal.find((v) =>
+              s.board.vertexToHexes[v].some((h) => s.board.hexes[h].terrain !== 'desert'),
+            ) ?? legal[0];
+        }
+        const res = applyAction(s, pId, { type: 'placeSetupSettlement', vertexId: pick });
+        expect('state' in res).toBe(true);
+        if ('state' in res) {
+          s = res.state;
+          const ev = res.events[0];
+          if (ev.type === 'setupSettlementPlaced' && s.setup?.round === 2 && ev.granted) {
+            secondRoundPayoutCount += Object.values(ev.granted).reduce((a, b) => a + (b ?? 0), 0);
+          }
+        }
+      } else {
+        // Road must connect to lastSettlementVertexId
+        const lastV = s.setup.lastSettlementVertexId!;
+        const otherEdge = s.board.edgeOrder.find(
+          (e) => !s.board.vertexToEdges[lastV].includes(e),
+        )!;
+        const bad = applyAction(s, pId, { type: 'placeSetupRoad', edgeId: otherEdge });
+        expect('error' in bad).toBe(true);
+
+        const legal = getLegalRoadEdges(s, pId, lastV);
+        const res = applyAction(s, pId, { type: 'placeSetupRoad', edgeId: legal[0] });
+        expect('state' in res).toBe(true);
+        if ('state' in res) s = res.state;
+      }
+    }
+
+    expect(seenOrder).toEqual(['p1', 'p2', 'p3', 'p4', 'p4', 'p3', 'p2', 'p1']);
+    expect(secondRoundPayoutCount).toBeGreaterThan(0);
+    expect(s.phase).toBe('roll');
+    expect(s.turnOrder[s.turnIndex]).toBe('p1');
+  });
+
+  it('handles production, manual claim mechanic, auto-collect, and claim expiry', () => {
+    let s = completeSetup(makeStartedGame(3, false));
+    // Place p1 settlement and p2 city on a known producing hex with token 5
+    const hex5 = s.board.hexOrder.find(
+      (id) => s.board.hexes[id].numberToken === 5 && id !== s.robberHexId,
+    )!;
+    const verts = s.board.hexToVertices[hex5];
+    // Reset pieces cleanly to test deterministic production
+    for (const p of Object.values(s.players)) {
+      p.pieces = { settlements: [], cities: [], roads: [] };
+      p.resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+    }
+    s.players.p1.pieces.settlements.push(verts[0]);
+    s.players.p2.pieces.cities.push(verts[2]);
+    const terrain = s.board.hexes[hex5].terrain;
+    const prodRes: Resource =
+      terrain === 'forest'
+        ? 'lumber'
+        : terrain === 'hills'
+          ? 'brick'
+          : terrain === 'pasture'
+            ? 'wool'
+            : terrain === 'fields'
+              ? 'grain'
+              : 'ore';
+
+    // Roll 5
+    const r1 = applyAction(s, 'p1', { type: 'rollDice' }, {
+      rollDice: () => ({ d1: 2, d2: 3, seed: 's1', rollId: 'r1' }),
+    });
+    expect('state' in r1).toBe(true);
+    if (!('state' in r1)) return;
+    s = r1.state;
+
+    // Pending claims reserved, NOT in hand yet
+    expect(s.players.p1.resources[prodRes]).toBe(0);
+    expect(s.players.p1.pendingClaims[prodRes]).toBe(1);
+    expect(s.players.p2.resources[prodRes]).toBe(0);
+    expect(s.players.p2.pendingClaims[prodRes]).toBe(2);
+
+    // p1 claims manually, p2 leaves unclaimed
+    const c1 = applyAction(s, 'p1', { type: 'claimResource', resource: prodRes });
+    expect('state' in c1).toBe(true);
+    if (!('state' in c1)) return;
+    s = c1.state;
+    expect(s.players.p1.resources[prodRes]).toBe(1);
+    expect(s.players.p1.pendingClaims[prodRes]).toBe(0);
+
+    // End turn -> p2 rolls -> p2's unclaimed cards expire back to bank!
+    const bankBeforeExpire = s.bank[prodRes];
+    const e1 = applyAction(s, 'p1', { type: 'endTurn' });
+    if (!('state' in e1)) throw new Error(e1.error);
+    s = e1.state;
+
+    s.players.p2.autoCollect = true;
+    const r2 = applyAction(s, 'p2', { type: 'rollDice' }, {
+      rollDice: () => ({ d1: 2, d2: 3, seed: 's2', rollId: 'r2' }),
+    });
+    if (!('state' in r2)) throw new Error(r2.error);
+    s = r2.state;
+
+    // Old 2 returned to bank (+2), then new roll reserved 1 for p1 (-1) and auto-collected 2 for p2 (-2)
+    expect(s.bank[prodRes]).toBe(bankBeforeExpire + 2 - 1 - 2);
+    expect(s.players.p2.resources[prodRes]).toBe(2);
+    expect(s.players.p2.pendingClaims[prodRes]).toBe(0);
+  });
+
+  it('applies bank shortage rule (single owed gets remainder vs multiple owed get nothing)', () => {
+    let s = completeSetup(makeStartedGame(3, false));
+    const hex9 = s.board.hexOrder.find(
+      (id) => s.board.hexes[id].numberToken === 9 && id !== s.robberHexId,
+    )!;
+    const verts = s.board.hexToVertices[hex9];
+    for (const p of Object.values(s.players)) {
+      p.pieces = { settlements: [], cities: [], roads: [] };
+      p.resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+    }
+    const resMap = { forest: 'lumber', hills: 'brick', pasture: 'wool', fields: 'grain', mountains: 'ore' } as const;
+    const resType = resMap[s.board.hexes[hex9].terrain as keyof typeof resMap];
+
+    // Case 1: Only p1 owed 2 (city), bank has 1 -> p1 gets 1
+    s.players.p1.pieces.cities.push(verts[0]);
+    s.bank[resType] = 1;
+    const r1 = applyAction(s, 'p1', { type: 'rollDice' }, {
+      rollDice: () => ({ d1: 4, d2: 5, seed: 's1', rollId: 'r1' }),
+    });
+    if (!('state' in r1)) throw new Error(r1.error);
+    expect(r1.state.players.p1.pendingClaims[resType]).toBe(1);
+    expect(r1.state.bank[resType]).toBe(0);
+
+    // Case 2: p1 and p2 both owed 1 each (total 2), bank has 1 -> nobody gets any
+    s.players.p1.pieces.cities = [];
+    s.players.p1.pieces.settlements.push(verts[0]);
+    s.players.p2.pieces.settlements.push(verts[2]);
+    s.bank[resType] = 1;
+    const r2 = applyAction(s, 'p1', { type: 'rollDice' }, {
+      rollDice: () => ({ d1: 4, d2: 5, seed: 's2', rollId: 'r2' }),
+    });
+    if (!('state' in r2)) throw new Error(r2.error);
+    expect(r2.state.players.p1.pendingClaims[resType]).toBe(0);
+    expect(r2.state.players.p2.pendingClaims[resType]).toBe(0);
+    expect(r2.state.bank[resType]).toBe(1);
+  });
+
+  it('blocks production on robber hex, enforces 7 discard (>7, round down), and redacts steal visibility', () => {
+    let s = completeSetup(makeStartedGame(3, false));
+    const hex6 = s.board.hexOrder.find((id) => s.board.hexes[id].numberToken === 6)!;
+    const verts = s.board.hexToVertices[hex6];
+    for (const p of Object.values(s.players)) {
+      p.pieces = { settlements: [], cities: [], roads: [] };
+      p.resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+    }
+    s.players.p2.pieces.settlements.push(verts[0]);
+    s.robberHexId = hex6;
+    // Rolling 6 produces nothing because robber is on hex6
+    const r6 = applyAction(s, 'p1', { type: 'rollDice' }, {
+      rollDice: () => ({ d1: 3, d2: 3, seed: 'r6', rollId: 'r6' }),
+    });
+    if (!('state' in r6)) throw new Error(r6.error);
+    expect(Object.values(r6.state.players.p2.pendingClaims).reduce((a, b) => a + b, 0)).toBe(0);
+
+    // Reset to roll phase; test rolling 7 with p2 having 9 cards (discards 4) and p3 having 7 cards (exempt)
+    s.phase = 'roll';
+    giveRes(s, 'p2', { lumber: 5, ore: 4 }); // 9 cards -> discard 4
+    giveRes(s, 'p3', { wool: 7 }); // 7 cards -> exempt
+    const r7 = applyAction(s, 'p1', { type: 'rollDice' }, {
+      rollDice: () => ({ d1: 3, d2: 4, seed: 'r7', rollId: 'r7' }),
+    });
+    if (!('state' in r7)) throw new Error(r7.error);
+    s = r7.state;
+    expect(s.phase).toBe('discard');
+    expect(s.discardRequired).toEqual({ p2: 4 });
+
+    const badDiscard = applyAction(s, 'p2', { type: 'discardCards', resources: { lumber: 3 } });
+    expect('error' in badDiscard).toBe(true);
+    const okDiscard = applyAction(s, 'p2', { type: 'discardCards', resources: { lumber: 2, ore: 2 } });
+    if (!('state' in okDiscard)) throw new Error(okDiscard.error);
+    s = okDiscard.state;
+    expect(s.phase).toBe('robber_move');
+
+    // Cannot move robber to same hex
+    const sameHex = applyAction(s, 'p1', { type: 'moveRobber', hexId: s.robberHexId });
+    expect('error' in sameHex).toBe(true);
+
+    // Move robber to another hex adjacent to p2
+    const targetHex = s.board.hexOrder.find(
+      (id) => id !== s.robberHexId && s.board.hexToVertices[id].includes(verts[0]),
+    )!;
+    const moved = applyAction(s, 'p1', { type: 'moveRobber', hexId: targetHex });
+    if (!('state' in moved)) throw new Error(moved.error);
+    s = moved.state;
+    expect(s.phase).toBe('robber_steal');
+    expect(s.robberCandidates).toEqual(['p2']);
+
+    const stolenRes = applyAction(s, 'p1', { type: 'stealCard', victimId: 'p2' }, { pickIndex: () => 0 });
+    if (!('state' in stolenRes)) throw new Error(stolenRes.error);
+    const stealEv = stolenRes.events.find((e) => e.type === 'cardStolen')!;
+    expect(redactEvent(stealEv, 'p1')).toHaveProperty('resource');
+    expect(redactEvent(stealEv, 'p2')).toHaveProperty('resource');
+    expect(redactEvent(stealEv, 'p3')).not.toHaveProperty('resource');
+
+    // Verify state redaction hides opponent resources & devCards
+    const redactedForP3 = redactState(stolenRes.state, 'p3');
+    expect(redactedForP3.self?.id).toBe('p3');
+    expect((redactedForP3.players.p2 as unknown as Record<string, unknown>).resources).toBeUndefined();
+    expect((redactedForP3.players.p2 as unknown as Record<string, unknown>).devCards).toBeUndefined();
+  });
+
+  it('supports Knight pre-roll and strictly-greater Largest Army transfer', () => {
+    let s = completeSetup(makeStartedGame(3, false));
+    s.players.p1.devCards.push(
+      { id: 'k1', type: 'knight', boughtTurn: 0 },
+      { id: 'k2', type: 'knight', boughtTurn: 0 },
+      { id: 'k3', type: 'knight', boughtTurn: 0 },
+    );
+    s.players.p2.playedKnights = 3;
+    s.largestArmyHolder = 'p2';
+    s.largestArmyCount = 3;
+
+    // Pre-roll knight on p1's turn 1
+    s.turnNumber = 1;
+    const pk = applyAction(s, 'p1', { type: 'playKnight' });
+    if (!('state' in pk)) throw new Error(pk.error);
+    s = pk.state;
+    expect(s.phase).toBe('robber_move');
+    expect(s.returnPhase).toBe('roll');
+    // 1 knight -> still p2's Largest Army
+    expect(s.largestArmyHolder).toBe('p2');
+
+    // Complete robber move (to desert with no adjacent opponents)
+    const emptyHex = s.board.hexOrder.find(
+      (id) =>
+        id !== s.robberHexId &&
+        s.board.hexToVertices[id].every((v) =>
+          Object.values(s.players).every(
+            (p) => !p.pieces.settlements.includes(v) && !p.pieces.cities.includes(v),
+          ),
+        ),
+    ) ?? s.board.hexOrder.find((id) => id !== s.robberHexId)!;
+
+    const mv = applyAction(s, 'p1', { type: 'moveRobber', hexId: emptyHex });
+    if (!('state' in mv)) throw new Error(mv.error);
+    s = mv.state;
+    if (s.phase === 'robber_steal') {
+      const st = applyAction(s, 'p1', { type: 'stealCard', victimId: s.robberCandidates[0] });
+      if (!('state' in st)) throw new Error(st.error);
+      s = st.state;
+    }
+    expect(s.phase).toBe('roll');
+
+    // Cannot play a 2nd dev card this turn
+    const pk2 = applyAction(s, 'p1', { type: 'playKnight' });
+    expect('error' in pk2).toBe(true);
+
+    // Simulate turn 2 & 3 where p1 hits 3 then 4 knights -> strictly exceeds p2's 3
+    s.players.p1.playedKnights = 3;
+    s.turnNumber = 2;
+    s.players.p1.playedDevThisTurn = false;
+    const pk3 = applyAction(s, 'p1', { type: 'playKnight' });
+    if (!('state' in pk3)) throw new Error(pk3.error);
+    expect(pk3.state.players.p1.playedKnights).toBe(4);
+    expect(pk3.state.largestArmyHolder).toBe('p1');
+    expect(pk3.state.largestArmyCount).toBe(4);
+  });
+
+  it('computes Longest Road with cycles, branches, opponent breaks, and tie-resolution', () => {
+    let s = completeSetup(makeStartedGame(3, false));
+    for (const p of Object.values(s.players)) {
+      p.pieces = { settlements: [], cities: [], roads: [] };
+    }
+    // Find a hex and build a 6-edge cycle around it for p1 -> length 6
+    const centerHex = s.board.hexOrder[14];
+    const verts = s.board.hexToVertices[centerHex];
+    const cycleEdges: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      const a = verts[i];
+      const b = verts[(i + 1) % 6];
+      const e = s.board.edgeOrder.find(
+        (id) =>
+          (s.board.edgeToVertices[id][0] === a && s.board.edgeToVertices[id][1] === b) ||
+          (s.board.edgeToVertices[id][0] === b && s.board.edgeToVertices[id][1] === a),
+      )!;
+      cycleEdges.push(e);
+    }
+    s.players.p1.pieces.roads = cycleEdges.slice();
+    expect(computePlayerLongestRoad(s.board, s.players, 'p1')).toBe(6);
+
+    // Opponent p2 builds a settlement on verts[0] AND verts[3] breaking the cycle into two 3-road halves
+    s.players.p2.pieces.settlements.push(verts[0], verts[3]);
+    expect(computePlayerLongestRoad(s.board, s.players, 'p1')).toBe(3);
+
+    // Test breaking holder via buildSettlement during game + tie resolution:
+    // Give p1 a 6-road straight path broken at index 1 by p2 settlement? Better: 5-road path for p2, 5-road for p3, 6-road for p1
+    for (const p of Object.values(s.players)) p.pieces = { settlements: [], cities: [], roads: [] };
+    // Build a simple chain of edges via DFS path search
+    const buildChain = (
+      startV: string,
+      count: number,
+      excludeEdges: Set<string>,
+      excludeVerts: Set<string>,
+    ): { edges: string[]; verts: string[] } | null => {
+      const edges: string[] = [];
+      const chainVerts: string[] = [startV];
+      const dfs = (cur: string): boolean => {
+        if (edges.length === count) return true;
+        for (const nextE of s.board.vertexToEdges[cur]) {
+          if (excludeEdges.has(nextE) || edges.includes(nextE)) continue;
+          const [v1, v2] = s.board.edgeToVertices[nextE];
+          const other = v1 === cur ? v2 : v1;
+          if (excludeVerts.has(other) || chainVerts.includes(other)) continue;
+          edges.push(nextE);
+          chainVerts.push(other);
+          if (dfs(other)) return true;
+          edges.pop();
+          chainVerts.pop();
+        }
+        return false;
+      };
+      return dfs(startV) ? { edges, verts: chainVerts } : null;
+    };
+
+    const p1Chain = buildChain(s.board.vertexOrder[10], 6, new Set(), new Set())!;
+    expect(p1Chain).not.toBeNull();
+    s.players.p1.pieces.roads = p1Chain.edges.slice();
+    const usedEdges = new Set(p1Chain.edges);
+    const usedVerts = new Set(p1Chain.verts);
+    for (const v of p1Chain.verts) {
+      for (const adjV of s.board.vertexToVertices[v]) usedVerts.add(adjV);
+    }
+
+    // p2 builds 5 roads somewhere else (not touching p1)
+    let p2Chain: { edges: string[]; verts: string[] } | null = null;
+    for (const v of s.board.vertexOrder) {
+      if (usedVerts.has(v)) continue;
+      p2Chain = buildChain(v, 5, usedEdges, usedVerts);
+      if (p2Chain) break;
+    }
+    expect(p2Chain).not.toBeNull();
+    s.players.p2.pieces.roads = p2Chain!.edges;
+    p2Chain!.edges.forEach((e) => usedEdges.add(e));
+    for (const v of p2Chain!.verts) {
+      usedVerts.add(v);
+      for (const adjV of s.board.vertexToVertices[v]) usedVerts.add(adjV);
+    }
+
+    // p3 also builds 5 roads
+    let p3Chain: { edges: string[]; verts: string[] } | null = null;
+    for (const v of s.board.vertexOrder) {
+      if (usedVerts.has(v)) continue;
+      p3Chain = buildChain(v, 5, usedEdges, usedVerts);
+      if (p3Chain) break;
+    }
+    expect(p3Chain).not.toBeNull();
+    s.players.p3.pieces.roads = p3Chain!.edges;
+
+    // Verify branch doesn't inflate simple path length
+    const branchVert = p1Chain.verts[3];
+    const branchEdge = s.board.vertexToEdges[branchVert].find((e) => !s.players.p1.pieces.roads.includes(e))!;
+    s.players.p1.pieces.roads.push(branchEdge);
+    expect(computePlayerLongestRoad(s.board, s.players, 'p1')).toBe(6);
+    s.players.p1.pieces.roads.pop();
+
+    // Give p1 Longest Road (6)
+    s.longestRoadHolder = 'p1';
+    s.longestRoadLength = 6;
+
+    // Now on p2's turn, p2 builds a settlement on p1Chain.verts[2] (splitting p1's 6 into 2 and 4 -> <5!)
+    // Since p2 and p3 tie at 5 and p1 is NOT among them -> holder becomes null!
+    s.phase = 'main';
+    s.turnIndex = 1; // p2
+    // Connect a p2 road to p1Chain.verts[2] so settlement placement is legal, wait - let's use a 6th road or ensure p2 settlement doesn't increase p2's road
+    // Actually just give p2 a road ending at p1Chain.verts[2] (no, that'd touch). Simpler: give p2 one edge adjacent to p1Chain.verts[2] not in p1Chain, with length 1 (isolated), and build settlement!
+    const breakVert = p1Chain.verts[2];
+    const sideEdge = s.board.vertexToEdges[breakVert].find((e) => !p1Chain.edges.includes(e))!;
+    s.players.p2.pieces.roads.push(sideEdge);
+    giveRes(s, 'p2', { lumber: 1, brick: 1, wool: 1, grain: 1 });
+    const bs = applyAction(s, 'p2', { type: 'buildSettlement', vertexId: breakVert });
+    if (!('state' in bs)) throw new Error(bs.error);
+    // p1 dropped to 4; p2 & p3 tied at 5 -> nobody holds Longest Road!
+    expect(bs.state.longestRoadHolder).toBeNull();
+    expect(bs.state.longestRoadLength).toBe(0);
+
+    // Opponent settlement blocks road connectivity through breakVert
+    const unusedTouchingBreak = s.board.vertexToEdges[breakVert].find(
+      (e) => e !== sideEdge && !p1Chain.edges.includes(e),
+    );
+    if (unusedTouchingBreak) {
+      const legalP1 = getLegalRoadEdges(bs.state, 'p1');
+      const [ev1, ev2] = s.board.edgeToVertices[unusedTouchingBreak];
+      const otherEnd = ev1 === breakVert ? ev2 : ev1;
+      const otherTouchesP1 = s.board.vertexToEdges[otherEnd].some((e) =>
+        bs.state.players.p1.pieces.roads.includes(e),
+      );
+      if (!otherTouchesP1) {
+        expect(legalP1).not.toContain(unusedTouchingBreak);
+      }
+    }
+
+    // Tie-resolution when holder IS among tied players
+    const s2 = bs.state;
+    const p2ExtEdge = s2.board.vertexToEdges[p2Chain!.verts[p2Chain!.verts.length - 1]].find(
+      (e) => !s2.players.p2.pieces.roads.includes(e) && !usedEdges.has(e),
+    );
+    if (p2ExtEdge) {
+      giveRes(s2, 'p2', { lumber: 1, brick: 1 });
+      const b2 = applyAction(s2, 'p2', { type: 'buildRoad', edgeId: p2ExtEdge });
+      if (!('state' in b2)) throw new Error(b2.error);
+      expect(b2.state.longestRoadHolder).toBe('p2');
+      expect(b2.state.longestRoadLength).toBe(6);
+
+      const p3ExtEdge = b2.state.board.vertexToEdges[p3Chain!.verts[p3Chain!.verts.length - 1]].find(
+        (e) =>
+          !b2.state.players.p3.pieces.roads.includes(e) &&
+          !b2.state.players.p2.pieces.roads.includes(e) &&
+          !b2.state.players.p1.pieces.roads.includes(e),
+      );
+      if (p3ExtEdge) {
+        b2.state.turnIndex = 2; // p3
+        giveRes(b2.state, 'p3', { lumber: 1, brick: 1 });
+        const b3 = applyAction(b2.state, 'p3', { type: 'buildRoad', edgeId: p3ExtEdge });
+        if (!('state' in b3)) throw new Error(b3.error);
+        expect(b3.state.longestRoadHolder).toBe('p2');
+        expect(b3.state.longestRoadLength).toBe(6);
+      }
+    }
+  });
+
+  it('enforces dev card same-turn restriction, 1-per-turn, Road Building 0/1/2 spots, Year of Plenty, Monopoly, VP exception', () => {
+    let s = completeSetup(makeStartedGame(3, false));
+    s.phase = 'main';
+    s.turnIndex = 0; // p1
+    s.turnNumber = 1;
+    s.devDeck = ['knight', 'roadBuilding', 'yearOfPlenty', 'monopoly', 'vp'];
+    giveRes(s, 'p1', { ore: 5, wool: 5, grain: 5 });
+
+    // Buy Knight on turn 1 -> cannot play on turn 1
+    const b1 = applyAction(s, 'p1', { type: 'buyDevCard' });
+    if (!('state' in b1)) throw new Error(b1.error);
+    s = b1.state;
+    const sameTurn = applyAction(s, 'p1', { type: 'playKnight' });
+    expect('error' in sameTurn).toBe(true);
+
+    // Give p1 pre-owned Year of Plenty, Monopoly, Road Building, and VP cards
+    s.players.p1.devCards.push(
+      { id: 'yop1', type: 'yearOfPlenty', boughtTurn: 0 },
+      { id: 'mono1', type: 'monopoly', boughtTurn: 0 },
+      { id: 'rb1', type: 'roadBuilding', boughtTurn: 0 },
+      { id: 'vp1', type: 'vp', boughtTurn: 1 },
+    );
+
+    // Year of Plenty limited by bank stock (only 1 ore left in bank)
+    s.bank.ore = 1;
+    s.bank.brick = 5;
+    const yop = applyAction(s, 'p1', { type: 'playYearOfPlenty', resources: ['ore', 'ore'] });
+    if (!('state' in yop)) throw new Error(yop.error);
+    expect(yop.events).toContainEqual({
+      type: 'yearOfPlentyTaken',
+      playerId: 'p1',
+      resources: ['ore'],
+    });
+    s = yop.state;
+
+    // 1 non-VP dev card per turn
+    const secondDev = applyAction(s, 'p1', { type: 'playMonopoly', resource: 'brick' });
+    expect('error' in secondDev).toBe(true);
+
+    // Next turn: Monopoly steals all brick from p2 & p3
+    s.turnNumber = 2;
+    s.players.p1.playedDevThisTurn = false;
+    s.players.p2.resources.brick = 3;
+    s.players.p3.resources.brick = 2;
+    const p1BrickBefore = s.players.p1.resources.brick;
+    const mono = applyAction(s, 'p1', { type: 'playMonopoly', resource: 'brick' });
+    if (!('state' in mono)) throw new Error(mono.error);
+    s = mono.state;
+    expect(s.players.p1.resources.brick).toBe(p1BrickBefore + 5);
+    expect(s.players.p2.resources.brick).toBe(0);
+    expect(s.players.p3.resources.brick).toBe(0);
+
+    // Road Building with 1 road left in supply -> places 1 free road and returns to main
+    s.turnNumber = 3;
+    s.players.p1.playedDevThisTurn = false;
+    while (s.players.p1.pieces.roads.length < 14) {
+      s.players.p1.pieces.roads.push(s.board.edgeOrder[s.players.p1.pieces.roads.length + 30]);
+    }
+    const rb = applyAction(s, 'p1', { type: 'playRoadBuilding' });
+    if (!('state' in rb)) throw new Error(rb.error);
+    s = rb.state;
+    expect(s.phase).toBe('road_building');
+    expect(s.roadBuildingRemaining).toBe(1);
+    const legalFree = getLegalRoadEdges(s, 'p1');
+    const fr = applyAction(s, 'p1', { type: 'placeFreeRoad', edgeId: legalFree[0] });
+    if (!('state' in fr)) throw new Error(fr.error);
+    s = fr.state;
+    expect(s.phase).toBe('main');
+
+    // Road Building with 0 pieces left -> immediately stays in main
+    s.turnNumber = 4;
+    s.players.p1.playedDevThisTurn = false;
+    s.players.p1.devCards.push({ id: 'rb2', type: 'roadBuilding', boughtTurn: 0 });
+    const rb0 = applyAction(s, 'p1', { type: 'playRoadBuilding' });
+    if (!('state' in rb0)) throw new Error(rb0.error);
+    expect(rb0.state.phase).toBe('main');
+  });
+
+  it('validates maritime rates (4/3/2) and player trade races', () => {
+    let s = completeSetup(makeStartedGame(3, false));
+    s.phase = 'main';
+    s.turnIndex = 0;
+    s.players.p1.pieces.settlements = [];
+    // Place p1 on a 2:1 harbor and a 3:1 harbor
+    const h21 = s.board.harbors.find((h) => h.type !== 'generic')!;
+    const h31 = s.board.harbors.find((h) => h.type === 'generic')!;
+    s.players.p1.pieces.settlements.push(h21.v1, h31.v1);
+    const rates = getMaritimeRates(s, 'p1');
+    expect(rates[h21.type as Resource]).toBe(2);
+    for (const r of RESOURCES) {
+      if (r !== h21.type) expect(rates[r]).toBe(3);
+    }
+
+    // No gifting 0-for-1
+    giveRes(s, 'p1', { lumber: 2 });
+    giveRes(s, 'p2', { brick: 1 });
+    giveRes(s, 'p3', { brick: 1 });
+    const gift = applyAction(s, 'p1', {
+      type: 'offerTrade',
+      toPlayerIds: null,
+      give: {},
+      get: { brick: 1 },
+    });
+    expect('error' in gift).toBe(true);
+
+    // Trade offer + simultaneous accept race
+    const offered = applyAction(s, 'p1', {
+      type: 'offerTrade',
+      toPlayerIds: null,
+      give: { lumber: 2 },
+      get: { brick: 1 },
+    });
+    if (!('state' in offered)) throw new Error(offered.error);
+    s = offered.state;
+    const offerId = s.tradeOffers[0].id;
+
+    // p2 accepts first
+    const acc1 = applyAction(s, 'p2', { type: 'acceptTrade', offerId });
+    expect('state' in acc1).toBe(true);
+    if (!('state' in acc1)) return;
+    // p3 tries to accept same offer -> rejected cleanly
+    const acc2 = applyAction(acc1.state, 'p3', { type: 'acceptTrade', offerId });
+    expect('error' in acc2).toBe(true);
+  });
+
+  it('handles Special Building Phase order, no-trade, sub-options, piece limits, and own-turn win check', () => {
+    let s = completeSetup(makeStartedGame(4, true));
+    s.phase = 'main';
+    s.turnIndex = 0; // p1
+    s.turnNumber = 2;
+
+    // Give p2 enough for a settlement and a city and a pre-bought Knight
+    giveRes(s, 'p2', { lumber: 1, brick: 1, wool: 1, grain: 3, ore: 3 });
+    s.players.p2.devCards.push({ id: 'k-sbp', type: 'knight', boughtTurn: 1 });
+    s.players.p2.devCards.push({ id: 'vp-sbp', type: 'vp', boughtTurn: 1 });
+
+    // p1 ends turn -> SBP starts clockwise from p2 -> p3 -> p4
+    const end = applyAction(s, 'p1', { type: 'endTurn' });
+    if (!('state' in end)) throw new Error(end.error);
+    s = end.state;
+    expect(s.phase).toBe('sbp');
+    expect(s.sbpQueue).toEqual(['p2', 'p3', 'p4']);
+    expect(s.sbpQueue[s.sbpIndex]).toBe('p2');
+
+    // No trading in SBP when sbpAllowMaritime = false
+    const noTrade = applyAction(s, 'p2', {
+      type: 'offerTrade',
+      toPlayerIds: null,
+      give: { lumber: 1 },
+      get: { ore: 1 },
+    });
+    expect('error' in noTrade).toBe(true);
+    const noMar = applyAction(s, 'p2', {
+      type: 'maritimeTrade',
+      giveResource: 'lumber',
+      giveAmount: 4,
+      getResource: 'ore',
+    });
+    expect('error' in noMar).toBe(true);
+
+    // Play dev card allowed when sbpAllowPlayDevCards = true
+    expect(canAffordAnySbpAction(s, 'p2')).toBe(true);
+    s.settings.sbpAllowPlayDevCards = false;
+    const blockedDev = applyAction(s, 'p2', { type: 'playKnight' });
+    expect('error' in blockedDev).toBe(true);
+    s.settings.sbpAllowPlayDevCards = true;
+
+    // City upgrade returns settlement to supply and gives VP; reaching targetVP during SBP does NOT win yet!
+    s.settings.targetVP = 4; // p2 has 2 settlements + 1 hidden VP = 3 -> upgrading to city puts p2 at 4 VP!
+    const p2Vert = s.players.p2.pieces.settlements[0];
+    const cityRes = applyAction(s, 'p2', { type: 'buildCity', vertexId: p2Vert });
+    if (!('state' in cityRes)) throw new Error(cityRes.error);
+    s = cityRes.state;
+    expect(s.players.p2.pieces.settlements.length).toBe(1); // returned 1
+    expect(s.players.p2.pieces.cities.length).toBe(1);
+    expect(computePublicVP(s, 'p2')).toBe(3);
+    expect(computeTotalVP(s, 'p2')).toBe(4);
+    expect(s.phase).toBe('sbp'); // NOT gameover during SBP!
+    expect(s.winnerId).toBeNull();
+
+    // Pass p2 -> p3 -> p4 -> p2's own normal turn starts -> wins immediately!
+    for (const pId of ['p2', 'p3', 'p4']) {
+      const pass = applyAction(s, pId, { type: 'passSbp' });
+      if (!('state' in pass)) throw new Error(pass.error);
+      s = pass.state;
+    }
+    expect(s.phase).toBe('gameover');
+    expect(s.winnerId).toBe('p2');
+  });
+});
