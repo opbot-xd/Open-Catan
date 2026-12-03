@@ -10,8 +10,8 @@ Source: `https://github.com/BryantCabrera/Settlers-of-Catan` (private, non-comme
 | Category | Source Files Used | Output Logical Assets | Notes |
 |---|---|---|---|
 | Land Hexes | `hexes/vector/{forest,pasture,field,hill,mountain,desert}.png` | `hex_forest`, `hex_pasture`, `hex_fields`, `hex_hills`, `hex_mountains`, `hex_desert` | Resized to max 480px wide, converted to WebP with alpha |
-| Resource Cards | `resources/vector/resources--{lumber,brick,wool,grain,ore,back}.png` | `card_{lumber,brick,wool,grain,ore,back}` | Resized to max 280px wide, WebP |
-| Dev Cards | `dcs/vector/dcs__{back,knight,roadBuilding,yearOfPlenty,monopoly,university}.png` | `dev_{back,knight,roadBuilding,yearOfPlenty,monopoly,vp}` | Resized to max 280px wide, WebP |
+| Resource Cards | `Struggle For Catan/{Resource_Wood,Resource_Brick,Resource_Sheep,Resource_Grain,Resource_Ore,CardBack1}.png` | `card_{lumber,brick,wool,grain,ore,back}` | Preferred high-res painted card art resized to 320px wide, WebP |
+| Dev Cards | `Struggle For Catan/CardBack2.png` + `dcs/vector/dcs__{knight,roadBuilding,yearOfPlenty,monopoly,university}.png` | `dev_{back,knight,roadBuilding,yearOfPlenty,monopoly,vp}` | `dev_back` uses Struggle For Catan `CardBack2`; standard Catan dev faces from `assets-src` |
 | Special Cards | `special_cards/vector/{road_card,army_card}.png`, `building_costs_cards/vector/building_costs.png` | `special_longest_road`, `special_largest_army`, `building_costs` | Resized to max 360px wide, WebP |
 | Robber | `robber/vector/robber.png` | `robber` | Resized to max 220px wide, WebP |
 | Dice Faces | `dice/vector/dice-{1..6}.png` | `dice_{1..6}` | Resized to max 160px wide, WebP |

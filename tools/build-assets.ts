@@ -5,6 +5,7 @@ import sharp from 'sharp';
 
 const ROOT = process.cwd();
 const SRC_IMGS = path.join(ROOT, 'assets-src', 'resources', 'imgs');
+const STRUGGLE_DIR = path.join(ROOT, 'Struggle For Catan');
 const OUT_DIR = path.join(ROOT, 'packages', 'client', 'public', 'assets');
 
 const PLAYER_COLORS = {
@@ -51,7 +52,17 @@ async function convertPngToWebp(
   srcRel: string,
   maxWidth: number,
   quality = 86,
+  struggleFile?: string,
 ): Promise<Buffer | null> {
+  if (struggleFile) {
+    const sPath = path.join(STRUGGLE_DIR, struggleFile);
+    if (await fileExists(sPath)) {
+      return sharp(sPath)
+        .resize({ width: maxWidth, withoutEnlargement: true })
+        .webp({ quality: 88, alphaQuality: 90 })
+        .toBuffer();
+    }
+  }
   const full = path.join(SRC_IMGS, srcRel);
   if (!(await fileExists(full))) return null;
   return sharp(full)
@@ -85,15 +96,16 @@ function makeHexSvg(terrain: string): string {
 function makeNumberTokenSvg(num: number): string {
   const isRed = num === 6 || num === 8;
   const pips = PIPS[num] ?? 0;
-  const fill = isRed ? '#b91c1c' : '#1e1b18';
-  const startX = 50 - ((pips - 1) * 8) / 2;
+  const fill = isRed ? '#dc2626' : '#111827';
+  const spacing = 10.5;
+  const startX = 50 - ((pips - 1) * spacing) / 2;
   const dots = Array.from({ length: pips }, (_, i) =>
-    `<circle cx="${startX + i * 8}" cy="71" r="2.6" fill="${fill}" />`,
+    `<circle cx="${(startX + i * spacing).toFixed(1)}" cy="78" r="3.6" fill="${fill}" />`,
   ).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <circle cx="50" cy="50" r="44" fill="#f7ebd2" stroke="#6b4f2a" stroke-width="4" />
-  <circle cx="50" cy="50" r="39" fill="none" stroke="#c8ad7f" stroke-width="1.5" />
-  <text x="50" y="54" text-anchor="middle" font-family="Georgia, serif" font-weight="bold" font-size="${num >= 10 ? 34 : 38}" fill="${fill}">${num}</text>
+  <circle cx="50" cy="50" r="47" fill="#fdf3dc" stroke="#3f2b14" stroke-width="5" />
+  <circle cx="50" cy="50" r="41" fill="none" stroke="#c8ad7f" stroke-width="1.8" />
+  <text x="50" y="59" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="900" font-size="${num >= 10 ? 44 : 50}" letter-spacing="-1" fill="${fill}">${num}</text>
   ${dots}
 </svg>`;
 }
@@ -205,17 +217,17 @@ async function main(): Promise<void> {
     await writeHashedFile(manifest, 'robber', 'svg', makeRobberSvg());
   }
 
-  // 3. Resource cards + back
-  const resourceMap: Array<[string, string, string, string]> = [
-    ['card_lumber', 'resources/vector/resources--lumber.png', 'Lumber', '#166534'],
-    ['card_brick', 'resources/vector/resources--brick.png', 'Brick', '#9a3412'],
-    ['card_wool', 'resources/vector/resources--wool.png', 'Wool', '#4d7c0f'],
-    ['card_grain', 'resources/vector/resources--grain.png', 'Grain', '#a16207'],
-    ['card_ore', 'resources/vector/resources--ore.png', 'Ore', '#475569'],
-    ['card_back', 'resources/vector/resources--back.png', 'CATAN', '#78350f'],
+  // 3. Resource cards + back (prefer Struggle For Catan art when present)
+  const resourceMap: Array<[string, string, string, string, string]> = [
+    ['card_lumber', 'resources/vector/resources--lumber.png', 'Lumber', '#166534', 'Resource_Wood.png'],
+    ['card_brick', 'resources/vector/resources--brick.png', 'Brick', '#9a3412', 'Resource_Brick.png'],
+    ['card_wool', 'resources/vector/resources--wool.png', 'Wool', '#4d7c0f', 'Resource_Sheep.png'],
+    ['card_grain', 'resources/vector/resources--grain.png', 'Grain', '#a16207', 'Resource_Grain.png'],
+    ['card_ore', 'resources/vector/resources--ore.png', 'Ore', '#475569', 'Resource_Ore.png'],
+    ['card_back', 'resources/vector/resources--back.png', 'CATAN', '#78350f', 'CardBack1.png'],
   ];
-  for (const [logical, rel, label, bg] of resourceMap) {
-    const webp = await convertPngToWebp(rel, 280);
+  for (const [logical, rel, label, bg, struggleFile] of resourceMap) {
+    const webp = await convertPngToWebp(rel, 320, 88, struggleFile);
     if (webp) {
       await writeHashedFile(manifest, logical, 'webp', webp);
     } else {
@@ -224,16 +236,16 @@ async function main(): Promise<void> {
   }
 
   // 4. Dev cards
-  const devMap: Array<[string, string, string, string]> = [
-    ['dev_back', 'dcs/vector/dcs__back.png', 'DEV', '#312e81'],
+  const devMap: Array<[string, string, string, string, string?]> = [
+    ['dev_back', 'dcs/vector/dcs__back.png', 'DEV', '#312e81', 'CardBack2.png'],
     ['dev_knight', 'dcs/vector/dcs__knight.png', 'Knight', '#7f1d1d'],
     ['dev_roadBuilding', 'dcs/vector/dcs__roadBuilding.png', 'Road Building', '#14532d'],
     ['dev_yearOfPlenty', 'dcs/vector/dcs__yearOfPlenty.png', 'Year of Plenty', '#065f46'],
     ['dev_monopoly', 'dcs/vector/dcs__monopoly.png', 'Monopoly', '#581c87'],
     ['dev_vp', 'dcs/vector/dcs__university.png', 'Victory Point', '#b45309'],
   ];
-  for (const [logical, rel, label, bg] of devMap) {
-    const webp = await convertPngToWebp(rel, 280);
+  for (const [logical, rel, label, bg, struggleFile] of devMap) {
+    const webp = await convertPngToWebp(rel, 320, 86, struggleFile);
     if (webp) {
       await writeHashedFile(manifest, logical, 'webp', webp);
     } else {

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="47" fill="#fdf3dc" stroke="#3f2b14" stroke-width="5" />
+  <circle cx="50" cy="50" r="41" fill="none" stroke="#c8ad7f" stroke-width="1.8" />
+  <text x="50" y="59" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="900" font-size="50" letter-spacing="-1" fill="#111827">9</text>
+  <circle cx="34.2" cy="78" r="3.6" fill="#111827" /><circle cx="44.8" cy="78" r="3.6" fill="#111827" /><circle cx="55.2" cy="78" r="3.6" fill="#111827" /><circle cx="65.8" cy="78" r="3.6" fill="#111827" />
+</svg>

@@ -58,7 +58,7 @@ export const BankPanel: React.FC<BankPanelProps> = ({ gameState }) => {
               <img
                 src={assetManager.getUrl(`card_${r}`)}
                 alt={r}
-                style={{ width: 28, height: 40, objectFit: 'cover', borderRadius: 4 }}
+                style={{ width: 34, height: 48, objectFit: 'cover', borderRadius: 4 }}
               />
               <div style={{ flex: 1 }}>
                 <div style={{ textTransform: 'capitalize', fontWeight: 700, fontSize: 13 }}>{r}</div>

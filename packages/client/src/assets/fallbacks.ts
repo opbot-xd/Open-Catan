@@ -30,9 +30,9 @@ export function getFallbackAssetUri(key: string): string {
   }
   if (key.startsWith('token_')) {
     const num = Number(key.slice(6));
-    const fill = num === 6 || num === 8 ? '#b91c1c' : '#1e1b18';
+    const fill = num === 6 || num === 8 ? '#dc2626' : '#111827';
     return svgToDataUri(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="#f7ebd2" stroke="#6b4f2a" stroke-width="4"/><text x="50" y="58" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="36" fill="${fill}">${num}</text></svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="#fdf3dc" stroke="#3f2b14" stroke-width="5"/><text x="50" y="60" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="${num >= 10 ? 44 : 50}" fill="${fill}">${num}</text></svg>`,
     );
   }
   if (key.startsWith('piece_')) {

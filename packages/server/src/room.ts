@@ -389,6 +389,7 @@ export class GameRoom {
           this.state.board = generateBoard(this.state.settings.boardSeed, {
             balanced: this.state.settings.balancedBoard,
           });
+          this.placeRobberOnDesert();
         }
         this.state.stateVersion++;
         this.broadcastSnapshot();
@@ -402,6 +403,7 @@ export class GameRoom {
         this.state.board = generateBoard(newSeed, {
           balanced: this.state.settings.balancedBoard,
         });
+        this.placeRobberOnDesert();
         this.state.stateVersion++;
         this.broadcastSnapshot();
         return;
@@ -807,6 +809,16 @@ export class GameRoom {
     if (allEvents.length > 0) {
       this.broadcastEvents(allEvents);
     }
+  }
+
+  private placeRobberOnDesert(): void {
+    const deserts = this.state.board.hexOrder.filter(
+      (id) => this.state.board.hexes[id].terrain === 'desert',
+    );
+    this.state.robberHexId =
+      deserts.length > 0
+        ? deserts[crypto.randomInt(deserts.length)]
+        : this.state.board.hexOrder[0];
   }
 
   private launchNewGame(): void {

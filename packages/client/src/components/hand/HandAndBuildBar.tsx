@@ -155,11 +155,11 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
                 src={assetManager.getUrl(`card_${r}`)}
                 alt={r}
                 style={{
-                  width: 44,
-                  height: 62,
+                  width: 52,
+                  height: 74,
                   objectFit: 'cover',
                   borderRadius: 6,
-                  border: '1px solid rgba(255,255,255,0.2)',
+                  border: '1px solid rgba(255,255,255,0.25)',
                 }}
               />
               <span

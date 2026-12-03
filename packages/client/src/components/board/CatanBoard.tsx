@@ -86,7 +86,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
       if (v.y < minY) minY = v.y;
       if (v.y > maxY) maxY = v.y;
     }
-    const pad = 95;
+    const pad = 56;
     return {
       x: minX - pad,
       y: minY - pad,
@@ -306,7 +306,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
     if (previewOnly) return;
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    setZoom((z) => Math.max(0.75, Math.min(2.6, z * factor)));
+    setZoom((z) => Math.max(0.75, Math.min(3.2, z * factor)));
   };
 
   const handleTouchMove = (e: React.TouchEvent<SVGSVGElement>) => {
@@ -317,7 +317,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
     );
     if (pinchDistRef.current !== null) {
       const ratio = d / pinchDistRef.current;
-      setZoom((z) => Math.max(0.75, Math.min(2.6, z * ratio)));
+      setZoom((z) => Math.max(0.75, Math.min(3.2, z * ratio)));
     }
     pinchDistRef.current = d;
   };
@@ -419,6 +419,9 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
               <feMergeNode in="SourceGraphic" />
             </feMerge>
           </filter>
+          <filter id="token-shadow" x="-25%" y="-25%" width="150%" height="150%">
+            <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#000000" floodOpacity="0.65" />
+          </filter>
         </defs>
 
         {/* Harbors */}
@@ -427,18 +430,18 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
           const v2 = board.vertices[h.v2];
           const midX = (v1.x + v2.x) / 2;
           const midY = (v1.y + v2.y) / 2;
-          const hx = midX + h.outwardNormal.x * 34;
-          const hy = midY + h.outwardNormal.y * 34;
+          const hx = midX + h.outwardNormal.x * 30;
+          const hy = midY + h.outwardNormal.y * 30;
           return (
             <g key={h.id}>
               <line x1={v1.x} y1={v1.y} x2={hx} y2={hy} stroke="#926334" strokeWidth={4} strokeLinecap="round" />
               <line x1={v2.x} y1={v2.y} x2={hx} y2={hy} stroke="#926334" strokeWidth={4} strokeLinecap="round" />
               <image
                 href={assetManager.getUrl(`harbor_${h.type}`)}
-                x={hx - 21}
-                y={hy - 21}
-                width={42}
-                height={42}
+                x={hx - 23}
+                y={hy - 23}
+                width={46}
+                height={46}
               />
             </g>
           );
@@ -486,11 +489,12 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
               {hex.numberToken !== null && (
                 <image
                   href={assetManager.getUrl(`token_${hex.numberToken}`)}
-                  x={hex.center.x - 19}
-                  y={hex.center.y - 19}
-                  width={38}
-                  height={38}
+                  x={hex.center.x - 27}
+                  y={hex.center.y - 27}
+                  width={54}
+                  height={54}
                   opacity={isRobbed ? 0.45 : 1}
+                  filter="url(#token-shadow)"
                 />
               )}
 
@@ -500,10 +504,10 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
                   key={`robber-${hId}`}
                   className="robber-hop"
                   href={assetManager.getUrl('robber')}
-                  x={hex.center.x - 22}
-                  y={hex.center.y - 26}
-                  width={44}
-                  height={44}
+                  x={hex.center.x - 24}
+                  y={hex.center.y - 28}
+                  width={48}
+                  height={48}
                 />
               )}
 
@@ -642,10 +646,10 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
                   <g className="piece-drop">
                     <image
                       href={assetManager.getUrl(`piece_settlement_${p.color}`)}
-                      x={-15}
-                      y={-16}
-                      width={30}
-                      height={30}
+                      x={-17}
+                      y={-18}
+                      width={34}
+                      height={34}
                     />
                   </g>
                   {uiSettings.colorblindMode && (
@@ -673,10 +677,10 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
                   <g className="piece-drop">
                     <image
                       href={assetManager.getUrl(`piece_city_${p.color}`)}
-                      x={-18}
-                      y={-19}
-                      width={36}
-                      height={36}
+                      x={-20}
+                      y={-21}
+                      width={40}
+                      height={40}
                     />
                   </g>
                   {uiSettings.colorblindMode && (

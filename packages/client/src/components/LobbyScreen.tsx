@@ -84,203 +84,24 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
         </div>
       </div>
 
-      {/* Main content: 6 Seats + Host Settings & Live Board Preview */}
+      {/* Main content: Left (Settings + 6 Seats) | Right (Full-height Live Board Preview) */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'minmax(340px, 1.15fr) minmax(360px, 1fr)',
+          gridTemplateColumns: 'minmax(350px, 440px) 1fr',
           gap: 12,
           minHeight: 0,
         }}
       >
-        {/* Left: 6 Seat Cards */}
-        <div className="wood-panel" style={{ padding: 14, overflowY: 'auto' }}>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-              gap: 10,
-            }}
-          >
-            {Array.from({ length: 6 }, (_, seatIdx) => {
-              const player = playersBySeat.find((p) => p.seatIndex === seatIdx);
-              if (!player) {
-                return (
-                  <div
-                    key={`empty-${seatIdx}`}
-                    style={{
-                      border: '1px dashed rgba(212, 168, 92, 0.25)',
-                      borderRadius: 10,
-                      padding: 14,
-                      minHeight: 112,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'var(--text-muted)',
-                      fontSize: 13,
-                    }}
-                  >
-                    Seat {seatIdx + 1} — Waiting for friend…
-                  </div>
-                );
-              }
-
-              const isMe = player.id === selfId;
-              const inVoice = voicePeers.some((vp) => vp.playerId === player.id);
-              const speaking = !!speakingPeers[player.id];
-              const pal = COLOR_HEX[player.color];
-
-              return (
-                <div
-                  key={player.id}
-                  style={{
-                    borderRadius: 10,
-                    padding: 12,
-                    background: isMe ? 'rgba(234, 179, 8, 0.08)' : 'rgba(0, 0, 0, 0.25)',
-                    border: `2px solid ${isMe ? 'var(--gold)' : 'rgba(255,255,255,0.08)'}`,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
-                      <span
-                        style={{
-                          width: 14,
-                          height: 14,
-                          borderRadius: '50%',
-                          background: pal.fill,
-                          border: `2px solid ${pal.stroke}`,
-                          boxShadow: speaking ? '0 0 0 3px #22c55e' : undefined,
-                          flexShrink: 0,
-                        }}
-                      />
-                      {isMe ? (
-                        <input
-                          className="input"
-                          style={{ padding: '4px 8px', width: '100%', fontWeight: 700 }}
-                          defaultValue={player.name}
-                          maxLength={24}
-                          onBlur={(e) => {
-                            const v = e.target.value.trim();
-                            if (v && v !== player.name) {
-                              wsClient.send({ type: 'setName', name: v });
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                          }}
-                        />
-                      ) : (
-                        <span style={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {player.name}
-                        </span>
-                      )}
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
-                      {player.isHost && (
-                        <span style={{ background: '#854d0e', color: '#fef08a', padding: '2px 6px', borderRadius: 6, fontWeight: 700 }}>
-                          HOST
-                        </span>
-                      )}
-                      <span
-                        title={player.connected ? 'Connected' : 'Disconnected'}
-                        style={{
-                          width: 8,
-                          height: 8,
-                          borderRadius: '50%',
-                          background: player.connected ? '#22c55e' : '#ef4444',
-                        }}
-                      />
-                      {inVoice && <span title="In Voice">🎙️</span>}
-                    </div>
-                  </div>
-
-                  {/* Unique 6-color picker */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {PLAYER_COLORS.map((c) => {
-                      const holderId = colorTakenBy.get(c);
-                      const takenByOther = holderId !== undefined && holderId !== player.id;
-                      const selected = player.color === c;
-                      return (
-                        <button
-                          key={c}
-                          type="button"
-                          disabled={!isMe || takenByOther}
-                          onClick={() => isMe && !takenByOther && wsClient.send({ type: 'setColor', color: c })}
-                          title={takenByOther ? `${c} (taken)` : c}
-                          style={{
-                            width: 24,
-                            height: 24,
-                            borderRadius: '50%',
-                            background: COLOR_HEX[c].fill,
-                            border: selected ? '3px solid #fde047' : '2px solid rgba(255,255,255,0.2)',
-                            opacity: takenByOther ? 0.25 : 1,
-                            cursor: isMe && !takenByOther ? 'pointer' : 'default',
-                            transform: selected ? 'scale(1.12)' : 'scale(1)',
-                            transition: 'transform 0.15s ease, opacity 0.15s ease',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: 10,
-                            color: '#fff',
-                          }}
-                        >
-                          {takenByOther ? '🔒' : selected ? '✓' : ''}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Ready / Kick */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 }}>
-                    {isMe ? (
-                      <button
-                        className={`btn ${player.ready ? 'btn-success' : ''}`}
-                        onClick={() => wsClient.send({ type: 'ready', ready: !player.ready })}
-                        style={{ padding: '5px 12px', fontSize: 12 }}
-                      >
-                        {player.ready ? '✓ Ready' : 'Click when Ready'}
-                      </button>
-                    ) : (
-                      <span
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 700,
-                          color: player.ready || player.isHost ? '#4ade80' : 'var(--text-muted)',
-                        }}
-                      >
-                        {player.ready || player.isHost ? '✓ Ready' : 'Not ready'}
-                      </span>
-                    )}
-
-                    {!player.connected && (
-                      <button
-                        className="btn btn-danger"
-                        style={{ padding: '4px 8px', fontSize: 11 }}
-                        onClick={() => wsClient.send({ type: 'kickSeat', seatId: player.id })}
-                      >
-                        Free Seat
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right: Host Settings + Live Board Preview */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0 }}>
+        {/* Left: Host Settings + 6 Seat Cards */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minHeight: 0, overflowY: 'auto' }}>
           <div className="wood-panel" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <h3 style={{ margin: 0, fontSize: 15, color: 'var(--parchment)' }}>Game Rules & Settings</h3>
               {!isHost && <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Host controls settings</span>}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 13 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12 }}>
               <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                 <span>Target VP</span>
                 <select
@@ -406,40 +227,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
               )}
             </div>
 
-            {/* Seed + Reroll */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Seed: <strong style={{ color: 'var(--parchment)' }}>{gameState.settings.boardSeed}</strong>
-              </span>
-              <button className="btn" style={{ padding: '4px 10px', fontSize: 12 }} onClick={copySeed}>
-                Copy Seed
-              </button>
-              {isHost && (
-                <>
-                  <input
-                    className="input"
-                    style={{ width: 110, padding: '4px 8px', fontSize: 12 }}
-                    placeholder="Custom seed"
-                    value={seedInput}
-                    onChange={(e) => setSeedInput(e.target.value)}
-                  />
-                  <button
-                    className="btn"
-                    style={{ padding: '4px 10px', fontSize: 12 }}
-                    onClick={() => {
-                      wsClient.send({
-                        type: 'rerollBoard',
-                        seed: seedInput.trim() || undefined,
-                      });
-                      setSeedInput('');
-                    }}
-                  >
-                    🎲 Reroll Board
-                  </button>
-                </>
-              )}
-            </div>
-
             {isHost && (
               <button
                 className="btn btn-primary"
@@ -456,10 +243,226 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
             )}
           </div>
 
-          {/* Live Board Preview */}
-          <div className="game-board-area" style={{ flex: 1, minHeight: 260 }}>
-            <CatanBoard gameState={gameState} selfId={selfId} previewOnly />
+          <div className="wood-panel" style={{ padding: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 8 }}>
+              {Array.from({ length: 6 }, (_, seatIdx) => {
+                const player = playersBySeat.find((p) => p.seatIndex === seatIdx);
+                if (!player) {
+                  return (
+                    <div
+                      key={`empty-${seatIdx}`}
+                      style={{
+                        border: '1px dashed rgba(212, 168, 92, 0.25)',
+                        borderRadius: 10,
+                        padding: '10px 12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: 'var(--text-muted)',
+                        fontSize: 12,
+                      }}
+                    >
+                      Seat {seatIdx + 1} — Waiting for friend…
+                    </div>
+                  );
+                }
+
+                const isMe = player.id === selfId;
+                const inVoice = voicePeers.some((vp) => vp.playerId === player.id);
+                const speaking = !!speakingPeers[player.id];
+                const pal = COLOR_HEX[player.color];
+
+                return (
+                  <div
+                    key={player.id}
+                    style={{
+                      borderRadius: 10,
+                      padding: 10,
+                      background: isMe ? 'rgba(234, 179, 8, 0.08)' : 'rgba(0, 0, 0, 0.25)',
+                      border: `2px solid ${isMe ? 'var(--gold)' : 'rgba(255,255,255,0.08)'}`,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 6,
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+                        <span
+                          style={{
+                            width: 14,
+                            height: 14,
+                            borderRadius: '50%',
+                            background: pal.fill,
+                            border: `2px solid ${pal.stroke}`,
+                            boxShadow: speaking ? '0 0 0 3px #22c55e' : undefined,
+                            flexShrink: 0,
+                          }}
+                        />
+                        {isMe ? (
+                          <input
+                            className="input"
+                            style={{ padding: '4px 8px', width: '100%', fontWeight: 700 }}
+                            defaultValue={player.name}
+                            maxLength={24}
+                            onBlur={(e) => {
+                              const v = e.target.value.trim();
+                              if (v && v !== player.name) {
+                                wsClient.send({ type: 'setName', name: v });
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                            }}
+                          />
+                        ) : (
+                          <span style={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {player.name}
+                          </span>
+                        )}
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                        {player.isHost && (
+                          <span style={{ background: '#854d0e', color: '#fef08a', padding: '2px 6px', borderRadius: 6, fontWeight: 700 }}>
+                            HOST
+                          </span>
+                        )}
+                        <span
+                          title={player.connected ? 'Connected' : 'Disconnected'}
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: '50%',
+                            background: player.connected ? '#22c55e' : '#ef4444',
+                          }}
+                        />
+                        {inVoice && <span title="In Voice">🎙️</span>}
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        {PLAYER_COLORS.map((c) => {
+                          const holderId = colorTakenBy.get(c);
+                          const takenByOther = holderId !== undefined && holderId !== player.id;
+                          const selected = player.color === c;
+                          return (
+                            <button
+                              key={c}
+                              type="button"
+                              disabled={!isMe || takenByOther}
+                              onClick={() => isMe && !takenByOther && wsClient.send({ type: 'setColor', color: c })}
+                              title={takenByOther ? `${c} (taken)` : c}
+                              style={{
+                                width: 22,
+                                height: 22,
+                                borderRadius: '50%',
+                                background: COLOR_HEX[c].fill,
+                                border: selected ? '3px solid #fde047' : '2px solid rgba(255,255,255,0.2)',
+                                opacity: takenByOther ? 0.25 : 1,
+                                cursor: isMe && !takenByOther ? 'pointer' : 'default',
+                                transform: selected ? 'scale(1.12)' : 'scale(1)',
+                                transition: 'transform 0.15s ease, opacity 0.15s ease',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: 10,
+                                color: '#fff',
+                              }}
+                            >
+                              {takenByOther ? '🔒' : selected ? '✓' : ''}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        {isMe ? (
+                          <button
+                            className={`btn ${player.ready ? 'btn-success' : ''}`}
+                            onClick={() => wsClient.send({ type: 'ready', ready: !player.ready })}
+                            style={{ padding: '4px 10px', fontSize: 11 }}
+                          >
+                            {player.ready ? '✓ Ready' : 'Ready'}
+                          </button>
+                        ) : (
+                          <span
+                            style={{
+                              fontSize: 11,
+                              fontWeight: 700,
+                              color: player.ready || player.isHost ? '#4ade80' : 'var(--text-muted)',
+                            }}
+                          >
+                            {player.ready || player.isHost ? '✓ Ready' : 'Not ready'}
+                          </span>
+                        )}
+
+                        {!player.connected && (
+                          <button
+                            className="btn btn-danger"
+                            style={{ padding: '3px 7px', fontSize: 11 }}
+                            onClick={() => wsClient.send({ type: 'kickSeat', seatId: player.id })}
+                          >
+                            Free Seat
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
+        </div>
+
+        {/* Right: Full-Height Live Board Preview */}
+        <div className="game-board-area" style={{ minHeight: 420, display: 'flex', flexDirection: 'column', position: 'relative' }}>
+          <div
+            className="wood-panel"
+            style={{
+              position: 'absolute',
+              top: 10,
+              left: 10,
+              zIndex: 20,
+              padding: '6px 10px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              flexWrap: 'wrap',
+            }}
+          >
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Seed: <strong style={{ color: 'var(--parchment)' }}>{gameState.settings.boardSeed}</strong>
+            </span>
+            <button className="btn" style={{ padding: '3px 8px', fontSize: 11 }} onClick={copySeed}>
+              Copy
+            </button>
+            {isHost && (
+              <>
+                <input
+                  className="input"
+                  style={{ width: 96, padding: '3px 7px', fontSize: 11 }}
+                  placeholder="Custom seed"
+                  value={seedInput}
+                  onChange={(e) => setSeedInput(e.target.value)}
+                />
+                <button
+                  className="btn btn-primary"
+                  style={{ padding: '4px 10px', fontSize: 11 }}
+                  onClick={() => {
+                    wsClient.send({
+                      type: 'rerollBoard',
+                      seed: seedInput.trim() || undefined,
+                    });
+                    setSeedInput('');
+                  }}
+                >
+                  🎲 Reroll Board
+                </button>
+              </>
+            )}
+          </div>
+          <CatanBoard gameState={gameState} selfId={selfId} previewOnly />
         </div>
       </div>
     </div>
