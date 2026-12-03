@@ -48,7 +48,7 @@ export const GameTable: React.FC = () => {
   const activeId =
     gameState.phase === 'setup' && gameState.setup
       ? gameState.turnOrder[gameState.setup.orderIndex]
-      : gameState.phase === 'sbp'
+      : gameState.phase === 'sbp' || gameState.returnPhase === 'sbp'
         ? gameState.sbpQueue[gameState.sbpIndex]
         : gameState.turnOrder[gameState.turnIndex];
 

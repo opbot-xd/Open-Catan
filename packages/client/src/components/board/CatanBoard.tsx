@@ -99,7 +99,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
     if (gameState.phase === 'setup' && gameState.setup) {
       return gameState.turnOrder[gameState.setup.orderIndex] ?? null;
     }
-    if (gameState.phase === 'sbp') {
+    if (gameState.phase === 'sbp' || gameState.returnPhase === 'sbp') {
       return gameState.sbpQueue[gameState.sbpIndex] ?? null;
     }
     if (gameState.phase === 'lobby' || gameState.phase === 'gameover') return null;

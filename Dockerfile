@@ -30,8 +30,13 @@ COPY --from=builder /app/packages/server/dist packages/server/dist
 COPY --from=builder /app/packages/client/package.json packages/client/
 COPY --from=builder /app/packages/client/dist packages/client/dist
 
-RUN mkdir -p /data
+RUN mkdir -p /data && chown -R node:node /app /data
+USER node
+
 VOLUME /data
 EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:${PORT}/health || exit 1
 
 CMD ["node", "packages/server/dist/index.js"]

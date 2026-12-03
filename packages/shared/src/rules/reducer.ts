@@ -203,7 +203,7 @@ export function getActivePlayerId(state: GameState): string | null {
   if (state.phase === 'setup' && state.setup) {
     return state.turnOrder[state.setup.orderIndex] ?? null;
   }
-  if (state.phase === 'sbp') {
+  if (state.phase === 'sbp' || state.returnPhase === 'sbp') {
     return state.sbpQueue[state.sbpIndex] ?? null;
   }
   if (state.phase === 'lobby' || state.phase === 'gameover') {
