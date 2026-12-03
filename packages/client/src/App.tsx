@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { assetManager, type AssetProgress } from './assets/assetManager.js';
+import { soundEngine } from './audio/soundEngine.js';
 import { GateScreen } from './components/GateScreen.js';
 import { GameTable } from './components/GameTable.js';
 import { LobbyScreen } from './components/LobbyScreen.js';
 import { VoiceBar } from './components/voice/VoiceBar.js';
 import { wsClient } from './net/wsClient.js';
 import { useGameStore } from './store/gameStore.js';
+import { voiceManager } from './voice/voiceManager.js';
 
 export const App: React.FC = () => {
   const [assetProgress, setAssetProgress] = useState<AssetProgress>({
@@ -21,12 +23,113 @@ export const App: React.FC = () => {
   const uiSettings = useGameStore((s) => s.uiSettings);
 
   useEffect(() => {
+    soundEngine.init();
     void assetManager.preloadAll(setAssetProgress);
     const savedRoom = wsClient.getSavedRoomCode();
     const savedToken = wsClient.getSavedToken();
     if (savedRoom && savedToken) {
       wsClient.connect(savedRoom);
     }
+  }, []);
+
+  // Sync sound engine settings
+  useEffect(() => {
+    soundEngine.applySettings(uiSettings.soundMuted, uiSettings.soundVolume);
+  }, [uiSettings.soundMuted, uiSettings.soundVolume]);
+
+  // Dynamic Tab Title alerts
+  useEffect(() => {
+    if (!gameState || !selfId || gameState.phase === 'lobby') {
+      document.title = 'Private Catan (5–6 Player)';
+      return;
+    }
+    const discardReq = gameState.phase === 'discard' ? gameState.discardRequired[selfId] ?? 0 : 0;
+    const activeId =
+      gameState.phase === 'setup' && gameState.setup
+        ? gameState.turnOrder[gameState.setup.orderIndex]
+        : gameState.phase === 'sbp'
+          ? gameState.sbpQueue[gameState.sbpIndex]
+          : gameState.turnOrder[gameState.turnIndex];
+    const hasOffer = gameState.tradeOffers.some(
+      (o) =>
+        o.fromPlayerId !== selfId &&
+        (!o.toPlayerIds || o.toPlayerIds.includes(selfId)) &&
+        !o.declinedBy.includes(selfId),
+    );
+
+    if (discardReq > 0) {
+      document.title = `⚠️ Discard ${discardReq} Cards! — Catan`;
+    } else if (activeId === selfId && gameState.phase !== 'gameover') {
+      document.title = '🔔 Your Turn! — Catan';
+    } else if (hasOffer) {
+      document.title = '🤝 Trade Offer! — Catan';
+    } else {
+      document.title = 'Private Catan (5–6 Player)';
+    }
+  }, [gameState, selfId]);
+
+  // Global keyboard shortcuts: Space, B, T, D, V (PTT), Esc
+  useEffect(() => {
+    const isInputFocused = () => {
+      const tag = document.activeElement?.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'KeyV' && !isInputFocused()) {
+        voiceManager.setPttActive(true);
+        return;
+      }
+      if (isInputFocused() || e.repeat) return;
+
+      const store = useGameStore.getState();
+      const gs = store.gameState;
+      const me = store.selfId;
+      if (!gs || !me) return;
+
+      if (e.code === 'Escape') {
+        store.setBuildMode('none');
+        store.setConfirmTarget(null);
+        store.setDevModal('none');
+        return;
+      }
+      if (e.code === 'KeyT') {
+        store.setDockTab('trade');
+        return;
+      }
+      if (e.code === 'KeyB') {
+        const order: Array<'none' | 'road' | 'settlement' | 'city'> = ['none', 'road', 'settlement', 'city'];
+        const next = order[(order.indexOf(store.buildMode) + 1) % order.length];
+        store.setBuildMode(next);
+        return;
+      }
+      if (e.code === 'KeyD') {
+        wsClient.sendAction({ type: 'buyDevCard' });
+        return;
+      }
+      if (e.code === 'Space') {
+        const activeId =
+          gs.phase === 'sbp' ? gs.sbpQueue[gs.sbpIndex] : gs.turnOrder[gs.turnIndex];
+        if (activeId !== me) return;
+        e.preventDefault();
+        if (gs.phase === 'roll') wsClient.sendAction({ type: 'rollDice' });
+        else if (gs.phase === 'main') wsClient.sendAction({ type: 'endTurn' });
+        else if (gs.phase === 'sbp') wsClient.sendAction({ type: 'passSbp' });
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'KeyV') {
+        voiceManager.setPttActive(false);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, []);
 
   if (!assetProgress.ready) {

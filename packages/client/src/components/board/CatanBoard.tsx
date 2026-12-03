@@ -497,6 +497,8 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
               {/* Robber */}
               {isRobbed && (
                 <image
+                  key={`robber-${hId}`}
+                  className="robber-hop"
                   href={assetManager.getUrl('robber')}
                   x={hex.center.x - 22}
                   y={hex.center.y - 26}
@@ -636,13 +638,16 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
               const v = board.vertices[vId];
               return (
                 <g key={`set-${vId}`} transform={`translate(${v.x}, ${v.y})`}>
-                  <image
-                    href={assetManager.getUrl(`piece_settlement_${p.color}`)}
-                    x={-15}
-                    y={-16}
-                    width={30}
-                    height={30}
-                  />
+                  <circle cx={0} cy={0} r={6} fill="none" stroke="#f5e9d0" className="dust-ring" />
+                  <g className="piece-drop">
+                    <image
+                      href={assetManager.getUrl(`piece_settlement_${p.color}`)}
+                      x={-15}
+                      y={-16}
+                      width={30}
+                      height={30}
+                    />
+                  </g>
                   {uiSettings.colorblindMode && (
                     <text
                       x={0}
@@ -664,13 +669,16 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
               const v = board.vertices[vId];
               return (
                 <g key={`city-${vId}`} transform={`translate(${v.x}, ${v.y})`}>
-                  <image
-                    href={assetManager.getUrl(`piece_city_${p.color}`)}
-                    x={-18}
-                    y={-19}
-                    width={36}
-                    height={36}
-                  />
+                  <circle cx={0} cy={0} r={8} fill="none" stroke="#fde047" className="dust-ring" />
+                  <g className="piece-drop">
+                    <image
+                      href={assetManager.getUrl(`piece_city_${p.color}`)}
+                      x={-18}
+                      y={-19}
+                      width={36}
+                      height={36}
+                    />
+                  </g>
                   {uiSettings.colorblindMode && (
                     <text
                       x={0}

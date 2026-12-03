@@ -361,6 +361,29 @@ export const GameTable: React.FC = () => {
               />
               High contrast UI
             </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <input
+                type="checkbox"
+                checked={uiSettings.soundMuted}
+                onChange={(e) => updateUiSettings({ soundMuted: e.target.checked })}
+              />
+              Mute sound effects
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span>SFX Vol</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={uiSettings.soundVolume}
+                onChange={(e) => updateUiSettings({ soundVolume: Number(e.target.value) })}
+                style={{ flex: 1 }}
+              />
+            </label>
+            <div style={{ fontSize: 10, color: 'var(--text-muted)', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 6 }}>
+              Shortcuts: Space (Roll/End), B (Build), T (Trade), D (Dev), V (PTT), Esc (Cancel)
+            </div>
           </div>
         )}
       </div>
