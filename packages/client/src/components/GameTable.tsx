@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { computePlayerLongestRoad, type PublicPlayerState } from '@catan/shared';
+import { canAffordAnySbpAction, computePlayerLongestRoad, type PublicPlayerState } from '@catan/shared';
 import { wsClient } from '../net/wsClient.js';
 import { useGameStore } from '../store/gameStore.js';
 import { CatanBoard, COLOR_HEX } from './board/CatanBoard.js';
 import { DiceTray3D } from './dice/DiceTray3D.js';
 import { BankPanel } from './dock/BankPanel.js';
+import { ChatPanel, EventLogPanel } from './dock/LogAndChatPanel.js';
+import { TradePanel } from './dock/TradePanel.js';
 import { FlyingCardsLayer } from './hand/FlyingCardsLayer.js';
 import { HandAndBuildBar } from './hand/HandAndBuildBar.js';
+import { DevCardModals } from './modals/DevCardModals.js';
 import { DiscardModal } from './modals/DiscardModal.js';
+import { GameOverModal } from './modals/GameOverModal.js';
 import { StealModal } from './modals/StealModal.js';
 
 export const GameTable: React.FC = () => {
@@ -23,6 +27,7 @@ export const GameTable: React.FC = () => {
   const updateUiSettings = useGameStore((s) => s.updateUiSettings);
   const speakingPeers = useGameStore((s) => s.speakingPeers);
   const diceVisualSettled = useGameStore((s) => s.diceVisualSettled);
+  const emojiBursts = useGameStore((s) => s.emojiBursts);
 
   const [showSettings, setShowSettings] = useState(false);
   const [editingName, setEditingName] = useState(false);
@@ -56,7 +61,13 @@ export const GameTable: React.FC = () => {
 
   const myDiscardRequired = gameState.phase === 'discard' ? gameState.discardRequired[selfId] ?? 0 : 0;
 
-  // Build synthetic players for road length display on chips
+  const incomingOfferCount = gameState.tradeOffers.filter(
+    (o) =>
+      o.fromPlayerId !== selfId &&
+      (!o.toPlayerIds || o.toPlayerIds.includes(selfId)) &&
+      !o.declinedBy.includes(selfId),
+  ).length;
+
   const computePublicVP = (p: PublicPlayerState) => {
     let vp = p.pieces.settlements.length + p.pieces.cities.length * 2;
     if (gameState.longestRoadHolder === p.id) vp += 2;
@@ -67,9 +78,29 @@ export const GameTable: React.FC = () => {
   const deadline = gameState.phase === 'sbp' ? sbpDeadline : turnDeadline;
   const remainingSec = deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : null;
 
+  const disconnectedPlayers = Object.values(gameState.players).filter((p) => !p.connected);
+  const activeDisconnectedSec =
+    activePlayer && !activePlayer.connected && activePlayer.disconnectedAt
+      ? Math.floor((now - activePlayer.disconnectedAt) / 1000)
+      : 0;
+
+  // Check if active SBP player can afford anything
+  let sbpNoBuildsNudge = false;
+  if (gameState.phase === 'sbp' && isMe && self) {
+    const synthPlayers: Record<string, any> = {};
+    for (const [k, v] of Object.entries(gameState.players)) {
+      synthPlayers[k] = k === selfId ? self : { ...v, resources: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 }, devCards: [] };
+    }
+    const synthState: any = { ...gameState, players: synthPlayers, devDeck: new Array(gameState.devDeckCount).fill('knight') };
+    const hasPending = (gameState.players[selfId]?.pendingClaimCount ?? 0) > 0;
+    sbpNoBuildsNudge = !hasPending && !canAffordAnySbpAction(synthState, selfId);
+  }
+
   return (
     <div className="game-shell">
       <FlyingCardsLayer />
+      <DevCardModals gameState={gameState} />
+      <GameOverModal gameState={gameState} />
 
       {/* Top Turn-Order Ribbon */}
       <div
@@ -99,11 +130,13 @@ export const GameTable: React.FC = () => {
               pId,
             );
             const hasPendingClaims = p.pendingClaimCount > 0 && (pId !== selfId || diceVisualSettled);
+            const bursts = emojiBursts.filter((b) => b.playerId === pId);
 
             return (
               <div
                 key={pId}
                 style={{
+                  position: 'relative',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 8,
@@ -115,6 +148,20 @@ export const GameTable: React.FC = () => {
                   transition: 'transform 0.15s ease, border-color 0.15s ease',
                 }}
               >
+                {bursts.map((b) => (
+                  <span
+                    key={b.id}
+                    style={{
+                      position: 'absolute',
+                      top: -18,
+                      right: 6,
+                      fontSize: 18,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    {b.emoji}
+                  </span>
+                ))}
                 <span
                   style={{
                     width: 12,
@@ -271,6 +318,45 @@ export const GameTable: React.FC = () => {
       <div className="game-board-area">
         <CatanBoard gameState={gameState} selfId={selfId} />
 
+        {/* Disconnect Banner */}
+        {disconnectedPlayers.length > 0 && (
+          <div
+            className="wood-panel"
+            style={{
+              position: 'absolute',
+              bottom: 12,
+              right: 12,
+              padding: '8px 12px',
+              borderColor: '#ef4444',
+              fontSize: 12,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+              zIndex: 35,
+            }}
+          >
+            {disconnectedPlayers.map((dp) => {
+              const sec = dp.disconnectedAt ? Math.floor((now - dp.disconnectedAt) / 1000) : 0;
+              return (
+                <div key={dp.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ color: '#fecaca' }}>
+                    ⚠️ {dp.name} disconnected ({sec}s)
+                  </span>
+                  {dp.id === activeId && activeDisconnectedSec >= 60 && (
+                    <button
+                      className="btn btn-danger"
+                      style={{ padding: '3px 8px', fontSize: 11 }}
+                      onClick={() => wsClient.send({ type: 'skipTurn' })}
+                    >
+                      Skip their turn
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {/* Phase Banners */}
         {gameState.phase === 'setup' && gameState.setup && (
           <div
@@ -288,6 +374,48 @@ export const GameTable: React.FC = () => {
             {isMe
               ? `Your Setup (Round ${gameState.setup.round}): Place a ${gameState.setup.step}`
               : `Waiting for ${activePlayer?.name ?? 'player'} to place ${gameState.setup.step}…`}
+          </div>
+        )}
+
+        {gameState.phase === 'sbp' && (
+          <div
+            className="wood-panel"
+            style={{
+              position: 'absolute',
+              top: 12,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              padding: '10px 18px',
+              fontSize: 13,
+              fontWeight: 700,
+              borderColor: '#eab308',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              zIndex: 35,
+            }}
+          >
+            <span>
+              🏗️ Special Building Phase:{' '}
+              <strong style={{ color: '#fde047' }}>
+                {isMe ? 'YOUR WINDOW' : activePlayer?.name ?? 'Player'}
+              </strong>
+              {remainingSec !== null ? ` (${remainingSec}s)` : ''}
+            </span>
+            {sbpNoBuildsNudge && (
+              <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                No builds possible — auto-skipping…
+              </span>
+            )}
+            {isMe && (
+              <button
+                className="btn btn-primary"
+                style={{ padding: '5px 12px', fontSize: 12 }}
+                onClick={() => wsClient.sendAction({ type: 'passSbp' })}
+              >
+                Pass SBP →
+              </button>
+            )}
           </div>
         )}
 
@@ -373,22 +501,39 @@ export const GameTable: React.FC = () => {
             gap: 4,
           }}
         >
-          {(['bank', 'trade', 'log', 'chat', 'voice'] as const).map((tab) => (
+          {(['trade', 'bank', 'log', 'chat', 'voice'] as const).map((tab) => (
             <button
               key={tab}
               className={`btn ${dockTab === tab ? 'btn-primary' : ''}`}
-              style={{ flex: 1, padding: '5px 4px', fontSize: 11, textTransform: 'capitalize' }}
+              style={{ flex: 1, padding: '5px 4px', fontSize: 11, textTransform: 'capitalize', position: 'relative' }}
               onClick={() => setDockTab(tab)}
             >
               {tab}
+              {tab === 'trade' && incomingOfferCount > 0 && (
+                <span
+                  style={{
+                    marginLeft: 3,
+                    background: '#ef4444',
+                    color: '#fff',
+                    borderRadius: 999,
+                    fontSize: 9,
+                    padding: '0 4px',
+                  }}
+                >
+                  {incomingOfferCount}
+                </span>
+              )}
             </button>
           ))}
         </div>
         <div style={{ flex: 1, overflowY: 'auto', padding: 12 }}>
+          {dockTab === 'trade' && <TradePanel gameState={gameState} selfId={selfId} />}
           {dockTab === 'bank' && <BankPanel gameState={gameState} />}
-          {dockTab !== 'bank' && (
+          {dockTab === 'log' && <EventLogPanel />}
+          {dockTab === 'chat' && <ChatPanel />}
+          {dockTab === 'voice' && (
             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {dockTab.toUpperCase()} panel coming in the next milestone!
+              Voice panel coming in Milestone 7!
             </div>
           )}
         </div>
