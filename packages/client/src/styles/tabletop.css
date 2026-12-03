@@ -206,11 +206,6 @@ html, body, #root {
   overflow: hidden;
 }
 
-.lobby-main.lobby-main--blind {
-  grid-template-columns: minmax(390px, 560px);
-  justify-content: center;
-}
-
 .lobby-sidebar {
   display: flex;
   flex-direction: column;
@@ -256,8 +251,7 @@ html, body, #root {
   .lobby-shell {
     overflow: auto;
   }
-  .lobby-main,
-  .lobby-main.lobby-main--blind {
+  .lobby-main {
     grid-template-columns: 1fr;
     overflow: visible;
   }

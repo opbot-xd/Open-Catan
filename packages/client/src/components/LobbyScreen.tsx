@@ -49,7 +49,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
     readyOrHostCount === playersBySeat.length &&
     playersBySeat.length >= gameState.settings.minPlayers;
   const canStart = isHost && allReady;
-  const isPureRandom = !gameState.settings.balancedBoard;
 
   const copySeed = () => {
     void navigator.clipboard?.writeText(gameState.settings.boardSeed);
@@ -124,7 +123,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
       </div>
 
       {/* Main 2-column dashboard: Left (Players + Rules + Action) | Right (Board Preview) */}
-      <div className={isPureRandom ? 'lobby-main lobby-main--blind' : 'lobby-main'}>
+      <div className="lobby-main">
         {/* Left Sidebar */}
         <div className="lobby-sidebar">
           <div className="lobby-scroll">
@@ -388,52 +387,20 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <label className="lobby-toggle-chip">
-                  <input
-                    type="checkbox"
-                    disabled={!isHost}
-                    checked={gameState.settings.sbpEnabled}
-                    onChange={(e) =>
-                      wsClient.send({
-                        type: 'lobbySettings',
-                        settings: { sbpEnabled: e.target.checked },
-                      })
-                    }
-                  />
-                  <span>Special Building Phase</span>
-                </label>
-
-                <label className="lobby-toggle-chip">
-                  <input
-                    type="checkbox"
-                    disabled={!isHost}
-                    checked={!gameState.settings.balancedBoard}
-                    onChange={(e) =>
-                      wsClient.send({
-                        type: 'lobbySettings',
-                        settings: { balancedBoard: !e.target.checked },
-                      })
-                    }
-                  />
-                  <span>Pure Random Seed</span>
-                </label>
-              </div>
-
-              {isPureRandom && (
-                <div
-                  style={{
-                    fontSize: 11,
-                    color: '#fde047',
-                    background: 'rgba(234, 179, 8, 0.1)',
-                    border: '1px solid rgba(234, 179, 8, 0.28)',
-                    borderRadius: 8,
-                    padding: '6px 9px',
-                  }}
-                >
-                  🎲 Board preview is hidden — a fresh random seed will be generated when the game starts.
-                </div>
-              )}
+              <label className="lobby-toggle-chip">
+                <input
+                  type="checkbox"
+                  disabled={!isHost}
+                  checked={gameState.settings.sbpEnabled}
+                  onChange={(e) =>
+                    wsClient.send({
+                      type: 'lobbySettings',
+                      settings: { sbpEnabled: e.target.checked },
+                    })
+                  }
+                />
+                <span>Special Building Phase</span>
+              </label>
 
               {gameState.settings.sbpEnabled && (
                 <div
@@ -537,57 +504,55 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
           </div>
         </div>
 
-        {/* Right: Full-Height Live Board Preview (hidden in blind Pure Random Seed mode) */}
-        {!isPureRandom && (
-          <div className="lobby-board-preview">
-            <div
-              className="wood-panel"
-              style={{
-                position: 'absolute',
-                top: 12,
-                left: 12,
-                zIndex: 20,
-                padding: '6px 10px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                flexWrap: 'wrap',
-              }}
-            >
-              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                Seed: <strong style={{ color: 'var(--parchment)' }}>{gameState.settings.boardSeed}</strong>
-              </span>
-              <button className="btn" style={{ padding: '3px 8px', fontSize: 11 }} onClick={copySeed}>
-                Copy
-              </button>
-              {isHost && (
-                <>
-                  <input
-                    className="input"
-                    style={{ width: 96, padding: '3px 7px', fontSize: 11 }}
-                    placeholder="Custom seed"
-                    value={seedInput}
-                    onChange={(e) => setSeedInput(e.target.value)}
-                  />
-                  <button
-                    className="btn btn-primary"
-                    style={{ padding: '4px 10px', fontSize: 11 }}
-                    onClick={() => {
-                      wsClient.send({
-                        type: 'rerollBoard',
-                        seed: seedInput.trim() || undefined,
-                      });
-                      setSeedInput('');
-                    }}
-                  >
-                    🎲 Reroll Board
-                  </button>
-                </>
-              )}
-            </div>
-            <CatanBoard gameState={gameState} selfId={selfId} previewOnly />
+        {/* Right: Full-Height Live Board Preview */}
+        <div className="lobby-board-preview">
+          <div
+            className="wood-panel"
+            style={{
+              position: 'absolute',
+              top: 12,
+              left: 12,
+              zIndex: 20,
+              padding: '6px 10px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              flexWrap: 'wrap',
+            }}
+          >
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              Seed: <strong style={{ color: 'var(--parchment)' }}>{gameState.settings.boardSeed}</strong>
+            </span>
+            <button className="btn" style={{ padding: '3px 8px', fontSize: 11 }} onClick={copySeed}>
+              Copy
+            </button>
+            {isHost && (
+              <>
+                <input
+                  className="input"
+                  style={{ width: 96, padding: '3px 7px', fontSize: 11 }}
+                  placeholder="Custom seed"
+                  value={seedInput}
+                  onChange={(e) => setSeedInput(e.target.value)}
+                />
+                <button
+                  className="btn btn-primary"
+                  style={{ padding: '4px 10px', fontSize: 11 }}
+                  onClick={() => {
+                    wsClient.send({
+                      type: 'rerollBoard',
+                      seed: seedInput.trim() || undefined,
+                    });
+                    setSeedInput('');
+                  }}
+                >
+                  🎲 Reroll Board
+                </button>
+              </>
+            )}
           </div>
-        )}
+          <CatanBoard gameState={gameState} selfId={selfId} previewOnly />
+        </div>
       </div>
     </div>
   );
