@@ -3,6 +3,7 @@ import { assetManager, type AssetProgress } from './assets/assetManager.js';
 import { GateScreen } from './components/GateScreen.js';
 import { GameTable } from './components/GameTable.js';
 import { LobbyScreen } from './components/LobbyScreen.js';
+import { VoiceBar } from './components/voice/VoiceBar.js';
 import { wsClient } from './net/wsClient.js';
 import { useGameStore } from './store/gameStore.js';
 
@@ -133,13 +134,7 @@ export const App: React.FC = () => {
       {!gameState || !selfId ? (
         <GateScreen />
       ) : gameState.phase === 'lobby' ? (
-        <LobbyScreen
-          voiceBar={
-            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              🎙️ Voice ready in Milestone 7
-            </span>
-          }
-        />
+        <LobbyScreen voiceBar={<VoiceBar />} />
       ) : (
         <GameTable />
       )}

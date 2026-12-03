@@ -13,6 +13,8 @@ import { DevCardModals } from './modals/DevCardModals.js';
 import { DiscardModal } from './modals/DiscardModal.js';
 import { GameOverModal } from './modals/GameOverModal.js';
 import { StealModal } from './modals/StealModal.js';
+import { VoiceBar, VoiceTabPanel } from './voice/VoiceBar.js';
+import { voiceManager } from '../voice/voiceManager.js';
 
 export const GameTable: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
@@ -26,11 +28,14 @@ export const GameTable: React.FC = () => {
   const uiSettings = useGameStore((s) => s.uiSettings);
   const updateUiSettings = useGameStore((s) => s.updateUiSettings);
   const speakingPeers = useGameStore((s) => s.speakingPeers);
+  const voicePeers = useGameStore((s) => s.voicePeers);
+  const peerVolumes = useGameStore((s) => s.peerVolumes);
   const diceVisualSettled = useGameStore((s) => s.diceVisualSettled);
   const emojiBursts = useGameStore((s) => s.emojiBursts);
 
   const [showSettings, setShowSettings] = useState(false);
   const [editingName, setEditingName] = useState(false);
+  const [volOpenFor, setVolOpenFor] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -232,8 +237,53 @@ export const GameTable: React.FC = () => {
                     <span title="Longest Road">🛣️{roadLen}</span>
                     {gameState.longestRoadHolder === pId && <span title="Longest Road (2 VP)">🏆LR</span>}
                     {gameState.largestArmyHolder === pId && <span title="Largest Army (2 VP)">🛡️LA</span>}
+                    {pId !== selfId && voicePeers.some((vp) => vp.playerId === pId) && (
+                      <button
+                        type="button"
+                        onClick={() => setVolOpenFor((cur) => (cur === pId ? null : pId))}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          cursor: 'pointer',
+                          color: 'inherit',
+                          fontSize: 11,
+                        }}
+                        title="Adjust player voice volume"
+                      >
+                        🔊
+                      </button>
+                    )}
                   </div>
                 </div>
+                {volOpenFor === pId && (
+                  <div
+                    className="wood-panel"
+                    style={{
+                      position: 'absolute',
+                      top: '100%',
+                      left: 0,
+                      marginTop: 4,
+                      padding: '6px 10px',
+                      zIndex: 95,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 11,
+                    }}
+                  >
+                    <span>Vol</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={peerVolumes[pId] ?? 1}
+                      onChange={(e) => voiceManager.setPeerVolume(pId, Number(e.target.value))}
+                      style={{ width: 80 }}
+                    />
+                  </div>
+                )}
                 {isAct && remainingSec !== null && (
                   <span
                     style={{
@@ -251,6 +301,7 @@ export const GameTable: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <VoiceBar />
           {rttMs !== null && (
             <span style={{ fontSize: 11, color: rttMs < 80 ? '#4ade80' : '#facc15' }}>
               {rttMs} ms
@@ -531,11 +582,7 @@ export const GameTable: React.FC = () => {
           {dockTab === 'bank' && <BankPanel gameState={gameState} />}
           {dockTab === 'log' && <EventLogPanel />}
           {dockTab === 'chat' && <ChatPanel />}
-          {dockTab === 'voice' && (
-            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              Voice panel coming in Milestone 7!
-            </div>
-          )}
+          {dockTab === 'voice' && <VoiceTabPanel />}
         </div>
       </div>
 
