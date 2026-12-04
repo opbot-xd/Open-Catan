@@ -8,7 +8,7 @@
   --panel-border: rgba(212, 168, 92, 0.25);
   --parchment: #f5e9d0;
   --text-main: #f3ead8;
-  --text-muted: #b7a890;
+  --text-muted: #cfc2ab;
   --gold: #eab308;
   --gold-bright: #fde047;
   --danger: #ef4444;
@@ -25,9 +25,9 @@
   --p-teal: #0d9488;
   --p-black: #1f2937;
 
-  --font-body: 'Almendra', 'MedievalSharp', Georgia, 'Times New Roman', serif;
-  --font-heading: 'Grenze Gotisch', 'MedievalSharp', Georgia, 'Times New Roman', serif;
-  --font-royal: 'Pirata One', 'Grenze Gotisch', Georgia, serif;
+  --font-body: 'Alegreya', Georgia, 'Times New Roman', serif;
+  --font-heading: 'Cinzel', Georgia, 'Times New Roman', serif;
+  --font-royal: 'Pirata One', 'Cinzel', Georgia, serif;
 }
 
 .high-contrast {
@@ -48,11 +48,12 @@ html, body, #root {
   height: 100%;
   overflow: hidden;
   font-family: var(--font-body);
-  font-weight: 400;
+  font-weight: 500;
+  line-height: 1.4;
   letter-spacing: 0.015em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
   color: var(--text-main);
   background:
     radial-gradient(ellipse at center, rgba(64, 42, 26, 0.45) 0%, rgba(16, 11, 8, 0.95) 100%),
@@ -119,10 +120,9 @@ h3 {
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: #33251a;
   color: var(--text-main);
-  font-family: var(--font-heading);
-  font-weight: 600;
+  font-weight: 700;
   font-size: 13px;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.015em;
   cursor: pointer;
   transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
   user-select: none;
