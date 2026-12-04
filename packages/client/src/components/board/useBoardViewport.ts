@@ -1,0 +1,217 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
+import type React from 'react';
+import type { BoardData } from '@catan/shared';
+
+interface UseBoardViewportParams {
+  board: BoardData;
+  previewOnly: boolean;
+  legalVertices: Set<string>;
+  legalCities: Set<string>;
+  legalEdges: Set<string>;
+}
+
+export function useBoardViewport({
+  board,
+  previewOnly,
+  legalVertices,
+  legalCities,
+  legalEdges,
+}: UseBoardViewportParams) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    panX: number;
+    panY: number;
+    moved: boolean;
+  }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    panX: 0,
+    panY: 0,
+    moved: false,
+  });
+  const pinchDistRef = useRef<number | null>(null);
+  const [hoverVertex, setHoverVertex] = useState<string | null>(null);
+  const [hoverEdge, setHoverEdge] = useState<string | null>(null);
+
+  const bounds = useMemo(() => {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const v of Object.values(board.vertices)) {
+      if (v.x < minX) minX = v.x;
+      if (v.x > maxX) maxX = v.x;
+      if (v.y < minY) minY = v.y;
+      if (v.y > maxY) maxY = v.y;
+    }
+    const pad = 104;
+    return {
+      x: minX - pad,
+      y: minY - pad,
+      w: maxX - minX + pad * 2,
+      h: maxY - minY + pad * 2,
+    };
+  }, [board]);
+
+  const recenter = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const clientToSvgCoords = useCallback(
+    (clientX: number, clientY: number) => {
+      const svg = svgRef.current;
+      if (!svg) return { x: 0, y: 0 };
+      const rect = svg.getBoundingClientRect();
+      const vbW = bounds.w / zoom;
+      const vbH = bounds.h / zoom;
+      const vbX = bounds.x + (bounds.w - vbW) / 2 - pan.x;
+      const vbY = bounds.y + (bounds.h - vbH) / 2 - pan.y;
+      const scaleX = rect.width / vbW;
+      const scaleY = rect.height / vbH;
+      const scale = Math.min(scaleX, scaleY);
+      const renderedW = vbW * scale;
+      const renderedH = vbH * scale;
+      const offsetX = rect.left + (rect.width - renderedW) / 2;
+      const offsetY = rect.top + (rect.height - renderedH) / 2;
+      return {
+        x: vbX + (clientX - offsetX) / scale,
+        y: vbY + (clientY - offsetY) / scale,
+      };
+    },
+    [bounds, zoom, pan],
+  );
+
+  const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (previewOnly) return;
+    if (e.button !== 0) return;
+    dragRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      panX: pan.x,
+      panY: pan.y,
+      moved: false,
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (previewOnly) return;
+    if (dragRef.current.active) {
+      const dx = e.clientX - dragRef.current.startX;
+      const dy = e.clientY - dragRef.current.startY;
+      if (Math.hypot(dx, dy) > 4) {
+        dragRef.current.moved = true;
+        const svg = svgRef.current;
+        if (svg) {
+          const rect = svg.getBoundingClientRect();
+          const factor = (bounds.w / zoom) / Math.max(1, rect.width);
+          setPan({
+            x: dragRef.current.panX + dx * factor,
+            y: dragRef.current.panY + dy * factor,
+          });
+        }
+      }
+      return;
+    }
+
+    // Snap radius hover detection for vertices/edges
+    if (legalVertices.size > 0 || legalCities.size > 0) {
+      const pt = clientToSvgCoords(e.clientX, e.clientY);
+      const pool = legalVertices.size > 0 ? legalVertices : legalCities;
+      let bestId: string | null = null;
+      let bestDist = 26;
+      for (const vId of pool) {
+        const v = board.vertices[vId];
+        const d = Math.hypot(pt.x - v.x, pt.y - v.y);
+        if (d < bestDist) {
+          bestDist = d;
+          bestId = vId;
+        }
+      }
+      setHoverVertex(bestId);
+      setHoverEdge(null);
+    } else if (legalEdges.size > 0) {
+      const pt = clientToSvgCoords(e.clientX, e.clientY);
+      let bestId: string | null = null;
+      let bestDist = 24;
+      for (const eId of legalEdges) {
+        const [v1Id, v2Id] = board.edgeToVertices[eId];
+        const v1 = board.vertices[v1Id];
+        const v2 = board.vertices[v2Id];
+        const mx = (v1.x + v2.x) / 2;
+        const my = (v1.y + v2.y) / 2;
+        const d = Math.hypot(pt.x - mx, pt.y - my);
+        if (d < bestDist) {
+          bestDist = d;
+          bestId = eId;
+        }
+      }
+      setHoverEdge(bestId);
+      setHoverVertex(null);
+    } else {
+      if (hoverVertex) setHoverVertex(null);
+      if (hoverEdge) setHoverEdge(null);
+    }
+  };
+
+  const handlePointerUp = () => {
+    dragRef.current.active = false;
+  };
+
+  const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
+    if (previewOnly) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.04 : 1 / 1.04;
+    setZoom((z) => Math.max(0.75, Math.min(3.2, z * factor)));
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<SVGSVGElement>) => {
+    if (previewOnly || e.touches.length !== 2) return;
+    const d = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY,
+    );
+    if (pinchDistRef.current !== null) {
+      const ratio = d / pinchDistRef.current;
+      setZoom((z) => Math.max(0.75, Math.min(3.2, z * ratio)));
+    }
+    pinchDistRef.current = d;
+  };
+
+  const handleTouchEnd = () => {
+    pinchDistRef.current = null;
+  };
+
+  const vbW = bounds.w / zoom;
+  const vbH = bounds.h / zoom;
+  const vbX = bounds.x + (bounds.w - vbW) / 2 - pan.x;
+  const vbY = bounds.y + (bounds.h - vbH) / 2 - pan.y;
+
+  return {
+    svgRef,
+    dragRef,
+    hoverVertex,
+    setHoverVertex,
+    hoverEdge,
+    setHoverEdge,
+    setZoom,
+    recenter,
+    handlePointerDown,
+    handlePointerMove,
+    handlePointerUp,
+    handleWheel,
+    handleTouchMove,
+    handleTouchEnd,
+    vbX,
+    vbY,
+    vbW,
+    vbH,
+  };
+}

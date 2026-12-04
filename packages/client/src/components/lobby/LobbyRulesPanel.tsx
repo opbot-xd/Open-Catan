@@ -1,0 +1,148 @@
+import React from 'react';
+import type { LobbySettings } from '@catan/shared';
+import { wsClient } from '../../net/wsClient.js';
+
+interface LobbyRulesPanelProps {
+  settings: LobbySettings;
+  isHost: boolean;
+  playerCount: number;
+}
+
+export const LobbyRulesPanel: React.FC<LobbyRulesPanelProps> = ({
+  settings,
+  isHost,
+  playerCount,
+}) => {
+  const canEnableSbp = playerCount >= 4;
+  const sbpChecked = canEnableSbp && settings.sbpEnabled;
+
+  return (
+    <div
+      className="wood-panel"
+      style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <h3 style={{ margin: 0, fontSize: 15, color: 'var(--parchment)' }}>Game Rules</h3>
+        {!isHost && (
+          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Host controls settings</span>
+        )}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12 }}>
+        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+          <span>Target VP</span>
+          <select
+            className="input"
+            style={{ padding: '5px 8px', fontSize: 12 }}
+            disabled={!isHost}
+            value={settings.targetVP}
+            onChange={(e) =>
+              wsClient.send({
+                type: 'lobbySettings',
+                settings: { targetVP: Number(e.target.value) },
+              })
+            }
+          >
+            {[8, 9, 10, 11, 12].map((vp) => (
+              <option key={vp} value={vp}>
+                {vp} VP
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+          <span>Turn Timer</span>
+          <select
+            className="input"
+            style={{ padding: '5px 8px', fontSize: 12 }}
+            disabled={!isHost}
+            value={settings.turnTimerSec}
+            onChange={(e) =>
+              wsClient.send({
+                type: 'lobbySettings',
+                settings: { turnTimerSec: Number(e.target.value) as 0 | 60 | 90 | 120 },
+              })
+            }
+          >
+            <option value={0}>Off</option>
+            <option value={60}>60s</option>
+            <option value={90}>90s</option>
+            <option value={120}>120s</option>
+          </select>
+        </label>
+      </div>
+
+      <label
+        className="lobby-toggle-chip"
+        style={{ opacity: canEnableSbp ? 1 : 0.55 }}
+        title={
+          canEnableSbp
+            ? 'Only the player 3 seats clockwise from the roller gets a Special Building window'
+            : 'Special Building Phase requires at least 4 players'
+        }
+      >
+        <input
+          type="checkbox"
+          disabled={!isHost || !canEnableSbp}
+          checked={sbpChecked}
+          onChange={(e) =>
+            wsClient.send({
+              type: 'lobbySettings',
+              settings: { sbpEnabled: e.target.checked },
+            })
+          }
+        />
+        <span>
+          Special Building Phase (4+ Players)
+          {!canEnableSbp && (
+            <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
+              {' '}
+              · Need 4+ players
+            </span>
+          )}
+        </span>
+      </label>
+
+      {sbpChecked && (
+        <div
+          style={{
+            padding: 8,
+            borderRadius: 8,
+            background: 'rgba(0, 0, 0, 0.22)',
+            border: '1px solid rgba(255, 255, 255, 0.07)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            fontSize: 12,
+          }}
+        >
+          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+            <span>SBP Window</span>
+            <select
+              className="input"
+              style={{ padding: '4px 8px', fontSize: 12 }}
+              disabled={!isHost}
+              value={settings.sbpDurationSec}
+              onChange={(e) =>
+                wsClient.send({
+                  type: 'lobbySettings',
+                  settings: { sbpDurationSec: Number(e.target.value) },
+                })
+              }
+            >
+              {[15, 20, 30, 45, 60, 90].map((s) => (
+                <option key={s} value={s}>
+                  {s}s
+                </option>
+              ))}
+            </select>
+          </label>
+          <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+            Only the player 3 seats clockwise from the dice roller gets an SBP window (Build, Buy &amp; Play Dev Cards, Bank / Harbor Trade — no player trades).
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

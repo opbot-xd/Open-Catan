@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { wsClient } from '../../net/wsClient.js';
 import { useGameStore } from '../../store/gameStore.js';
-import { COLOR_HEX } from '../board/CatanBoard.js';
+import { COLOR_HEX } from '../../utils/playerColors.js';
 
 export const EventLogPanel: React.FC = () => {
   const eventFeed = useGameStore((s) => s.eventFeed);

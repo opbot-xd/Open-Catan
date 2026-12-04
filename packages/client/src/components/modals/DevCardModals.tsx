@@ -3,6 +3,7 @@ import { RESOURCES, type ClientGameState, type Resource } from '@catan/shared';
 import { assetManager } from '../../assets/assetManager.js';
 import { wsClient } from '../../net/wsClient.js';
 import { useGameStore } from '../../store/gameStore.js';
+import { getDevCardAssetKey, getDevCardLabel } from '../../utils/devCards.js';
 import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
 
 export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameState }) => {
@@ -144,13 +145,13 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
           }}
         >
           <img
-            src={assetManager.getUrl(`dev_${boughtDevReveal.type}`)}
-            alt={boughtDevReveal.type}
+            src={assetManager.getUrl(getDevCardAssetKey(boughtDevReveal))}
+            alt={getDevCardLabel(boughtDevReveal)}
             style={{ width: 48, height: 68, borderRadius: 6 }}
           />
           <div style={{ fontSize: 13 }}>
             <div style={{ fontWeight: 700, color: 'var(--gold-bright)' }}>You drew a Development Card!</div>
-            <div style={{ textTransform: 'capitalize' }}>{boughtDevReveal.type}</div>
+            <div>{getDevCardLabel(boughtDevReveal)}</div>
           </div>
         </div>
       )}

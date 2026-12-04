@@ -1,6 +1,8 @@
 import React from 'react';
 import {
   BUILDING_COSTS,
+  clientStateToRuleState,
+  getActivePlayerId,
   getLegalCityVertices,
   getLegalRoadEdges,
   getLegalSettlementVertices,
@@ -13,6 +15,7 @@ import {
 import { assetManager } from '../../assets/assetManager.js';
 import { wsClient } from '../../net/wsClient.js';
 import { useGameStore } from '../../store/gameStore.js';
+import { getDevCardAssetKey, getDevCardLabel } from '../../utils/devCards.js';
 import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
 
 interface HandAndBuildBarProps {
@@ -36,30 +39,16 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
   const self = gameState.self;
   if (!self) return null;
 
-  const activeId =
-    gameState.phase === 'sbp' || gameState.returnPhase === 'sbp'
-      ? gameState.sbpQueue[gameState.sbpIndex]
-      : gameState.turnOrder[gameState.turnIndex];
-
+  const activeId = getActivePlayerId(gameState);
   const isMyMain = gameState.phase === 'main' && activeId === selfId;
   const isMySbp = gameState.phase === 'sbp' && activeId === selfId;
   const canBuildPhase = isMyMain || isMySbp;
 
-  const synthPlayers: Record<string, any> = {};
-  for (const [id, p] of Object.entries(gameState.players)) {
-    synthPlayers[id] = {
-      ...p,
-      resources: id === selfId ? self.resources : { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 },
-      devCards: [],
-      pendingClaims: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 },
-      pendingClaimSources: {},
-    };
-  }
-  const synthState: any = { ...gameState, players: synthPlayers, devDeck: [] };
+  const ruleState = clientStateToRuleState(gameState);
 
-  const legalRoadsCount = canBuildPhase ? getLegalRoadEdges(synthState, selfId).length : 0;
-  const legalSetsCount = canBuildPhase ? getLegalSettlementVertices(synthState, selfId, false).length : 0;
-  const legalCitiesCount = canBuildPhase ? getLegalCityVertices(synthState, selfId).length : 0;
+  const legalRoadsCount = canBuildPhase ? getLegalRoadEdges(ruleState, selfId).length : 0;
+  const legalSetsCount = canBuildPhase ? getLegalSettlementVertices(ruleState, selfId, false).length : 0;
+  const legalCitiesCount = canBuildPhase ? getLegalCityVertices(ruleState, selfId).length : 0;
 
   const remRoads = PIECE_LIMITS.roads - self.pieces.roads.length;
   const remSets = PIECE_LIMITS.settlements - self.pieces.settlements.length;
@@ -204,7 +193,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
                 }}
                 title={
                   c.type === 'vp'
-                    ? 'Victory Point (counted automatically)'
+                    ? `${getDevCardLabel(c)} — counted automatically`
                     : isNew
                       ? 'Bought this turn — playable next turn'
                       : playable
@@ -213,8 +202,8 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
                 }
               >
                 <img
-                  src={assetManager.getUrl(`dev_${c.type}`)}
-                  alt={c.type}
+                  src={assetManager.getUrl(getDevCardAssetKey(c))}
+                  alt={getDevCardLabel(c)}
                   style={{ width: 34, height: 48, objectFit: 'cover', borderRadius: 4, display: 'block' }}
                 />
                 {isNew && (

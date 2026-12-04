@@ -14,11 +14,11 @@
   "card_ore": "/assets/card_ore.f908585d.webp",
   "card_back": "/assets/card_back.cd4c51aa.webp",
   "dev_back": "/assets/dev_back.66f2a1f0.webp",
-  "dev_knight": "/assets/dev_knight.b7d99087.webp",
-  "dev_roadBuilding": "/assets/dev_roadBuilding.aa2e6b25.webp",
-  "dev_yearOfPlenty": "/assets/dev_yearOfPlenty.cde92aaf.webp",
-  "dev_monopoly": "/assets/dev_monopoly.c67982a3.webp",
-  "dev_vp": "/assets/dev_vp.5510a0b2.webp",
+  "dev_knight": "/assets/dev_knight.728989cf.webp",
+  "dev_roadBuilding": "/assets/dev_roadBuilding.bb1774fb.webp",
+  "dev_yearOfPlenty": "/assets/dev_yearOfPlenty.83a40a95.webp",
+  "dev_monopoly": "/assets/dev_monopoly.d0165e71.webp",
+  "dev_vp": "/assets/dev_vp_university.2f67019d.webp",
   "special_longest_road": "/assets/special_longest_road.dc1d1165.webp",
   "special_largest_army": "/assets/special_largest_army.7cf9d54e.webp",
   "building_costs": "/assets/building_costs.5fa2909b.webp",
@@ -74,5 +74,9 @@
   "piece_road_teal": "/assets/piece_road_teal.svg",
   "piece_settlement_black": "/assets/piece_settlement_black.svg",
   "piece_city_black": "/assets/piece_city_black.svg",
-  "piece_road_black": "/assets/piece_road_black.svg"
+  "piece_road_black": "/assets/piece_road_black.svg",
+  "dev_vp_greatHall": "/assets/dev_vp_greatHall.d162d4e0.webp",
+  "dev_vp_library": "/assets/dev_vp_library.adf5f828.webp",
+  "dev_vp_market": "/assets/dev_vp_market.a22c3974.webp",
+  "dev_vp_university": "/assets/dev_vp_university.2f67019d.webp"
 }

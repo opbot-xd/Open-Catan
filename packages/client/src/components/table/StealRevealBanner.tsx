@@ -1,0 +1,153 @@
+import React from 'react';
+import type { ClientGameState } from '@catan/shared';
+import { assetManager } from '../../assets/assetManager.js';
+import type { StealReveal } from '../../store/types.js';
+import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
+
+interface StealRevealBannerProps {
+  gameState: ClientGameState;
+  selfId: string;
+  stealReveal: StealReveal;
+  onDismiss: () => void;
+}
+
+export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
+  gameState,
+  selfId,
+  stealReveal,
+  onDismiss,
+}) => {
+  const isThief = selfId === stealReveal.thiefId;
+  const isVictim = selfId === stealReveal.victimId;
+  const showCard = (isThief || isVictim) && !!stealReveal.resource;
+  const thiefName = gameState.players[stealReveal.thiefId]?.name ?? 'Player';
+  const victimName = gameState.players[stealReveal.victimId]?.name ?? 'Player';
+  const res = stealReveal.resource;
+
+  if (showCard && res) {
+    return (
+      <div
+        className="wood-panel"
+        style={{
+          position: 'absolute',
+          top: 64,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          zIndex: 70,
+          padding: '12px 16px',
+          borderColor: isVictim ? '#ef4444' : '#eab308',
+          boxShadow: '0 8px 28px rgba(0,0,0,0.65)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          maxWidth: 'calc(100% - 40px)',
+        }}
+      >
+        <div style={{ position: 'relative', flexShrink: 0 }}>
+          <img
+            src={assetManager.getUrl(`card_${res}`)}
+            alt={RESOURCE_LABEL[res]}
+            style={{
+              width: 44,
+              height: 62,
+              objectFit: 'cover',
+              borderRadius: 6,
+              border: '1px solid rgba(255,255,255,0.25)',
+              display: 'block',
+            }}
+          />
+          <span
+            style={{
+              position: 'absolute',
+              top: -6,
+              right: -6,
+              padding: '1px 6px',
+              borderRadius: 999,
+              fontSize: 11,
+              fontWeight: 800,
+              color: '#fff',
+              background: isThief ? '#16a34a' : '#dc2626',
+              boxShadow: '0 2px 6px rgba(0,0,0,0.55)',
+            }}
+          >
+            {isThief ? '+1' : '−1'}
+          </span>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <div
+            style={{
+              fontSize: 14,
+              fontWeight: 800,
+              color: isThief ? '#fde047' : '#fca5a5',
+            }}
+          >
+            {isThief
+              ? `You snatched 1 ${RESOURCE_LABEL[res]} from ${victimName}!`
+              : `${thiefName} snatched 1 ${RESOURCE_LABEL[res]} from you!`}
+          </div>
+          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+            🔒 Only visible to you and {isThief ? victimName : thiefName}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onDismiss}
+          style={{
+            background: 'none',
+            border: 'none',
+            color: 'var(--text-muted)',
+            cursor: 'pointer',
+            fontSize: 15,
+            lineHeight: 1,
+            padding: '2px 4px',
+            alignSelf: 'flex-start',
+          }}
+          title="Dismiss"
+        >
+          ✕
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="wood-panel"
+      style={{
+        position: 'absolute',
+        top: 64,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 70,
+        padding: '8px 14px',
+        borderColor: 'rgba(239, 68, 68, 0.55)',
+        boxShadow: '0 6px 20px rgba(0,0,0,0.55)',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 10,
+        fontSize: 13,
+        fontWeight: 700,
+      }}
+    >
+      <span>
+        🦹 {thiefName} stole 1 card from {victimName}.
+      </span>
+      <button
+        type="button"
+        onClick={onDismiss}
+        style={{
+          background: 'none',
+          border: 'none',
+          color: 'var(--text-muted)',
+          cursor: 'pointer',
+          fontSize: 14,
+          lineHeight: 1,
+          padding: '2px 4px',
+        }}
+        title="Dismiss"
+      >
+        ✕
+      </button>
+    </div>
+  );
+};

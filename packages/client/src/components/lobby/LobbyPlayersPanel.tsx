@@ -1,0 +1,223 @@
+import React from 'react';
+import {
+  MAX_PLAYERS,
+  PLAYER_COLORS,
+  type PlayerColor,
+  type PublicPlayerState,
+} from '@catan/shared';
+import { wsClient } from '../../net/wsClient.js';
+import { requestAppFullscreen } from '../../utils/fullscreen.js';
+import { COLOR_HEX } from '../../utils/playerColors.js';
+import { PlayerColorDot } from '../common/PlayerColorDot.js';
+
+interface LobbyPlayersPanelProps {
+  playersBySeat: PublicPlayerState[];
+  selfId: string;
+  minPlayers: number;
+}
+
+export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
+  playersBySeat,
+  selfId,
+  minPlayers,
+}) => {
+  const colorTakenBy = new Map<PlayerColor, string>();
+  for (const p of playersBySeat) {
+    colorTakenBy.set(p.color, p.id);
+  }
+
+  const occupiedSeatIndices = new Set(playersBySeat.map((p) => p.seatIndex));
+  const emptySeatIndices = Array.from({ length: MAX_PLAYERS }, (_, i) => i).filter(
+    (idx) => !occupiedSeatIndices.has(idx),
+  );
+
+  return (
+    <div
+      className="wood-panel"
+      style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <h3 style={{ margin: 0, fontSize: 15, color: 'var(--parchment)' }}>Players</h3>
+        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          Min {minPlayers} to start
+        </span>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+        {playersBySeat.map((player) => {
+          const isMe = player.id === selfId;
+
+          return (
+            <div
+              key={player.id}
+              style={{
+                borderRadius: 10,
+                padding: '9px 10px',
+                background: isMe ? 'rgba(234, 179, 8, 0.08)' : 'rgba(0, 0, 0, 0.25)',
+                border: `1.5px solid ${isMe ? 'var(--gold)' : 'rgba(255,255,255,0.08)'}`,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 7,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+                  <PlayerColorDot color={player.color} size={14} borderWidth={2} />
+                  {isMe ? (
+                    <input
+                      className="input"
+                      style={{ padding: '4px 8px', width: '100%', fontWeight: 700, fontSize: 12 }}
+                      defaultValue={player.name}
+                      maxLength={24}
+                      onBlur={(e) => {
+                        const v = e.target.value.trim();
+                        if (v && v !== player.name) {
+                          wsClient.send({ type: 'setName', name: v });
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                      }}
+                    />
+                  ) : (
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        fontSize: 13,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {player.name}
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, flexShrink: 0 }}>
+                  {player.isHost && (
+                    <span
+                      style={{
+                        background: '#854d0e',
+                        color: '#fef08a',
+                        padding: '2px 6px',
+                        borderRadius: 6,
+                        fontWeight: 700,
+                        fontSize: 10,
+                      }}
+                    >
+                      HOST
+                    </span>
+                  )}
+                  <span
+                    title={player.connected ? 'Connected' : 'Disconnected'}
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      background: player.connected ? '#22c55e' : '#ef4444',
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 5 }}>
+                  {PLAYER_COLORS.map((c) => {
+                    const holderId = colorTakenBy.get(c);
+                    const takenByOther = holderId !== undefined && holderId !== player.id;
+                    const selected = player.color === c;
+                    return (
+                      <button
+                        key={c}
+                        type="button"
+                        disabled={!isMe || takenByOther}
+                        onClick={() =>
+                          isMe && !takenByOther && wsClient.send({ type: 'setColor', color: c })
+                        }
+                        title={takenByOther ? `${c} (taken)` : c}
+                        style={{
+                          width: 21,
+                          height: 21,
+                          borderRadius: '50%',
+                          background: COLOR_HEX[c].fill,
+                          border: selected ? '2.5px solid #fde047' : '2px solid rgba(255,255,255,0.2)',
+                          opacity: takenByOther ? 0.25 : 1,
+                          cursor: isMe && !takenByOther ? 'pointer' : 'default',
+                          transform: selected ? 'scale(1.12)' : 'scale(1)',
+                          transition: 'transform 0.15s ease, opacity 0.15s ease',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: 10,
+                          color: c === 'white' ? '#0f172a' : '#ffffff',
+                        }}
+                      >
+                        {takenByOther ? '🔒' : selected ? '✓' : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {isMe ? (
+                    <button
+                      className={`btn ${player.ready ? 'btn-success' : ''}`}
+                      onClick={() => {
+                        if (!player.ready) requestAppFullscreen();
+                        wsClient.send({ type: 'ready', ready: !player.ready });
+                      }}
+                      style={{ padding: '4px 10px', fontSize: 11 }}
+                    >
+                      {player.ready ? '✓ Ready' : 'Ready'}
+                    </button>
+                  ) : (
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: player.ready || player.isHost ? '#4ade80' : 'var(--text-muted)',
+                      }}
+                    >
+                      {player.ready || player.isHost ? '✓ Ready' : 'Not ready'}
+                    </span>
+                  )}
+
+                  {!player.connected && (
+                    <button
+                      className="btn btn-danger"
+                      style={{ padding: '3px 7px', fontSize: 11 }}
+                      onClick={() => wsClient.send({ type: 'kickSeat', seatId: player.id })}
+                    >
+                      Free Seat
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {emptySeatIndices.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+          {emptySeatIndices.map((seatIdx) => (
+            <div
+              key={`empty-${seatIdx}`}
+              style={{
+                border: '1px dashed rgba(212, 168, 92, 0.25)',
+                borderRadius: 8,
+                padding: '6px 8px',
+                textAlign: 'center',
+                color: 'var(--text-muted)',
+                fontSize: 11,
+              }}
+            >
+              Seat {seatIdx + 1} — Open
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

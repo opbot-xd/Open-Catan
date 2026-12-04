@@ -4,5 +4,6 @@ data/
 .env
 assets-src/
 Struggle For Catan/
+dev cards assets/
 *.tsbuildinfo
 .DS_Store

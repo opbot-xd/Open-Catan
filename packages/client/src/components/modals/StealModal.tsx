@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ClientGameState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
-import { COLOR_HEX } from '../board/CatanBoard.js';
+import { COLOR_HEX } from '../../utils/playerColors.js';
 
 interface StealModalProps {
   gameState: ClientGameState;

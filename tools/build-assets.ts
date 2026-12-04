@@ -6,6 +6,7 @@ import sharp from 'sharp';
 const ROOT = process.cwd();
 const SRC_IMGS = path.join(ROOT, 'assets-src', 'resources', 'imgs');
 const STRUGGLE_DIR = path.join(ROOT, 'Struggle For Catan');
+const DEV_CARDS_DIR = path.join(ROOT, 'dev cards assets');
 const OUT_DIR = path.join(ROOT, 'packages', 'client', 'public', 'assets');
 
 const PLAYER_COLORS = {
@@ -53,7 +54,17 @@ async function convertPngToWebp(
   maxWidth: number,
   quality = 86,
   struggleFile?: string,
+  devCardFile?: string,
 ): Promise<Buffer | null> {
+  if (devCardFile) {
+    const dPath = path.join(DEV_CARDS_DIR, devCardFile);
+    if (await fileExists(dPath)) {
+      return sharp(dPath)
+        .resize({ width: maxWidth, withoutEnlargement: true })
+        .webp({ quality, alphaQuality: 90 })
+        .toBuffer();
+    }
+  }
   if (struggleFile) {
     const sPath = path.join(STRUGGLE_DIR, struggleFile);
     if (await fileExists(sPath)) {
@@ -235,22 +246,28 @@ async function main(): Promise<void> {
     }
   }
 
-  // 4. Dev cards
-  const devMap: Array<[string, string, string, string, string?]> = [
+  // 4. Dev cards (prefer dev cards assets/ when present)
+  const devMap: Array<[string, string, string, string, string?, string?]> = [
     ['dev_back', 'dcs/vector/dcs__back.png', 'DEV', '#312e81', 'CardBack2.png'],
-    ['dev_knight', 'dcs/vector/dcs__knight.png', 'Knight', '#7f1d1d'],
-    ['dev_roadBuilding', 'dcs/vector/dcs__roadBuilding.png', 'Road Building', '#14532d'],
-    ['dev_yearOfPlenty', 'dcs/vector/dcs__yearOfPlenty.png', 'Year of Plenty', '#065f46'],
-    ['dev_monopoly', 'dcs/vector/dcs__monopoly.png', 'Monopoly', '#581c87'],
-    ['dev_vp', 'dcs/vector/dcs__university.png', 'Victory Point', '#b45309'],
+    ['dev_knight', 'dcs/vector/dcs__knight.png', 'Knight', '#7f1d1d', undefined, 'knight.png'],
+    ['dev_roadBuilding', 'dcs/vector/dcs__roadBuilding.png', 'Road Building', '#14532d', undefined, 'road building.png'],
+    ['dev_yearOfPlenty', 'dcs/vector/dcs__yearOfPlenty.png', 'Year of Plenty', '#065f46', undefined, 'Years of plenty.png'],
+    ['dev_monopoly', 'dcs/vector/dcs__monopoly.png', 'Monopoly', '#581c87', undefined, 'monopoly.png'],
+    ['dev_vp_greatHall', 'dcs/vector/dcs__university.png', 'Great Hall', '#b45309', undefined, 'great hall vp.png'],
+    ['dev_vp_library', 'dcs/vector/dcs__university.png', 'Library', '#b45309', undefined, 'library vp.png'],
+    ['dev_vp_market', 'dcs/vector/dcs__university.png', 'Market', '#b45309', undefined, 'market vp.png'],
+    ['dev_vp_university', 'dcs/vector/dcs__university.png', 'University', '#b45309', undefined, 'university vp.png'],
   ];
-  for (const [logical, rel, label, bg, struggleFile] of devMap) {
-    const webp = await convertPngToWebp(rel, 320, 86, struggleFile);
+  for (const [logical, rel, label, bg, struggleFile, devCardFile] of devMap) {
+    const webp = await convertPngToWebp(rel, 320, 86, struggleFile, devCardFile);
     if (webp) {
       await writeHashedFile(manifest, logical, 'webp', webp);
     } else {
       await writeHashedFile(manifest, logical, 'svg', makeCardSvg(label, 'Development', bg));
     }
+  }
+  if (manifest.dev_vp_university) {
+    manifest.dev_vp = manifest.dev_vp_university;
   }
 
   // 5. Special cards & building costs

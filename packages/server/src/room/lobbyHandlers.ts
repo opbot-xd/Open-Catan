@@ -1,0 +1,139 @@
+import crypto from 'node:crypto';
+import {
+  createLobbyState,
+  createPlayerState,
+  generateBoard,
+  PLAYER_COLORS,
+  type GameState,
+  type LobbySettings,
+  type PlayerColor,
+} from '@catan/shared';
+import { pickRandomDesertHex } from './rng.js';
+import type { DisconnectedSeatSummary } from './types.js';
+
+export function getDisconnectedSeatsSummary(state: GameState): DisconnectedSeatSummary[] {
+  return Object.values(state.players)
+    .filter((p) => !p.connected)
+    .sort((a, b) => a.seatIndex - b.seatIndex)
+    .map((p) => ({ id: p.id, name: p.name, color: p.color }));
+}
+
+export function createNewSeat(
+  state: GameState,
+  tokensByPlayerId: Record<string, string>,
+  requestedName?: string,
+): string {
+  const seats = Object.values(state.players);
+  const usedSeats = new Set(seats.map((s) => s.seatIndex));
+  let seatIndex = 0;
+  while (usedSeats.has(seatIndex)) seatIndex++;
+
+  const usedColors = new Set(seats.map((s) => s.color));
+  const color: PlayerColor =
+    PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[seatIndex % PLAYER_COLORS.length];
+
+  const playerId = `p_${crypto.randomUUID().slice(0, 8)}`;
+  const token = crypto.randomUUID();
+  const isHost = seats.length === 0 || !seats.some((s) => s.isHost);
+  const cleanName = (requestedName || '').trim().slice(0, 24) || `Player ${seatIndex + 1}`;
+
+  state.players[playerId] = createPlayerState(playerId, seatIndex, cleanName, color, isHost);
+  tokensByPlayerId[playerId] = token;
+  state.stateVersion++;
+  return playerId;
+}
+
+export function applyLobbySettings(
+  state: GameState,
+  settingsPatch: Partial<LobbySettings>,
+): boolean {
+  const prevBalanced = state.settings.balancedBoard;
+  const prevSeed = state.settings.boardSeed;
+  const nextSettings = { ...state.settings, ...settingsPatch };
+  if (Object.keys(state.players).length < 4) {
+    nextSettings.sbpEnabled = false;
+  }
+  state.settings = nextSettings;
+
+  const boardChanged =
+    state.settings.balancedBoard !== prevBalanced ||
+    state.settings.boardSeed !== prevSeed;
+  if (boardChanged) {
+    state.board = generateBoard(state.settings.boardSeed, {
+      balanced: state.settings.balancedBoard,
+    });
+    state.robberHexId = pickRandomDesertHex(state.board);
+  }
+  state.stateVersion++;
+  return boardChanged;
+}
+
+export function rerollLobbyBoard(state: GameState, customSeed?: string): void {
+  const newSeed = customSeed?.trim() || crypto.randomBytes(4).toString('hex');
+  state.settings.balancedBoard = true;
+  state.settings.boardSeed = newSeed;
+  state.board = generateBoard(newSeed, { balanced: true });
+  state.robberHexId = pickRandomDesertHex(state.board);
+  state.stateVersion++;
+}
+
+export function buildResetLobbyState(
+  prevState: GameState,
+  prevTokens: Record<string, string>,
+): { nextState: GameState; nextTokens: Record<string, string> } {
+  const newSeed = crypto.randomBytes(4).toString('hex');
+  const nextLobby = createLobbyState({
+    ...prevState.settings,
+    boardSeed: newSeed,
+  });
+  nextLobby.stateVersion = prevState.stateVersion + 1;
+
+  const connectedPlayers = Object.values(prevState.players)
+    .filter((p) => p.connected)
+    .sort((a, b) => a.seatIndex - b.seatIndex);
+
+  const nextTokens: Record<string, string> = {};
+  connectedPlayers.forEach((p, idx) => {
+    const fresh = createPlayerState(p.id, idx, p.name, p.color, p.isHost);
+    fresh.connected = true;
+    fresh.autoCollect = p.autoCollect;
+    nextLobby.players[p.id] = fresh;
+    if (prevTokens[p.id]) {
+      nextTokens[p.id] = prevTokens[p.id];
+    }
+  });
+
+  if (!Object.values(nextLobby.players).some((p) => p.isHost)) {
+    const first = Object.values(nextLobby.players)[0];
+    if (first) first.isHost = true;
+  }
+
+  nextLobby.robberHexId = pickRandomDesertHex(nextLobby.board);
+  return { nextState: nextLobby, nextTokens };
+}
+
+export function kickDisconnectedSeat(
+  state: GameState,
+  tokensByPlayerId: Record<string, string>,
+  seatId: string,
+): 'removed' | 'rotated' | 'noop' {
+  const target = state.players[seatId];
+  if (!target || target.connected) return 'noop';
+
+  if (state.phase === 'lobby') {
+    delete state.players[seatId];
+    delete tokensByPlayerId[seatId];
+    if (target.isHost) {
+      const nextHost = Object.values(state.players).sort(
+        (a, b) => a.seatIndex - b.seatIndex,
+      )[0];
+      if (nextHost) nextHost.isHost = true;
+    }
+    state.stateVersion++;
+    return 'removed';
+  }
+
+  // Mid-game: rotate token so seat becomes immediately claimable by anyone with room code + name
+  tokensByPlayerId[seatId] = crypto.randomUUID();
+  return 'rotated';
+}

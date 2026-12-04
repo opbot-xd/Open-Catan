@@ -6,7 +6,9 @@ import WebSocket from 'ws';
 import {
   applyClientPatch,
   BUILDING_COSTS,
+  clientStateToRuleState,
   getActivePlayerId,
+  getIncomingTradeOffers,
   getLegalCityVertices,
   getLegalRoadEdges,
   getLegalSettlementVertices,
@@ -91,12 +93,7 @@ function chooseBotAction(bot: BotClient): GameAction | null {
 
   // Respond to incoming trades if affordable
   if (st.phase === 'main') {
-    const incoming = st.tradeOffers.find(
-      (o) =>
-        o.fromPlayerId !== bot.playerId &&
-        (!o.toPlayerIds || o.toPlayerIds.includes(bot.playerId)) &&
-        !o.declinedBy.includes(bot.playerId),
-    );
+    const incoming = getIncomingTradeOffers(st, bot.playerId)[0];
     if (incoming) {
       if (hasResources(self.resources, incoming.get) && Math.random() < 0.45) {
         return { type: 'acceptTrade', offerId: incoming.id };
@@ -124,22 +121,8 @@ function chooseBotAction(bot: BotClient): GameAction | null {
     return null;
   }
 
-  // Synthetic full state for shared legal-placement helpers
-  const synthPlayers: Record<string, any> = {};
-  for (const [id, p] of Object.entries(st.players)) {
-    synthPlayers[id] =
-      id === bot.playerId
-        ? self
-        : {
-            ...p,
-            resources: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 },
-            devCards: [],
-            pendingClaims: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 },
-            pendingClaimSources: {},
-          };
-  }
-  const synthState: any = { ...st, players: synthPlayers, devDeck: new Array(st.devDeckCount).fill('knight') };
-  const activeId = getActivePlayerId(synthState);
+  const synthState = clientStateToRuleState(st);
+  const activeId = getActivePlayerId(st);
   if (activeId !== bot.playerId) return null;
 
   if (st.phase === 'setup' && st.setup) {

@@ -3,7 +3,7 @@ import { assetManager } from '../assets/assetManager.js';
 import { wsClient } from '../net/wsClient.js';
 import { useGameStore } from '../store/gameStore.js';
 import { requestAppFullscreen } from '../utils/fullscreen.js';
-import { COLOR_HEX } from './board/CatanBoard.js';
+import { COLOR_HEX } from '../utils/playerColors.js';
 
 export const GateScreen: React.FC = () => {
   const [roomCode, setRoomCode] = useState(() => wsClient.getSavedRoomCode());

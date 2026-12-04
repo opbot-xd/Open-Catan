@@ -1,7 +1,7 @@
 import React from 'react';
 import { RESOURCES, type ClientGameState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
-import { COLOR_HEX } from '../board/CatanBoard.js';
+import { COLOR_HEX } from '../../utils/playerColors.js';
 
 interface GameOverModalProps {
   gameState: ClientGameState;

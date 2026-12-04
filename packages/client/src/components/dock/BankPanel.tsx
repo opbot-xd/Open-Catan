@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  clientStateToRuleState,
+  getActivePlayerId,
   getAvailableMaritimeRates,
   RESOURCES,
   type ClientGameState,
@@ -20,11 +22,7 @@ export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, self
   const [marGet, setMarGet] = useState<Resource>('ore');
   const [selectedRate, setSelectedRate] = useState<number>(4);
 
-  const activeId =
-    gameState.phase === 'sbp'
-      ? gameState.sbpQueue[gameState.sbpIndex]
-      : gameState.turnOrder[gameState.turnIndex];
-
+  const activeId = getActivePlayerId(gameState);
   const isMyMain = gameState.phase === 'main' && activeId === selfId;
   const isMySbpMaritime =
     gameState.phase === 'sbp' && activeId === selfId && gameState.settings.sbpAllowMaritime;
@@ -39,8 +37,7 @@ export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, self
       ore: [4],
     } as Record<Resource, number[]>;
     if (!self) return fallback;
-    const synthPlayers: Record<string, any> = { [selfId]: self };
-    return getAvailableMaritimeRates({ ...gameState, players: synthPlayers } as any, selfId);
+    return getAvailableMaritimeRates(clientStateToRuleState(gameState), selfId);
   }, [gameState, self, selfId]);
 
   const ownedPortsSummary = useMemo(() => {
@@ -171,7 +168,7 @@ export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, self
             </select>
           </div>
 
-          {/* Selectable Trade Ratios (2:1 / 3:1 / 4:1 — lets players choose 4:1 even when holding a 2:1 port) */}
+          {/* Selectable Trade Ratios */}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', opacity: canMaritime ? 1 : 0.45 }}>
             {currentRates.map((rate) => {
               const active = effectiveRate === rate;
