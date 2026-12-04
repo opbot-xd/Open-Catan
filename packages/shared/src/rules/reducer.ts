@@ -153,6 +153,9 @@ export function startGameState(
   const robberHexId = deserts[robberPickIndex % deserts.length] ?? state.board.hexOrder[0];
 
   const enableOrderRoll = useOrderRoll && turnOrder.length > 1;
+  if (turnOrder.length < 4) {
+    state.settings.sbpEnabled = false;
+  }
   state.phase = enableOrderRoll ? 'order_roll' : 'setup';
   state.returnPhase = null;
   state.turnOrder = turnOrder.slice();
@@ -1369,20 +1372,19 @@ export function applyAction(
       }
       state.tradeOffers = [];
 
-      if (state.settings.sbpEnabled && state.turnOrder.length > 1) {
-        const queue: string[] = [];
-        for (let offset = 1; offset < state.turnOrder.length; offset++) {
-          queue.push(state.turnOrder[(state.turnIndex + offset) % state.turnOrder.length]);
-        }
+      if (state.settings.sbpEnabled && state.turnOrder.length >= 4) {
+        const pairedPlayerId =
+          state.turnOrder[(state.turnIndex + 3) % state.turnOrder.length];
+        const queue = [pairedPlayerId];
         state.phase = 'sbp';
         state.sbpOwnerId = playerId;
         state.sbpQueue = queue;
         state.sbpIndex = 0;
-        if (queue[0] && state.players[queue[0]]) {
-          state.players[queue[0]].playedDevThisTurn = false;
+        if (pairedPlayerId && state.players[pairedPlayerId]) {
+          state.players[pairedPlayerId].playedDevThisTurn = false;
         }
         events.push({ type: 'sbpStarted', ownerId: playerId, queue: queue.slice() });
-        events.push({ type: 'sbpAdvanced', playerId: queue[0] ?? null });
+        events.push({ type: 'sbpAdvanced', playerId: pairedPlayerId ?? null });
       } else {
         advanceTurn(state, events);
       }

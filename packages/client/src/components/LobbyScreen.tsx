@@ -376,60 +376,84 @@ export const LobbyScreen: React.FC = () => {
                 </label>
               </div>
 
-              <label className="lobby-toggle-chip">
-                <input
-                  type="checkbox"
-                  disabled={!isHost}
-                  checked={gameState.settings.sbpEnabled}
-                  onChange={(e) =>
-                    wsClient.send({
-                      type: 'lobbySettings',
-                      settings: { sbpEnabled: e.target.checked },
-                    })
-                  }
-                />
-                <span>Special Building Phase (Optional)</span>
-              </label>
-
-              {gameState.settings.sbpEnabled && (
-                <div
-                  style={{
-                    padding: 8,
-                    borderRadius: 8,
-                    background: 'rgba(0, 0, 0, 0.22)',
-                    border: '1px solid rgba(255, 255, 255, 0.07)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 8,
-                    fontSize: 12,
-                  }}
-                >
-                  <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                    <span>SBP Window</span>
-                    <select
-                      className="input"
-                      style={{ padding: '4px 8px', fontSize: 12 }}
-                      disabled={!isHost}
-                      value={gameState.settings.sbpDurationSec}
-                      onChange={(e) =>
-                        wsClient.send({
-                          type: 'lobbySettings',
-                          settings: { sbpDurationSec: Number(e.target.value) },
-                        })
+              {(() => {
+                const canEnableSbp = playersBySeat.length >= 4;
+                const sbpChecked = canEnableSbp && gameState.settings.sbpEnabled;
+                return (
+                  <>
+                    <label
+                      className="lobby-toggle-chip"
+                      style={{ opacity: canEnableSbp ? 1 : 0.55 }}
+                      title={
+                        canEnableSbp
+                          ? 'Only the player 3 seats clockwise from the roller gets a Special Building window'
+                          : 'Special Building Phase requires at least 4 players'
                       }
                     >
-                      {[15, 20, 30, 45, 60, 90].map((s) => (
-                        <option key={s} value={s}>
-                          {s}s
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
-                    Allowed: Build, Buy &amp; Play Dev Cards, Bank / Harbor Trade. No player-to-player trading.
-                  </div>
-                </div>
-              )}
+                      <input
+                        type="checkbox"
+                        disabled={!isHost || !canEnableSbp}
+                        checked={sbpChecked}
+                        onChange={(e) =>
+                          wsClient.send({
+                            type: 'lobbySettings',
+                            settings: { sbpEnabled: e.target.checked },
+                          })
+                        }
+                      />
+                      <span>
+                        Special Building Phase (4+ Players)
+                        {!canEnableSbp && (
+                          <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
+                            {' '}
+                            · Need 4+ players
+                          </span>
+                        )}
+                      </span>
+                    </label>
+
+                    {sbpChecked && (
+                      <div
+                        style={{
+                          padding: 8,
+                          borderRadius: 8,
+                          background: 'rgba(0, 0, 0, 0.22)',
+                          border: '1px solid rgba(255, 255, 255, 0.07)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 8,
+                          fontSize: 12,
+                        }}
+                      >
+                        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                          <span>SBP Window</span>
+                          <select
+                            className="input"
+                            style={{ padding: '4px 8px', fontSize: 12 }}
+                            disabled={!isHost}
+                            value={gameState.settings.sbpDurationSec}
+                            onChange={(e) =>
+                              wsClient.send({
+                                type: 'lobbySettings',
+                                settings: { sbpDurationSec: Number(e.target.value) },
+                              })
+                            }
+                          >
+                            {[15, 20, 30, 45, 60, 90].map((s) => (
+                              <option key={s} value={s}>
+                                {s}s
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+                          Only the player 3 seats clockwise from the dice roller gets an SBP window (Build, Buy &amp; Play Dev Cards, Bank / Harbor Trade — no player trades).
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           </div>
 

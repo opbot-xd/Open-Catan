@@ -691,27 +691,41 @@ describe('Catan 5-6p Rules Engine', () => {
     expect('error' in acc2).toBe(true);
   });
 
-  it('handles Special Building Phase order, no-trade, sub-options, piece limits, and own-turn win check', () => {
-    let s = completeSetup(makeStartedGame(4, true));
+  it('handles Special Building Phase order (3 seats clockwise, 4+ players only), no-trade, sub-options, piece limits, and own-turn win check', () => {
+    // Under 4 players -> SBP is disabled and endTurn goes straight to next player's roll
+    let s3 = completeSetup(makeStartedGame(3, true));
+    expect(s3.settings.sbpEnabled).toBe(false);
+    s3.settings.sbpEnabled = true; // even if toggled somehow, < 4 players must not enter SBP
+    s3.phase = 'main';
+    s3.turnIndex = 0;
+    const end3 = applyAction(s3, 'p1', { type: 'endTurn' });
+    if (!('state' in end3)) throw new Error(end3.error);
+    expect(end3.state.phase).toBe('roll');
+    expect(end3.state.turnIndex).toBe(1);
+
+    // 6-player game: p1 ends turn -> ONLY paired player 3 seats clockwise (p4) gets SBP!
+    let s = completeSetup(makeStartedGame(6, true));
     s.phase = 'main';
     s.turnIndex = 0; // p1
     s.turnNumber = 2;
 
-    // Give p2 enough for a settlement and a city and a pre-bought Knight
-    giveRes(s, 'p2', { lumber: 1, brick: 1, wool: 1, grain: 3, ore: 3 });
-    s.players.p2.devCards.push({ id: 'k-sbp', type: 'knight', boughtTurn: 1 });
-    s.players.p2.devCards.push({ id: 'vp-sbp', type: 'vp', boughtTurn: 1 });
+    // Give p4 (index (0 + 3) % 6 = 3) enough for a settlement, a city, and a pre-bought Knight + VP
+    giveRes(s, 'p4', { lumber: 1, brick: 1, wool: 1, grain: 3, ore: 3 });
+    s.players.p4.devCards.push({ id: 'k-sbp', type: 'knight', boughtTurn: 1 });
+    s.players.p4.devCards.push({ id: 'vp-sbp', type: 'vp', boughtTurn: 1 });
 
-    // p1 ends turn -> SBP starts clockwise from p2 -> p3 -> p4
     const end = applyAction(s, 'p1', { type: 'endTurn' });
     if (!('state' in end)) throw new Error(end.error);
     s = end.state;
     expect(s.phase).toBe('sbp');
-    expect(s.sbpQueue).toEqual(['p2', 'p3', 'p4']);
-    expect(s.sbpQueue[s.sbpIndex]).toBe('p2');
+    expect(s.sbpQueue).toEqual(['p4']);
+    expect(s.sbpQueue[s.sbpIndex]).toBe('p4');
+
+    // Non-paired player p2 cannot act during p4's SBP window
+    expect('error' in applyAction(s, 'p2', { type: 'passSbp' })).toBe(true);
 
     // Player trading always blocked in SBP; maritime trade blocked when sbpAllowMaritime = false
-    const noTrade = applyAction(s, 'p2', {
+    const noTrade = applyAction(s, 'p4', {
       type: 'offerTrade',
       toPlayerIds: null,
       give: { lumber: 1 },
@@ -719,7 +733,7 @@ describe('Catan 5-6p Rules Engine', () => {
     });
     expect('error' in noTrade).toBe(true);
     s.settings.sbpAllowMaritime = false;
-    const noMar = applyAction(s, 'p2', {
+    const noMar = applyAction(s, 'p4', {
       type: 'maritimeTrade',
       giveResource: 'lumber',
       giveAmount: 4,
@@ -729,33 +743,51 @@ describe('Catan 5-6p Rules Engine', () => {
     s.settings.sbpAllowMaritime = true;
 
     // Play dev card allowed when sbpAllowPlayDevCards = true
-    expect(canAffordAnySbpAction(s, 'p2')).toBe(true);
+    expect(canAffordAnySbpAction(s, 'p4')).toBe(true);
     s.settings.sbpAllowPlayDevCards = false;
-    const blockedDev = applyAction(s, 'p2', { type: 'playKnight' });
+    const blockedDev = applyAction(s, 'p4', { type: 'playKnight' });
     expect('error' in blockedDev).toBe(true);
     s.settings.sbpAllowPlayDevCards = true;
 
     // City upgrade returns settlement to supply and gives VP; reaching targetVP during SBP does NOT win yet!
-    s.settings.targetVP = 4; // p2 has 2 settlements + 1 hidden VP = 3 -> upgrading to city puts p2 at 4 VP!
-    const p2Vert = s.players.p2.pieces.settlements[0];
-    const cityRes = applyAction(s, 'p2', { type: 'buildCity', vertexId: p2Vert });
+    s.settings.targetVP = 4; // p4 has 2 settlements + 1 hidden VP = 3 -> upgrading to city puts p4 at 4 VP!
+    const p4Vert = s.players.p4.pieces.settlements[0];
+    const cityRes = applyAction(s, 'p4', { type: 'buildCity', vertexId: p4Vert });
     if (!('state' in cityRes)) throw new Error(cityRes.error);
     s = cityRes.state;
-    expect(s.players.p2.pieces.settlements.length).toBe(1); // returned 1
-    expect(s.players.p2.pieces.cities.length).toBe(1);
-    expect(computePublicVP(s, 'p2')).toBe(3);
-    expect(computeTotalVP(s, 'p2')).toBe(4);
+    expect(s.players.p4.pieces.settlements.length).toBe(1); // returned 1
+    expect(s.players.p4.pieces.cities.length).toBe(1);
+    expect(computePublicVP(s, 'p4')).toBe(3);
+    expect(computeTotalVP(s, 'p4')).toBe(4);
     expect(s.phase).toBe('sbp'); // NOT gameover during SBP!
     expect(s.winnerId).toBeNull();
 
-    // Pass p2 -> p3 -> p4 -> p2's own normal turn starts -> wins immediately!
-    for (const pId of ['p2', 'p3', 'p4']) {
-      const pass = applyAction(s, pId, { type: 'passSbp' });
-      if (!('state' in pass)) throw new Error(pass.error);
-      s = pass.state;
+    // p4 passes SBP -> p2's turn starts (roll phase, NOT gameover yet)
+    const passP4 = applyAction(s, 'p4', { type: 'passSbp' });
+    if (!('state' in passP4)) throw new Error(passP4.error);
+    s = passP4.state;
+    expect(s.phase).toBe('roll');
+    expect(s.turnIndex).toBe(1); // p2
+    expect(s.winnerId).toBeNull();
+
+    // Advance p2 and p3 (without 7-rolls) until p4's own normal turn starts -> wins immediately!
+    const safeRoll = { rollDice: () => ({ d1: 2, d2: 3, seed: 's-safe', rollId: 'r-safe' }) };
+    for (const activeP of ['p2', 'p3']) {
+      const rl = applyAction(s, activeP, { type: 'rollDice' }, safeRoll);
+      if (!('state' in rl)) throw new Error(rl.error);
+      s = rl.state;
+      const ed = applyAction(s, activeP, { type: 'endTurn' });
+      if (!('state' in ed)) throw new Error(ed.error);
+      s = ed.state;
+      if (s.phase === 'sbp') {
+        const pairedId = s.sbpQueue[s.sbpIndex];
+        const ps = applyAction(s, pairedId, { type: 'passSbp' });
+        if (!('state' in ps)) throw new Error(ps.error);
+        s = ps.state;
+      }
     }
     expect(s.phase).toBe('gameover');
-    expect(s.winnerId).toBe('p2');
+    expect(s.winnerId).toBe('p4');
   });
 
   it('supports an 8-player game with 8 distinct colors through full setup', () => {

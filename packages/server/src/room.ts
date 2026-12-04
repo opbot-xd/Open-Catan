@@ -379,7 +379,11 @@ export class GameRoom {
         if (this.state.phase !== 'lobby' || !player.isHost) return;
         const prevBalanced = this.state.settings.balancedBoard;
         const prevSeed = this.state.settings.boardSeed;
-        this.state.settings = { ...this.state.settings, ...msg.settings };
+        const nextSettings = { ...this.state.settings, ...msg.settings };
+        if (Object.keys(this.state.players).length < 4) {
+          nextSettings.sbpEnabled = false;
+        }
+        this.state.settings = nextSettings;
         const boardChanged =
           this.state.settings.balancedBoard !== prevBalanced ||
           this.state.settings.boardSeed !== prevSeed;
