@@ -47,6 +47,7 @@ export const GameTable: React.FC = () => {
   const uiSettings = useGameStore((s) => s.uiSettings);
   const updateUiSettings = useGameStore((s) => s.updateUiSettings);
   const diceVisualSettled = useGameStore((s) => s.diceVisualSettled);
+  const orderRollWinner = useGameStore((s) => s.orderRollWinner);
   const turnCollections = useGameStore((s) => s.turnCollections);
   const turnActions = useGameStore((s) => s.turnActions);
   const bankTradeAnnouncement = useGameStore((s) => s.bankTradeAnnouncement);
@@ -88,11 +89,13 @@ export const GameTable: React.FC = () => {
   }, [bankTradeAnnouncement, clearBankTradeAnnouncement]);
 
   const activeId = gameState
-    ? gameState.phase === 'setup' && gameState.setup
-      ? gameState.turnOrder[gameState.setup.orderIndex]
-      : gameState.phase === 'sbp' || gameState.returnPhase === 'sbp'
-        ? gameState.sbpQueue[gameState.sbpIndex]
-        : gameState.turnOrder[gameState.turnIndex]
+    ? gameState.phase === 'order_roll' && gameState.orderRoll
+      ? gameState.orderRoll.contenders[gameState.orderRoll.rollerIndex]
+      : gameState.phase === 'setup' && gameState.setup
+        ? gameState.turnOrder[gameState.setup.orderIndex]
+        : gameState.phase === 'sbp' || gameState.returnPhase === 'sbp'
+          ? gameState.sbpQueue[gameState.sbpIndex]
+          : gameState.turnOrder[gameState.turnIndex]
     : undefined;
   const isMe = !!selfId && activeId === selfId;
   const incomingOfferCount =
@@ -125,10 +128,11 @@ export const GameTable: React.FC = () => {
   const activePlayer = activeId ? gameState.players[activeId] : null;
   const showTurnReveal = turnOrderRevealUntil > now;
 
-  const canRoll = gameState.phase === 'roll' && isMe;
+  const canRoll = (gameState.phase === 'roll' || gameState.phase === 'order_roll') && isMe;
   const self = gameState.self;
   const canPlayKnightPreRoll =
-    canRoll &&
+    gameState.phase === 'roll' &&
+    isMe &&
     !!self &&
     !self.playedDevThisTurn &&
     self.devCards.some((c) => c.type === 'knight' && c.boughtTurn < gameState.turnNumber);
@@ -683,6 +687,136 @@ export const GameTable: React.FC = () => {
         </div>
 
         {/* Phase Banners */}
+        {gameState.phase === 'order_roll' && gameState.orderRoll && (() => {
+          const orderRoll = gameState.orderRoll;
+          const maxSoFar = Math.max(
+            0,
+            ...orderRoll.contenders.map((cId) => orderRoll.rolls[cId]?.total ?? 0),
+          );
+          return (
+            <div
+              className="wood-panel"
+              style={{
+                position: 'absolute',
+                top: 12,
+                left: '50%',
+                transform: 'translateX(-50%)',
+                minWidth: 320,
+                maxWidth: 460,
+                padding: '12px 16px',
+                borderColor: isMe ? 'var(--gold)' : undefined,
+                boxShadow: '0 8px 28px rgba(0,0,0,0.65)',
+                zIndex: 35,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--parchment)' }}>
+                  {orderRoll.round === 1
+                    ? '🎲 Roll for Turn Order'
+                    : `🎲 Tie-Breaker Roll (Round ${orderRoll.round})`}
+                </span>
+                <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>
+                  Highest goes 1st
+                </span>
+              </div>
+
+              {orderRoll.lastTiedTotal !== null && (
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#fde047' }}>
+                  Tied at {orderRoll.lastTiedTotal} — re-roll to break the tie!
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  fontSize: 12.5,
+                }}
+              >
+                <span style={{ color: isMe ? '#fde047' : 'var(--text-main)', fontWeight: 700 }}>
+                  {isMe
+                    ? 'Your turn to roll!'
+                    : `Waiting for ${activePlayer?.name ?? 'player'} to roll…`}
+                </span>
+                {isMe && (
+                  <button
+                    type="button"
+                    className="btn btn-primary pulse-glow"
+                    style={{ padding: '5px 12px', fontSize: 12.5 }}
+                    onClick={() => wsClient.sendAction({ type: 'rollDice' })}
+                  >
+                    🎲 Roll Dice
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {orderRoll.contenders.map((cId) => {
+                  const cp = gameState.players[cId];
+                  if (!cp) return null;
+                  const pal = COLOR_HEX[cp.color];
+                  const entry = orderRoll.rolls[cId];
+                  const isRoller = cId === activeId;
+                  const isHigh = !!entry && entry.total === maxSoFar && maxSoFar > 0;
+                  return (
+                    <div
+                      key={cId}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        padding: '4px 8px',
+                        borderRadius: 6,
+                        border: `1px solid ${isRoller ? '#fde047' : 'rgba(255,255,255,0.08)'}`,
+                        background: isRoller ? 'rgba(234, 179, 8, 0.14)' : 'rgba(0,0,0,0.22)',
+                        fontSize: 12.5,
+                      }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
+                        <span
+                          style={{
+                            width: 9,
+                            height: 9,
+                            borderRadius: '50%',
+                            background: pal.fill,
+                            border: `1.5px solid ${pal.stroke}`,
+                          }}
+                        />
+                        <span>
+                          {cp.name}
+                          {cId === selfId ? ' (You)' : ''}
+                        </span>
+                      </span>
+                      <span
+                        style={{
+                          fontWeight: entry ? 800 : 600,
+                          color: isHigh ? '#fde047' : entry ? '#e2e8f0' : 'var(--text-muted)',
+                        }}
+                      >
+                        {entry
+                          ? `${entry.d1} + ${entry.d2} = ${entry.total}`
+                          : isRoller
+                            ? 'Rolling…'
+                            : 'Waiting'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                Highest roll places first, then clockwise seat order.
+              </div>
+            </div>
+          );
+        })()}
+
         {gameState.phase === 'setup' && gameState.setup && (
           <div
             className="wood-panel"
@@ -940,12 +1074,15 @@ export const GameTable: React.FC = () => {
               borderColor: 'var(--gold)',
             }}
           >
-            Turn Order: {gameState.turnOrder.map((id) => gameState.players[id]?.name).join(' → ')}
+            {orderRollWinner
+              ? `🏆 ${gameState.players[orderRollWinner.winnerId]?.name ?? 'Player'} won the roll-off (${orderRollWinner.total})! Turn Order: ${gameState.turnOrder.map((id) => gameState.players[id]?.name).join(' → ')}`
+              : `Turn Order: ${gameState.turnOrder.map((id) => gameState.players[id]?.name).join(' → ')}`}
           </div>
         )}
 
         {/* Bottom-Center Public Turn Announcements (Bank Trades, Builds/Dev Cards, Collected) */}
         {!showTurnReveal &&
+          gameState.phase !== 'order_roll' &&
           gameState.phase !== 'setup' &&
           gameState.phase !== 'lobby' &&
           (bankTradeAnnouncement ||

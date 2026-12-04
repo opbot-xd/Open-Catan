@@ -92,6 +92,7 @@ interface GameStore {
   robberAnimTrigger: number;
   longestRoadShimmerUntil: number;
   turnOrderRevealUntil: number;
+  orderRollWinner: { winnerId: string; total: number } | null;
   flyingCards: FlyingCardAnim[];
   turnCollections: Record<string, Partial<Record<Resource, number>>>;
   turnActions: Record<string, TurnPlayerActions>;
@@ -178,6 +179,11 @@ function formatEventToText(ev: GameEvent, state: ClientGameState): { text: strin
   switch (ev.type) {
     case 'gameStarted':
       return { text: 'Game started! Place initial settlements.' };
+    case 'orderDiceRolled':
+      return {
+        text: `${name(ev.playerId)} rolled ${ev.roll.d1} + ${ev.roll.d2} = ${ev.roll.total} for turn order.`,
+        color: color(ev.playerId),
+      };
     case 'setupSettlementPlaced':
       return { text: `${name(ev.playerId)} placed a settlement.`, color: color(ev.playerId) };
     case 'setupRoadPlaced':
@@ -278,6 +284,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   robberAnimTrigger: 0,
   longestRoadShimmerUntil: 0,
   turnOrderRevealUntil: 0,
+  orderRollWinner: null,
   flyingCards: [],
   turnCollections: {},
   turnActions: {},
@@ -315,6 +322,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       turnActions: {},
       bankTradeAnnouncement: null,
       stealReveal: null,
+      orderRollWinner: null,
     }),
 
   applySnapshot: ({ state, turnDeadline, sbpDeadline }) =>
@@ -322,7 +330,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
       const wasLobby = prev.gameState?.phase === 'lobby';
       const nowSetup = state.phase === 'setup';
       const resetTurnCol =
-        state.phase === 'lobby' || state.phase === 'setup' || state.phase === 'gameover';
+        state.phase === 'lobby' ||
+        state.phase === 'order_roll' ||
+        state.phase === 'setup' ||
+        state.phase === 'gameover';
+      const resetOrderWinner = state.phase === 'lobby' || state.phase === 'order_roll';
       return {
         gameState: state,
         turnDeadline,
@@ -332,6 +344,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
         turnCollections: resetTurnCol ? {} : prev.turnCollections,
         turnActions: resetTurnCol ? {} : prev.turnActions,
         bankTradeAnnouncement: resetTurnCol ? null : prev.bankTradeAnnouncement,
+        orderRollWinner: resetOrderWinner ? null : prev.orderRollWinner,
         turnOrderRevealUntil: wasLobby && nowSetup ? Date.now() + 3500 : prev.turnOrderRevealUntil,
       };
     }),
@@ -347,6 +360,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     let boardShakeTrigger = prev.boardShakeTrigger;
     let robberAnimTrigger = prev.robberAnimTrigger;
     let longestRoadShimmerUntil = prev.longestRoadShimmerUntil;
+    let turnOrderRevealUntil = prev.turnOrderRevealUntil;
+    let orderRollWinner = prev.orderRollWinner;
     let monopolyBanner = prev.monopolyBanner;
     let boughtDevReveal = prev.boughtDevReveal;
     let stealReveal = prev.stealReveal;
@@ -374,7 +389,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
         });
       }
 
-      if (ev.type === 'diceRolled') {
+      if (ev.type === 'orderDiceRolled') {
+        activeDiceAnim = ev.roll;
+        diceVisualSettled = false;
+        if (ev.winnerId && ev.finalTurnOrder) {
+          turnOrderRevealUntil = Date.now() + 5500;
+          orderRollWinner = {
+            winnerId: ev.winnerId,
+            total: ev.winningTotal ?? ev.roll.total,
+          };
+        }
+      } else if (ev.type === 'diceRolled') {
         activeDiceAnim = ev.roll;
         diceVisualSettled = false;
         turnCollections = {};
@@ -481,6 +506,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       boardShakeTrigger,
       robberAnimTrigger,
       longestRoadShimmerUntil,
+      turnOrderRevealUntil,
+      orderRollWinner,
       monopolyBanner,
       boughtDevReveal,
       stealReveal,
@@ -555,5 +582,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       turnActions: {},
       bankTradeAnnouncement: null,
       stealReveal: null,
+      orderRollWinner: null,
     }),
 }));

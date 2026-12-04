@@ -43,11 +43,13 @@ export const App: React.FC = () => {
     }
     const discardReq = gameState.phase === 'discard' ? gameState.discardRequired[selfId] ?? 0 : 0;
     const activeId =
-      gameState.phase === 'setup' && gameState.setup
-        ? gameState.turnOrder[gameState.setup.orderIndex]
-        : gameState.phase === 'sbp' || gameState.returnPhase === 'sbp'
-          ? gameState.sbpQueue[gameState.sbpIndex]
-          : gameState.turnOrder[gameState.turnIndex];
+      gameState.phase === 'order_roll' && gameState.orderRoll
+        ? gameState.orderRoll.contenders[gameState.orderRoll.rollerIndex]
+        : gameState.phase === 'setup' && gameState.setup
+          ? gameState.turnOrder[gameState.setup.orderIndex]
+          : gameState.phase === 'sbp' || gameState.returnPhase === 'sbp'
+            ? gameState.sbpQueue[gameState.sbpIndex]
+            : gameState.turnOrder[gameState.turnIndex];
     const hasOffer = gameState.tradeOffers.some(
       (o) =>
         o.fromPlayerId !== selfId &&
@@ -112,12 +114,20 @@ export const App: React.FC = () => {
       }
       if (e.code === 'Space') {
         const activeId =
-          gs.phase === 'sbp' ? gs.sbpQueue[gs.sbpIndex] : gs.turnOrder[gs.turnIndex];
+          gs.phase === 'order_roll' && gs.orderRoll
+            ? gs.orderRoll.contenders[gs.orderRoll.rollerIndex]
+            : gs.phase === 'sbp'
+              ? gs.sbpQueue[gs.sbpIndex]
+              : gs.turnOrder[gs.turnIndex];
         if (activeId !== me) return;
         e.preventDefault();
-        if (gs.phase === 'roll') wsClient.sendAction({ type: 'rollDice' });
-        else if (gs.phase === 'main') wsClient.sendAction({ type: 'endTurn' });
-        else if (gs.phase === 'sbp') wsClient.sendAction({ type: 'passSbp' });
+        if (gs.phase === 'roll' || gs.phase === 'order_roll') {
+          wsClient.sendAction({ type: 'rollDice' });
+        } else if (gs.phase === 'main') {
+          wsClient.sendAction({ type: 'endTurn' });
+        } else if (gs.phase === 'sbp') {
+          wsClient.sendAction({ type: 'passSbp' });
+        }
       }
     };
 

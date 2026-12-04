@@ -684,6 +684,16 @@ export class GameRoom {
   private autoResolveActiveTurn(activeId: string): void {
     const allEvents: GameEvent[] = [];
 
+    if (this.state.phase === 'order_roll') {
+      const r = applyAction(this.state, activeId, { type: 'rollDice' }, this.makeCryptoRng());
+      if ('state' in r) {
+        this.state = r.state;
+        allEvents.push(...r.events);
+      }
+      if (allEvents.length > 0) this.broadcastEvents(allEvents);
+      return;
+    }
+
     if (this.state.phase === 'setup' && this.state.setup) {
       if (this.state.setup.step === 'settlement') {
         const verts = getLegalSettlementVertices(this.state, activeId, true);
@@ -842,18 +852,13 @@ export class GameRoom {
     const ids = Object.values(this.state.players)
       .sort((a, b) => a.seatIndex - b.seatIndex)
       .map((p) => p.id);
-    // Fisher-Yates using crypto.randomInt
-    for (let i = ids.length - 1; i > 0; i--) {
-      const j = crypto.randomInt(i + 1);
-      [ids[i], ids[j]] = [ids[j], ids[i]];
-    }
     const deckSeed = crypto.randomBytes(8).toString('hex');
     const deserts = this.state.board.hexOrder.filter(
       (id) => this.state.board.hexes[id].terrain === 'desert',
     );
     const robberPick = deserts.length > 0 ? crypto.randomInt(deserts.length) : 0;
 
-    const started = startGameState(this.state, ids, deckSeed, robberPick);
+    const started = startGameState(this.state, ids, deckSeed, robberPick, ids.length > 1);
     this.state = started.state;
     this.broadcastSnapshot();
   }
@@ -963,7 +968,8 @@ export class GameRoom {
     // Optional turn timer
     if (
       this.state.settings.turnTimerSec > 0 &&
-      this.state.phase !== 'setup'
+      this.state.phase !== 'setup' &&
+      this.state.phase !== 'order_roll'
     ) {
       const activeId = getActivePlayerId(this.state);
       if (activeId) {

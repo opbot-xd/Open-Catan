@@ -12,6 +12,7 @@ import {
   getLegalSettlementVertices,
   getMaritimeRates,
   PLAYER_COLORS,
+  getActivePlayerId,
   redactEvent,
   redactState,
   RESOURCES,
@@ -770,5 +771,78 @@ describe('Catan 5-6p Rules Engine', () => {
     }
     expect(colors.size).toBe(8);
     expect(PLAYER_COLORS.length).toBe(10);
+  });
+
+  it('decides turn order via dice roll-off with tie-breakers and clockwise rotation', () => {
+    const settings = createDefaultSettings('order-roll-seed', 4);
+    const lobby = createLobbyState(settings);
+    const ids = ['p1', 'p2', 'p3', 'p4'];
+    ids.forEach((id, i) => {
+      lobby.players[id] = createPlayerState(id, i, `Player ${i + 1}`, PLAYER_COLORS[i], i === 0);
+    });
+
+    // 1-player solo game skips order_roll directly into setup
+    const soloLobby = createLobbyState(settings);
+    soloLobby.players.p1 = createPlayerState('p1', 0, 'Solo', 'red', true);
+    const soloStarted = startGameState(soloLobby, ['p1'], 'solo-deck', 0, true);
+    expect(soloStarted.state.phase).toBe('setup');
+    expect(soloStarted.state.orderRoll).toBeNull();
+
+    // 4-player game with useOrderRoll = true begins in order_roll
+    let s = startGameState(lobby, ids, 'order-deck', 0, true).state;
+    expect(s.phase).toBe('order_roll');
+    expect(s.orderRoll?.round).toBe(1);
+    expect(getActivePlayerId(s)).toBe('p1');
+
+    // Non-active player or non-roll actions are rejected
+    expect('error' in applyAction(s, 'p2', { type: 'rollDice' })).toBe(true);
+    expect('error' in applyAction(s, 'p1', { type: 'endTurn' })).toBe(true);
+
+    // Helper to roll specific dice total via deterministic RNG
+    const rollAs = (pId: string, d1: number, d2: number) => {
+      const res = applyAction(
+        s,
+        pId,
+        { type: 'rollDice' },
+        { rollDice: () => ({ d1, d2, seed: `s-${pId}-${d1}-${d2}`, rollId: `r-${pId}-${d1}-${d2}` }) },
+      );
+      if (!('state' in res)) throw new Error(res.error);
+      s = res.state;
+      return res.events;
+    };
+
+    // Round 1: p1=6, p2=10, p3=7, p4=10 -> tie between p2 and p4 at 10
+    rollAs('p1', 2, 4);
+    rollAs('p2', 4, 6);
+    rollAs('p3', 3, 4);
+    const r1LastEvents = rollAs('p4', 5, 5);
+    expect(s.phase).toBe('order_roll');
+    expect(s.orderRoll?.round).toBe(2);
+    expect(s.orderRoll?.contenders).toEqual(['p2', 'p4']);
+    expect(s.orderRoll?.lastTiedTotal).toBe(10);
+    expect(r1LastEvents[0]).toMatchObject({
+      type: 'orderDiceRolled',
+      playerId: 'p4',
+      round: 1,
+      tieBreakerContenders: ['p2', 'p4'],
+    });
+    expect(getActivePlayerId(s)).toBe('p2');
+
+    // Round 2 tie-breaker: p2=5, p4=11 -> p4 wins with 11 -> clockwise from p4: p4, p1, p2, p3
+    rollAs('p2', 2, 3);
+    const r2LastEvents = rollAs('p4', 5, 6);
+    expect(s.phase).toBe('setup');
+    expect(s.orderRoll).toBeNull();
+    expect(s.turnOrder).toEqual(['p4', 'p1', 'p2', 'p3']);
+    expect(s.setup?.orderIndex).toBe(0);
+    expect(getActivePlayerId(s)).toBe('p4');
+    expect(r2LastEvents[0]).toMatchObject({
+      type: 'orderDiceRolled',
+      playerId: 'p4',
+      round: 2,
+      winnerId: 'p4',
+      winningTotal: 11,
+      finalTurnOrder: ['p4', 'p1', 'p2', 'p3'],
+    });
   });
 });

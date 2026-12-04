@@ -598,7 +598,9 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
             lastRollTotal !== null &&
             hex.numberToken === lastRollTotal &&
             !isRobbed &&
-            gameState.phase !== 'setup';
+            gameState.phase !== 'setup' &&
+            gameState.phase !== 'order_roll' &&
+            gameState.phase !== 'lobby';
           const canClickRobber = canMoveRobber && !isRobbed;
           const hexClaims = !previewOnly ? selfClaimsByHex[hId] : undefined;
           const hasHexClaim =

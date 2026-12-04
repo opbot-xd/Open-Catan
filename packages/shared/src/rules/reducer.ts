@@ -113,6 +113,7 @@ export function createLobbyState(settings: LobbySettings): GameState {
     turnOrder: [],
     turnIndex: 0,
     turnNumber: 0,
+    orderRoll: null,
     setup: null,
     lastRoll: null,
     discardRequired: {},
@@ -145,22 +146,35 @@ export function startGameState(
   turnOrder: string[],
   devDeckSeed: string,
   robberPickIndex = 0,
+  useOrderRoll = false,
 ): { state: GameState; events: GameEvent[] } {
   const state = structuredClone(lobby);
   const deserts = state.board.hexOrder.filter((id) => state.board.hexes[id].terrain === 'desert');
   const robberHexId = deserts[robberPickIndex % deserts.length] ?? state.board.hexOrder[0];
 
-  state.phase = 'setup';
+  const enableOrderRoll = useOrderRoll && turnOrder.length > 1;
+  state.phase = enableOrderRoll ? 'order_roll' : 'setup';
   state.returnPhase = null;
   state.turnOrder = turnOrder.slice();
   state.turnIndex = 0;
   state.turnNumber = 1;
-  state.setup = {
-    round: 1,
-    step: 'settlement',
-    orderIndex: 0,
-    lastSettlementVertexId: null,
-  };
+  state.orderRoll = enableOrderRoll
+    ? {
+        round: 1,
+        contenders: turnOrder.slice(),
+        rollerIndex: 0,
+        rolls: {},
+        lastTiedTotal: null,
+      }
+    : null;
+  state.setup = enableOrderRoll
+    ? null
+    : {
+        round: 1,
+        step: 'settlement',
+        orderIndex: 0,
+        lastSettlementVertexId: null,
+      };
   state.lastRoll = null;
   state.discardRequired = {};
   state.robberHexId = robberHexId;
@@ -207,6 +221,9 @@ export function startGameState(
 }
 
 export function getActivePlayerId(state: GameState): string | null {
+  if (state.phase === 'order_roll' && state.orderRoll) {
+    return state.orderRoll.contenders[state.orderRoll.rollerIndex] ?? null;
+  }
   if (state.phase === 'setup' && state.setup) {
     return state.turnOrder[state.setup.orderIndex] ?? null;
   }
@@ -733,6 +750,90 @@ export function applyAction(
   // All remaining actions require being the active player
   if (activeId !== playerId) {
     return { error: 'It is not your turn.' };
+  }
+
+  // ORDER ROLL PHASE (dice roll-off with tie-breakers; winner goes first in clockwise order)
+  if (state.phase === 'order_roll' && state.orderRoll) {
+    if (action.type !== 'rollDice') {
+      return { error: 'Roll the dice to decide turn order.' };
+    }
+    const rolled = rngCtx.rollDice
+      ? rngCtx.rollDice()
+      : { d1: 3, d2: 4, seed: `order-${state.orderRoll.round}-${playerId}`, rollId: `or-${state.stateVersion}` };
+    const total = rolled.d1 + rolled.d2;
+    const rollInfo = {
+      rollId: rolled.rollId,
+      seed: rolled.seed,
+      d1: rolled.d1,
+      d2: rolled.d2,
+      total,
+      rollerId: playerId,
+    };
+    const currentRound = state.orderRoll.round;
+    state.lastRoll = rollInfo;
+    state.orderRoll.rolls[playerId] = { d1: rolled.d1, d2: rolled.d2, total };
+    state.orderRoll.rollerIndex++;
+
+    if (state.orderRoll.rollerIndex < state.orderRoll.contenders.length) {
+      events.push({
+        type: 'orderDiceRolled',
+        playerId,
+        round: currentRound,
+        roll: rollInfo,
+      });
+    } else {
+      const contenders = state.orderRoll.contenders;
+      let maxTotal = -1;
+      for (const id of contenders) {
+        const r = state.orderRoll.rolls[id];
+        if (r && r.total > maxTotal) maxTotal = r.total;
+      }
+      const winners = contenders.filter((id) => state.orderRoll!.rolls[id]?.total === maxTotal);
+
+      if (winners.length > 1) {
+        state.orderRoll = {
+          round: currentRound + 1,
+          contenders: winners,
+          rollerIndex: 0,
+          rolls: {},
+          lastTiedTotal: maxTotal,
+        };
+        events.push({
+          type: 'orderDiceRolled',
+          playerId,
+          round: currentRound,
+          roll: rollInfo,
+          tieBreakerContenders: winners.slice(),
+        });
+      } else {
+        const winnerId = winners[0] ?? state.turnOrder[0];
+        const idx = state.turnOrder.indexOf(winnerId);
+        const rotated =
+          idx >= 0
+            ? [...state.turnOrder.slice(idx), ...state.turnOrder.slice(0, idx)]
+            : state.turnOrder.slice();
+        state.turnOrder = rotated;
+        state.orderRoll = null;
+        state.phase = 'setup';
+        state.setup = {
+          round: 1,
+          step: 'settlement',
+          orderIndex: 0,
+          lastSettlementVertexId: null,
+        };
+        events.push({
+          type: 'orderDiceRolled',
+          playerId,
+          round: currentRound,
+          roll: rollInfo,
+          winnerId,
+          winningTotal: maxTotal,
+          finalTurnOrder: rotated.slice(),
+        });
+      }
+    }
+    state.stateVersion++;
+    return { state, events };
   }
 
   // SETUP PHASE

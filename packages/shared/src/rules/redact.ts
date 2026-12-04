@@ -7,6 +7,7 @@ import type {
   GameState,
   GameStats,
   LobbySettings,
+  OrderRollState,
   PlayerState,
   PublicPlayerState,
   SetupState,
@@ -23,6 +24,7 @@ export interface ClientStatePatch {
   turnOrder: string[];
   turnIndex: number;
   turnNumber: number;
+  orderRoll: OrderRollState | null;
   setup: SetupState | null;
   lastRoll: DiceRollInfo | null;
   discardRequired: Record<string, number>;
@@ -113,6 +115,15 @@ export function redactPatch(
     turnOrder: state.turnOrder.slice(),
     turnIndex: state.turnIndex,
     turnNumber: state.turnNumber,
+    orderRoll: state.orderRoll
+      ? {
+          round: state.orderRoll.round,
+          contenders: state.orderRoll.contenders.slice(),
+          rollerIndex: state.orderRoll.rollerIndex,
+          rolls: { ...state.orderRoll.rolls },
+          lastTiedTotal: state.orderRoll.lastTiedTotal,
+        }
+      : null,
     setup: state.setup ? { ...state.setup } : null,
     lastRoll: state.lastRoll ? { ...state.lastRoll } : null,
     discardRequired: { ...state.discardRequired },

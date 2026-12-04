@@ -161,6 +161,7 @@ export interface TradeOffer {
 
 export type GamePhase =
   | 'lobby'
+  | 'order_roll'
   | 'setup'
   | 'roll'
   | 'discard'
@@ -170,6 +171,20 @@ export type GamePhase =
   | 'road_building'
   | 'sbp'
   | 'gameover';
+
+export interface OrderRollEntry {
+  d1: number;
+  d2: number;
+  total: number;
+}
+
+export interface OrderRollState {
+  round: number;
+  contenders: string[];
+  rollerIndex: number;
+  rolls: Record<string, OrderRollEntry>;
+  lastTiedTotal: number | null;
+}
 
 export interface SetupState {
   round: 1 | 2;
@@ -205,6 +220,7 @@ export interface GameState {
   turnOrder: string[];
   turnIndex: number;
   turnNumber: number;
+  orderRoll: OrderRollState | null;
   setup: SetupState | null;
   lastRoll: DiceRollInfo | null;
   discardRequired: Record<string, number>;
@@ -236,6 +252,7 @@ export interface ClientGameState {
   turnOrder: string[];
   turnIndex: number;
   turnNumber: number;
+  orderRoll: OrderRollState | null;
   setup: SetupState | null;
   lastRoll: DiceRollInfo | null;
   discardRequired: Record<string, number>;
@@ -285,6 +302,16 @@ export type GameAction =
 
 export type GameEvent =
   | { type: 'gameStarted'; turnOrder: string[]; robberHexId: string }
+  | {
+      type: 'orderDiceRolled';
+      playerId: string;
+      round: number;
+      roll: DiceRollInfo;
+      tieBreakerContenders?: string[];
+      winnerId?: string;
+      winningTotal?: number;
+      finalTurnOrder?: string[];
+    }
   | { type: 'setupSettlementPlaced'; playerId: string; vertexId: string; granted?: Partial<ResourceCounts> }
   | { type: 'setupRoadPlaced'; playerId: string; edgeId: string }
   | { type: 'diceRolled'; roll: DiceRollInfo; expiredClaims?: Record<string, Partial<ResourceCounts>> }
