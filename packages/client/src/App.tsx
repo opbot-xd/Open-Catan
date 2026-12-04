@@ -94,7 +94,16 @@ export const App: React.FC = () => {
         return;
       }
       if (e.code === 'KeyT') {
-        store.setDockTab('trade');
+        const activeId = gs.phase === 'sbp' ? gs.sbpQueue[gs.sbpIndex] : gs.turnOrder[gs.turnIndex];
+        const hasIncoming = gs.tradeOffers.some(
+          (o) =>
+            o.fromPlayerId !== me &&
+            (!o.toPlayerIds || o.toPlayerIds.includes(me)) &&
+            !o.declinedBy.includes(me),
+        );
+        if ((gs.phase === 'main' && activeId === me) || hasIncoming) {
+          store.setDockTab('trade');
+        }
         return;
       }
       if (e.code === 'KeyB') {

@@ -204,7 +204,14 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 14,
+            opacity: isMyMain ? 1 : 0.45,
+          }}
+        >
           <div>
             <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8, color: '#fca5a5' }}>
               You Give
@@ -239,7 +246,7 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
                     <button
                       className="btn"
                       style={{ width: 32, height: 30, padding: 0, fontSize: 17, fontWeight: 800 }}
-                      disabled={val <= 0}
+                      disabled={!isMyMain || val <= 0}
                       onClick={() => setGive((g) => ({ ...g, [r]: Math.max(0, g[r] - 1) }))}
                     >
                       −
@@ -258,7 +265,7 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
                     <button
                       className="btn"
                       style={{ width: 32, height: 30, padding: 0, fontSize: 17, fontWeight: 800 }}
-                      disabled={val >= self.resources[r] || get[r] > 0}
+                      disabled={!isMyMain || val >= self.resources[r] || get[r] > 0}
                       title={get[r] > 0 ? 'Cannot offer and request the same resource' : undefined}
                       onClick={() => setGive((g) => ({ ...g, [r]: g[r] + 1 }))}
                     >
@@ -304,7 +311,7 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
                     <button
                       className="btn"
                       style={{ width: 32, height: 30, padding: 0, fontSize: 17, fontWeight: 800 }}
-                      disabled={val <= 0}
+                      disabled={!isMyMain || val <= 0}
                       onClick={() => setGet((g) => ({ ...g, [r]: Math.max(0, g[r] - 1) }))}
                     >
                       −
@@ -323,7 +330,7 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
                     <button
                       className="btn"
                       style={{ width: 32, height: 30, padding: 0, fontSize: 17, fontWeight: 800 }}
-                      disabled={give[r] > 0}
+                      disabled={!isMyMain || give[r] > 0}
                       title={give[r] > 0 ? 'Cannot offer and request the same resource' : undefined}
                       onClick={() => setGet((g) => ({ ...g, [r]: g[r] + 1 }))}
                     >
@@ -347,10 +354,18 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
             </div>
           ) : null)}
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            alignItems: 'center',
+            opacity: isMyMain ? 1 : 0.45,
+          }}
+        >
           <select
             className="input"
             style={{ flex: 1, fontSize: 13.5, padding: '8px 10px' }}
+            disabled={!isMyMain}
             value={targetId}
             onChange={(e) => setTargetId(e.target.value)}
           >

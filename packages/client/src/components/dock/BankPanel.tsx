@@ -141,10 +141,11 @@ export const BankPanel: React.FC<BankPanelProps> = ({ gameState, selfId }) => {
           </div>
 
           {/* Give / Get Selectors */}
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', opacity: canMaritime ? 1 : 0.45 }}>
             <select
               className="input"
               style={{ flex: 1, fontSize: 13.5, padding: '8px 10px' }}
+              disabled={!canMaritime}
               value={marGive}
               onChange={(e) => setMarGive(e.target.value as Resource)}
             >
@@ -158,6 +159,7 @@ export const BankPanel: React.FC<BankPanelProps> = ({ gameState, selfId }) => {
             <select
               className="input"
               style={{ flex: 1, fontSize: 13.5, padding: '8px 10px' }}
+              disabled={!canMaritime}
               value={marGet}
               onChange={(e) => setMarGet(e.target.value as Resource)}
             >
@@ -170,7 +172,7 @@ export const BankPanel: React.FC<BankPanelProps> = ({ gameState, selfId }) => {
           </div>
 
           {/* Selectable Trade Ratios (2:1 / 3:1 / 4:1 — lets players choose 4:1 even when holding a 2:1 port) */}
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', opacity: canMaritime ? 1 : 0.45 }}>
             {currentRates.map((rate) => {
               const active = effectiveRate === rate;
               const affordable = self.resources[marGive] >= rate;
@@ -178,7 +180,8 @@ export const BankPanel: React.FC<BankPanelProps> = ({ gameState, selfId }) => {
                 <button
                   key={rate}
                   type="button"
-                  className={`btn ${active ? 'btn-primary' : ''}`}
+                  disabled={!canMaritime}
+                  className={`btn ${canMaritime && active ? 'btn-primary' : ''}`}
                   style={{
                     flex: 1,
                     padding: '7px 10px',

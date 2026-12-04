@@ -60,17 +60,42 @@ export const GameTable: React.FC = () => {
     });
   }, []);
 
-  if (!gameState || !selfId) return null;
-
-  const activeId =
-    gameState.phase === 'setup' && gameState.setup
+  const activeId = gameState
+    ? gameState.phase === 'setup' && gameState.setup
       ? gameState.turnOrder[gameState.setup.orderIndex]
       : gameState.phase === 'sbp' || gameState.returnPhase === 'sbp'
         ? gameState.sbpQueue[gameState.sbpIndex]
-        : gameState.turnOrder[gameState.turnIndex];
+        : gameState.turnOrder[gameState.turnIndex]
+    : undefined;
+  const isMe = !!selfId && activeId === selfId;
+  const incomingOfferCount =
+    gameState && selfId
+      ? gameState.tradeOffers.filter(
+          (o) =>
+            o.fromPlayerId !== selfId &&
+            (!o.toPlayerIds || o.toPlayerIds.includes(selfId)) &&
+            !o.declinedBy.includes(selfId),
+        ).length
+      : 0;
+  const canTradeTurn = !!gameState && gameState.phase === 'main' && isMe;
+  const canBankTurn =
+    !!gameState &&
+    ((gameState.phase === 'main' && isMe) ||
+      (gameState.phase === 'sbp' && isMe && gameState.settings.sbpAllowMaritime));
+  const tradeTabEnabled = canTradeTurn || incomingOfferCount > 0;
+  const bankTabEnabled = canBankTurn;
+
+  useEffect(() => {
+    if (incomingOfferCount > 0 && dockTab !== 'trade' && !canTradeTurn) {
+      setDockTab('trade');
+    } else if (!tradeTabEnabled && bankTabEnabled && dockTab === 'trade') {
+      setDockTab('bank');
+    }
+  }, [incomingOfferCount, canTradeTurn, tradeTabEnabled, bankTabEnabled, dockTab, setDockTab]);
+
+  if (!gameState || !selfId) return null;
 
   const activePlayer = activeId ? gameState.players[activeId] : null;
-  const isMe = activeId === selfId;
   const showTurnReveal = turnOrderRevealUntil > now;
 
   const canRoll = gameState.phase === 'roll' && isMe;
@@ -82,13 +107,6 @@ export const GameTable: React.FC = () => {
     self.devCards.some((c) => c.type === 'knight' && c.boughtTurn < gameState.turnNumber);
 
   const myDiscardRequired = gameState.phase === 'discard' ? gameState.discardRequired[selfId] ?? 0 : 0;
-
-  const incomingOfferCount = gameState.tradeOffers.filter(
-    (o) =>
-      o.fromPlayerId !== selfId &&
-      (!o.toPlayerIds || o.toPlayerIds.includes(selfId)) &&
-      !o.declinedBy.includes(selfId),
-  ).length;
 
   // Own total VP (only shown for yourself; opponent VP & card counts remain hidden)
   const myTotalVP = self
@@ -891,30 +909,42 @@ export const GameTable: React.FC = () => {
             gap: 6,
           }}
         >
-          {(['trade', 'bank'] as const).map((tab) => (
-            <button
-              key={tab}
-              className={`btn ${dockTab === tab ? 'btn-primary' : ''}`}
-              style={{ flex: 1, padding: '7px 10px', fontSize: 13, textTransform: 'capitalize' }}
-              onClick={() => setDockTab(tab)}
-            >
-              {tab}
-              {tab === 'trade' && incomingOfferCount > 0 && (
-                <span
-                  style={{
-                    marginLeft: 5,
-                    background: '#ef4444',
-                    color: '#fff',
-                    borderRadius: 999,
-                    fontSize: 10,
-                    padding: '0 5px',
-                  }}
-                >
-                  {incomingOfferCount}
-                </span>
-              )}
-            </button>
-          ))}
+          {(['trade', 'bank'] as const).map((tab) => {
+            const enabled = tab === 'trade' ? tradeTabEnabled : bankTabEnabled;
+            const isActive = enabled && dockTab === tab;
+            return (
+              <button
+                key={tab}
+                className={`btn ${isActive ? 'btn-primary' : ''}`}
+                style={{ flex: 1, padding: '7px 10px', fontSize: 13, textTransform: 'capitalize' }}
+                disabled={!enabled}
+                title={
+                  enabled
+                    ? undefined
+                    : tab === 'trade'
+                      ? 'Wait for your turn to propose trades'
+                      : 'Wait for your turn to trade with the bank'
+                }
+                onClick={() => enabled && setDockTab(tab)}
+              >
+                {tab}
+                {tab === 'trade' && incomingOfferCount > 0 && (
+                  <span
+                    style={{
+                      marginLeft: 5,
+                      background: '#ef4444',
+                      color: '#fff',
+                      borderRadius: 999,
+                      fontSize: 10,
+                      padding: '0 5px',
+                    }}
+                  >
+                    {incomingOfferCount}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 14 }}>
