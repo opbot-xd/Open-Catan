@@ -476,16 +476,31 @@ export const LobbyScreen: React.FC = () => {
                     : 'Start Game'}
               </button>
             ) : self ? (
-              <button
-                className={`btn ${self.ready ? 'btn-success' : 'btn-primary'}`}
-                onClick={() => {
-                  if (!self.ready) requestAppFullscreen();
-                  wsClient.send({ type: 'ready', ready: !self.ready });
-                }}
-                style={{ width: '100%', padding: '11px 16px', fontSize: 14 }}
-              >
-                {self.ready ? '✓ Ready — Waiting for Host' : 'Mark Ready'}
-              </button>
+              <div>
+                {self.ready && (
+                  <div
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: '#86efac',
+                      textAlign: 'center',
+                      marginBottom: 6,
+                    }}
+                  >
+                    ✓ Ready — Waiting for Host to start…
+                  </div>
+                )}
+                <button
+                  className={`btn ${self.ready ? 'btn-danger' : 'btn-success'}`}
+                  onClick={() => {
+                    if (!self.ready) requestAppFullscreen();
+                    wsClient.send({ type: 'ready', ready: !self.ready });
+                  }}
+                  style={{ width: '100%', padding: '11px 16px', fontSize: 14 }}
+                >
+                  {self.ready ? 'Unready' : 'Ready'}
+                </button>
+              </div>
             ) : null}
           </div>
         </div>
