@@ -51,6 +51,13 @@ export interface EmojiBurst {
   emoji: string;
 }
 
+export interface StealReveal {
+  id: string;
+  thiefId: string;
+  victimId: string;
+  resource?: Resource;
+}
+
 interface GameStore {
   wsStatus: 'idle' | 'connecting' | 'connected' | 'reconnecting';
   rttMs: number | null;
@@ -73,6 +80,7 @@ interface GameStore {
   turnCollections: Record<string, Partial<Record<Resource, number>>>;
   monopolyBanner: { playerId: string; resource: Resource; totalTaken: number } | null;
   boughtDevReveal: DevCardInstance | null;
+  stealReveal: StealReveal | null;
 
   // UI state
   buildMode: 'none' | 'road' | 'settlement' | 'city';
@@ -120,6 +128,7 @@ interface GameStore {
   setDevModal: (m: GameStore['devModal']) => void;
   clearBoughtDevReveal: () => void;
   clearMonopolyBanner: () => void;
+  clearStealReveal: () => void;
   updateUiSettings: (partial: Partial<UiSettings>) => void;
   resetSession: () => void;
 }
@@ -254,6 +263,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   turnCollections: {},
   monopolyBanner: null,
   boughtDevReveal: null,
+  stealReveal: null,
 
   buildMode: 'none',
   confirmTarget: null,
@@ -281,6 +291,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       confirmTarget: null,
       diceVisualSettled: true,
       turnCollections: {},
+      stealReveal: null,
     }),
 
   applySnapshot: ({ state, turnDeadline, sbpDeadline }) =>
@@ -313,6 +324,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     let longestRoadShimmerUntil = prev.longestRoadShimmerUntil;
     let monopolyBanner = prev.monopolyBanner;
     let boughtDevReveal = prev.boughtDevReveal;
+    let stealReveal = prev.stealReveal;
     let turnCollections = { ...prev.turnCollections };
     const newFlying: FlyingCardAnim[] = [];
 
@@ -337,6 +349,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
       } else if (ev.type === 'robberMoved') {
         robberAnimTrigger++;
         boardShakeTrigger++;
+      } else if (ev.type === 'cardStolen') {
+        const isParty = prev.selfId === ev.thiefId || prev.selfId === ev.victimId;
+        stealReveal = {
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          thiefId: ev.thiefId,
+          victimId: ev.victimId,
+          resource: isParty ? ev.resource : undefined,
+        };
       } else if (ev.type === 'longestRoadChanged' && ev.holderId) {
         longestRoadShimmerUntil = Date.now() + 2200;
       } else if (ev.type === 'monopolyClaimed') {
@@ -383,6 +403,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       longestRoadShimmerUntil,
       monopolyBanner,
       boughtDevReveal,
+      stealReveal,
       turnCollections,
       flyingCards: [...prev.flyingCards, ...newFlying],
       eventFeed: [...prev.eventFeed, ...newLogs].slice(-120),
@@ -427,6 +448,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setDevModal: (devModal) => set({ devModal }),
   clearBoughtDevReveal: () => set({ boughtDevReveal: null }),
   clearMonopolyBanner: () => set({ monopolyBanner: null }),
+  clearStealReveal: () => set({ stealReveal: null }),
 
   updateUiSettings: (partial) =>
     set((s) => {
@@ -447,5 +469,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       authError: null,
       disconnectedSeats: [],
       turnCollections: {},
+      stealReveal: null,
     }),
 }));

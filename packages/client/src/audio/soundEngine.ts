@@ -185,6 +185,9 @@ class SoundEngine {
         case 'robberMoved':
           this.play('robberSting');
           break;
+        case 'cardStolen':
+          if (ev.thiefId === selfId || ev.victimId === selfId) this.play('cardWhoosh');
+          break;
         case 'tradeOffered':
           if (ev.offer.fromPlayerId !== selfId) this.play('tradeOffer');
           break;
