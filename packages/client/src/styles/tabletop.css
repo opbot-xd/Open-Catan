@@ -25,9 +25,9 @@
   --p-teal: #0d9488;
   --p-black: #1f2937;
 
-  --font-body: 'Alegreya', Georgia, 'Times New Roman', serif;
-  --font-heading: 'Cinzel', Georgia, 'Times New Roman', serif;
-  --font-royal: 'Cinzel Decorative', 'Cinzel', Georgia, serif;
+  --font-body: 'Almendra', 'MedievalSharp', Georgia, 'Times New Roman', serif;
+  --font-heading: 'Grenze Gotisch', 'MedievalSharp', Georgia, 'Times New Roman', serif;
+  --font-royal: 'Pirata One', 'Grenze Gotisch', Georgia, serif;
 }
 
 .high-contrast {
@@ -48,7 +48,7 @@ html, body, #root {
   height: 100%;
   overflow: hidden;
   font-family: var(--font-body);
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: 0.015em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -72,11 +72,13 @@ button, input, select, textarea {
 
 h1, h2 {
   font-family: var(--font-royal);
-  letter-spacing: 0.03em;
+  font-weight: 400;
+  letter-spacing: 0.04em;
 }
 
 h3 {
   font-family: var(--font-heading);
+  font-weight: 700;
   letter-spacing: 0.03em;
 }
 
@@ -117,8 +119,10 @@ h3 {
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: #33251a;
   color: var(--text-main);
+  font-family: var(--font-heading);
   font-weight: 600;
   font-size: 13px;
+  letter-spacing: 0.03em;
   cursor: pointer;
   transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
   user-select: none;
