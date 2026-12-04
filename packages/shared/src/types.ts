@@ -2,7 +2,17 @@ export type Resource = 'lumber' | 'brick' | 'wool' | 'grain' | 'ore';
 
 export type Terrain = 'forest' | 'hills' | 'pasture' | 'fields' | 'mountains' | 'desert';
 
-export type PlayerColor = 'red' | 'blue' | 'orange' | 'white' | 'green' | 'brown';
+export type PlayerColor =
+  | 'red'
+  | 'blue'
+  | 'orange'
+  | 'white'
+  | 'green'
+  | 'brown'
+  | 'purple'
+  | 'pink'
+  | 'teal'
+  | 'black';
 
 export type DevCardType = 'knight' | 'vp' | 'roadBuilding' | 'yearOfPlenty' | 'monopoly';
 

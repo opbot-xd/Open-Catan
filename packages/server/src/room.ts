@@ -11,6 +11,7 @@ import {
   getActivePlayerId,
   getLegalRoadEdges,
   getLegalSettlementVertices,
+  MAX_PLAYERS,
   PLAYER_COLORS,
   redactEvent,
   redactPatch,
@@ -261,10 +262,10 @@ export class GameRoom {
       }
 
       const seats = Object.values(this.state.players);
-      if (seats.length >= 6) {
+      if (seats.length >= MAX_PLAYERS) {
         this.send(conn.ws, {
           type: 'authError',
-          reason: 'Room is full (max 6 players). Claim a disconnected seat if yours is open.',
+          reason: `Room is full (max ${MAX_PLAYERS} players). Claim a disconnected seat if yours is open.`,
           disconnectedSeats: this.getDisconnectedSeatsSummary(),
         });
         return;

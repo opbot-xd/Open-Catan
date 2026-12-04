@@ -46,7 +46,7 @@ export const GateScreen: React.FC = () => {
             style={{ maxHeight: 72, objectFit: 'contain', marginBottom: 8 }}
           />
           <h1 style={{ margin: 0, fontSize: 22, color: 'var(--parchment)' }}>
-            Private Catan (5–6 Players)
+            Private Catan (Up to 8 Players)
           </h1>
           <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
             Enter your group&apos;s room code to join the table.

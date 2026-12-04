@@ -21,6 +21,10 @@ export const COLOR_HEX: Record<PlayerColor, { fill: string; stroke: string; text
   white: { fill: '#f1f5f9', stroke: '#334155', text: '#0f172a', pattern: '■' },
   green: { fill: '#16a34a', stroke: '#14532d', text: '#ffffff', pattern: '✚' },
   brown: { fill: '#92400e', stroke: '#451a03', text: '#ffffff', pattern: '★' },
+  purple: { fill: '#9333ea', stroke: '#4c1d95', text: '#ffffff', pattern: '✦' },
+  pink: { fill: '#ec4899', stroke: '#831843', text: '#ffffff', pattern: '♥' },
+  teal: { fill: '#0d9488', stroke: '#134e4a', text: '#ffffff', pattern: '⬡' },
+  black: { fill: '#1f2937', stroke: '#cbd5e1', text: '#ffffff', pattern: '⬢' },
 };
 
 const RESOURCE_COLOR: Record<Resource, string> = {

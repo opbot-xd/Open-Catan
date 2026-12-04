@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { PLAYER_COLORS, type PlayerColor } from '@catan/shared';
+import { MAX_PLAYERS, PLAYER_COLORS, type PlayerColor } from '@catan/shared';
 import { wsClient } from '../net/wsClient.js';
 import { useGameStore } from '../store/gameStore.js';
 import {
@@ -40,7 +40,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
   }
 
   const occupiedSeatIndices = new Set(playersBySeat.map((p) => p.seatIndex));
-  const emptySeatIndices = Array.from({ length: 6 }, (_, i) => i).filter(
+  const emptySeatIndices = Array.from({ length: MAX_PLAYERS }, (_, i) => i).filter(
     (idx) => !occupiedSeatIndices.has(idx),
   );
 
@@ -82,7 +82,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
               color: 'var(--parchment)',
             }}
           >
-            Players {playersBySeat.length}/6
+            Players {playersBySeat.length}/{MAX_PLAYERS}
           </span>
           <span
             style={{
@@ -232,7 +232,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
                       </div>
 
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 5 }}>
                           {PLAYER_COLORS.map((c) => {
                             const holderId = colorTakenBy.get(c);
                             const takenByOther = holderId !== undefined && holderId !== player.id;

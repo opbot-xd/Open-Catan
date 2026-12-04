@@ -40,7 +40,7 @@ export const App: React.FC = () => {
   // Dynamic Tab Title alerts
   useEffect(() => {
     if (!gameState || !selfId || gameState.phase === 'lobby') {
-      document.title = 'Private Catan (5–6 Player)';
+      document.title = 'Private Catan (Up to 8 Players)';
       return;
     }
     const discardReq = gameState.phase === 'discard' ? gameState.discardRequired[selfId] ?? 0 : 0;
@@ -64,7 +64,7 @@ export const App: React.FC = () => {
     } else if (hasOffer) {
       document.title = '🤝 Trade Offer! — Catan';
     } else {
-      document.title = 'Private Catan (5–6 Player)';
+      document.title = 'Private Catan (Up to 8 Players)';
     }
   }, [gameState, selfId]);
 

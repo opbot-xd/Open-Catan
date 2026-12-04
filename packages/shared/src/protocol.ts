@@ -1,7 +1,18 @@
 import { z } from 'zod';
 
 const ResourceSchema = z.enum(['lumber', 'brick', 'wool', 'grain', 'ore']);
-const PlayerColorSchema = z.enum(['red', 'blue', 'orange', 'white', 'green', 'brown']);
+const PlayerColorSchema = z.enum([
+  'red',
+  'blue',
+  'orange',
+  'white',
+  'green',
+  'brown',
+  'purple',
+  'pink',
+  'teal',
+  'black',
+]);
 const ResourcePartialSchema = z.object({
   lumber: z.number().int().min(0).optional(),
   brick: z.number().int().min(0).optional(),

@@ -2,6 +2,8 @@ import type { DevCardType, HarborType, PlayerColor, Resource, Terrain } from '..
 
 export const RESOURCES: readonly Resource[] = ['lumber', 'brick', 'wool', 'grain', 'ore'];
 
+export const MAX_PLAYERS = 8;
+
 export const PLAYER_COLORS: readonly PlayerColor[] = [
   'red',
   'blue',
@@ -9,6 +11,10 @@ export const PLAYER_COLORS: readonly PlayerColor[] = [
   'white',
   'green',
   'brown',
+  'purple',
+  'pink',
+  'teal',
+  'black',
 ];
 
 export const TERRAIN_TO_RESOURCE: Record<Terrain, Resource | null> = {

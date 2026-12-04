@@ -62,5 +62,17 @@
   "piece_road_green": "/assets/piece_road_green.1c80fab1.svg",
   "piece_settlement_brown": "/assets/piece_settlement_brown.5c46596c.svg",
   "piece_city_brown": "/assets/piece_city_brown.d2eaee39.svg",
-  "piece_road_brown": "/assets/piece_road_brown.16e331c9.svg"
+  "piece_road_brown": "/assets/piece_road_brown.16e331c9.svg",
+  "piece_settlement_purple": "/assets/piece_settlement_purple.svg",
+  "piece_city_purple": "/assets/piece_city_purple.svg",
+  "piece_road_purple": "/assets/piece_road_purple.svg",
+  "piece_settlement_pink": "/assets/piece_settlement_pink.svg",
+  "piece_city_pink": "/assets/piece_city_pink.svg",
+  "piece_road_pink": "/assets/piece_road_pink.svg",
+  "piece_settlement_teal": "/assets/piece_settlement_teal.svg",
+  "piece_city_teal": "/assets/piece_city_teal.svg",
+  "piece_road_teal": "/assets/piece_road_teal.svg",
+  "piece_settlement_black": "/assets/piece_settlement_black.svg",
+  "piece_city_black": "/assets/piece_city_black.svg",
+  "piece_road_black": "/assets/piece_road_black.svg"
 }

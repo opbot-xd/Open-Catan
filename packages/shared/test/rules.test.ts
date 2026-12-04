@@ -698,4 +698,19 @@ describe('Catan 5-6p Rules Engine', () => {
     expect(s.phase).toBe('gameover');
     expect(s.winnerId).toBe('p2');
   });
+
+  it('supports an 8-player game with 8 distinct colors through full setup', () => {
+    const s = completeSetup(makeStartedGame(8, false));
+    expect(s.phase).toBe('roll');
+    expect(s.turnOrder.length).toBe(8);
+    const colors = new Set<string>();
+    for (const pId of s.turnOrder) {
+      const p = s.players[pId];
+      expect(p.pieces.settlements.length).toBe(2);
+      expect(p.pieces.roads.length).toBe(2);
+      colors.add(p.color);
+    }
+    expect(colors.size).toBe(8);
+    expect(PLAYER_COLORS.length).toBe(10);
+  });
 });

@@ -5,6 +5,10 @@ const PLAYER_COLOR_MAP: Record<string, { fill: string; stroke: string }> = {
   white: { fill: '#f1f5f9', stroke: '#475569' },
   green: { fill: '#16a34a', stroke: '#14532d' },
   brown: { fill: '#854d0e', stroke: '#422006' },
+  purple: { fill: '#9333ea', stroke: '#4c1d95' },
+  pink: { fill: '#ec4899', stroke: '#831843' },
+  teal: { fill: '#0d9488', stroke: '#134e4a' },
+  black: { fill: '#1f2937', stroke: '#cbd5e1' },
 };
 
 function svgToDataUri(svg: string): string {

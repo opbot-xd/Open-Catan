@@ -40,7 +40,7 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     turnUrls: splitUrls(process.env.TURN_URLS),
     turnUsername: process.env.TURN_USERNAME || '',
     turnCredential: process.env.TURN_CREDENTIAL || '',
-    debugMinPlayers: Math.max(1, Math.min(6, Number(process.env.DEBUG_MIN_PLAYERS || 3))),
+    debugMinPlayers: Math.max(1, Math.min(8, Number(process.env.DEBUG_MIN_PLAYERS || 3))),
     persistDebounceMs: 120,
     skipDisconnectMs: 60_000,
     autoDiscardMs: 20_000,
