@@ -40,6 +40,8 @@ export function checkHardConstraints(
 ): boolean {
   for (const hId of topo.hexOrder) {
     const h = hexes[hId];
+    if (h.terrain === 'desert' && h.numberToken !== null) return false;
+    if (h.terrain !== 'desert' && h.numberToken === null) return false;
     for (const nId of topo.hexToNeighbors[hId]) {
       const n = hexes[nId];
       if (h.terrain === 'desert' && n.terrain === 'desert') return false;
@@ -216,7 +218,6 @@ function optimizeFairness(
   const ACCEPTABLE_THRESHOLD = 14;
   if (bestScore <= ACCEPTABLE_THRESHOLD) return best;
 
-  const nonDesertIds = topo.hexOrder.filter((id) => current[id].terrain !== 'desert');
   const allIds = topo.hexOrder;
 
   for (let iter = 0; iter < maxIterations; iter++) {
@@ -259,9 +260,16 @@ function optimizeFairness(
         current[a].numberToken = tmpToken;
       }
     } else {
-      const a = nonDesertIds[randInt(rng, nonDesertIds.length)];
-      const b = nonDesertIds[randInt(rng, nonDesertIds.length)];
-      if (a === b || current[a].numberToken === current[b].numberToken) continue;
+      const a = allIds[randInt(rng, allIds.length)];
+      const b = allIds[randInt(rng, allIds.length)];
+      if (
+        a === b ||
+        current[a].terrain === 'desert' ||
+        current[b].terrain === 'desert' ||
+        current[a].numberToken === current[b].numberToken
+      ) {
+        continue;
+      }
 
       const tmpToken = current[a].numberToken;
       current[a].numberToken = current[b].numberToken;

@@ -227,11 +227,12 @@ describe('Catan 5-6p Rules Engine', () => {
     let s = completeSetup(makeStartedGame(3, false));
     const hex6 = s.board.hexOrder.find((id) => s.board.hexes[id].numberToken === 6)!;
     const verts = s.board.hexToVertices[hex6];
+    const sharedVert = verts.find((v) => s.board.vertexToHexes[v].length >= 2)!;
     for (const p of Object.values(s.players)) {
       p.pieces = { settlements: [], cities: [], roads: [] };
       p.resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
     }
-    s.players.p2.pieces.settlements.push(verts[0]);
+    s.players.p2.pieces.settlements.push(sharedVert);
     s.robberHexId = hex6;
     // Rolling 6 produces nothing because robber is on hex6
     const r6 = applyAction(s, 'p1', { type: 'rollDice' }, {
@@ -265,7 +266,7 @@ describe('Catan 5-6p Rules Engine', () => {
 
     // Move robber to another hex adjacent to p2
     const targetHex = s.board.hexOrder.find(
-      (id) => id !== s.robberHexId && s.board.hexToVertices[id].includes(verts[0]),
+      (id) => id !== s.robberHexId && s.board.hexToVertices[id].includes(sharedVert),
     )!;
     const moved = applyAction(s, 'p1', { type: 'moveRobber', hexId: targetHex });
     if (!('state' in moved)) throw new Error(moved.error);

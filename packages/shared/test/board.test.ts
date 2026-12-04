@@ -50,6 +50,15 @@ describe('5-6 player board geometry & generator', () => {
 
       expect(checkHardConstraints(topo, board.hexes)).toBe(true);
 
+      for (const id of board.hexOrder) {
+        const h = board.hexes[id];
+        if (h.terrain === 'desert') {
+          expect(h.numberToken).toBeNull();
+        } else {
+          expect(h.numberToken).not.toBeNull();
+        }
+      }
+
       const terrains = board.hexOrder.map((id) => board.hexes[id].terrain).sort();
       expect(terrains).toEqual(expectedTerrains);
 
