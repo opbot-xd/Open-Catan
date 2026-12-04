@@ -86,6 +86,9 @@ export interface DevCardInstance {
   boughtTurn: number;
 }
 
+export type PlayableDevCardType = 'knight' | 'roadBuilding' | 'yearOfPlenty' | 'monopoly';
+export type PlayedDevCardCounts = Record<PlayableDevCardType, number>;
+
 export interface LobbySettings {
   targetVP: number; // 8..12, default 10
   sbpEnabled: boolean; // default true
@@ -117,6 +120,7 @@ export interface PlayerState {
   resources: ResourceCounts;
   devCards: DevCardInstance[];
   playedKnights: number;
+  playedDevCards: PlayedDevCardCounts;
   playedDevThisTurn: boolean;
   pieces: PlayerPieces;
   pendingClaims: ResourceCounts;
@@ -136,6 +140,7 @@ export interface PublicPlayerState {
   resourceCount: number;
   devCardCount: number;
   playedKnights: number;
+  playedDevCards: PlayedDevCardCounts;
   playedDevThisTurn: boolean;
   pieces: PlayerPieces;
   pendingClaimCount: number;

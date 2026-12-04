@@ -17,6 +17,7 @@ import type {
   GameEvent,
   GameState,
   LobbySettings,
+  PlayedDevCardCounts,
   PlayerColor,
   PlayerState,
   Resource,
@@ -27,6 +28,10 @@ import { updateLongestRoad } from './longestRoad.js';
 
 export function emptyResourceCounts(): ResourceCounts {
   return { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+}
+
+export function emptyPlayedDevCards(): PlayedDevCardCounts {
+  return { knight: 0, roadBuilding: 0, yearOfPlenty: 0, monopoly: 0 };
 }
 
 export function fullBankCounts(): ResourceCounts {
@@ -87,6 +92,7 @@ export function createPlayerState(
     resources: emptyResourceCounts(),
     devCards: [],
     playedKnights: 0,
+    playedDevCards: emptyPlayedDevCards(),
     playedDevThisTurn: false,
     pieces: { settlements: [], cities: [], roads: [] },
     pendingClaims: emptyResourceCounts(),
@@ -184,6 +190,7 @@ export function startGameState(
     p.resources = emptyResourceCounts();
     p.devCards = [];
     p.playedKnights = 0;
+    p.playedDevCards = emptyPlayedDevCards();
     p.playedDevThisTurn = false;
     p.pieces = { settlements: [], cities: [], roads: [] };
     p.pendingClaims = emptyResourceCounts();
@@ -1329,11 +1336,15 @@ function handlePlayDevCard(
   }
 
   const currentPhase = state.phase as 'roll' | 'main' | 'sbp';
+  if (!player.playedDevCards) {
+    player.playedDevCards = emptyPlayedDevCards();
+  }
 
   if (cardType === 'knight') {
     player.devCards.splice(idx, 1);
     player.playedDevThisTurn = true;
     player.playedKnights++;
+    player.playedDevCards.knight++;
     events.push({ type: 'devCardPlayed', playerId, cardType: 'knight' });
     syncLargestArmy(state, playerId, events);
     state.returnPhase = currentPhase;
@@ -1348,6 +1359,7 @@ function handlePlayDevCard(
     const count = Math.min(2, remainingPieces, legalSpots);
     player.devCards.splice(idx, 1);
     player.playedDevThisTurn = true;
+    player.playedDevCards.roadBuilding++;
     events.push({ type: 'devCardPlayed', playerId, cardType: 'roadBuilding' });
     if (count > 0) {
       state.returnPhase = currentPhase;
@@ -1379,6 +1391,7 @@ function handlePlayDevCard(
     }
     player.devCards.splice(idx, 1);
     player.playedDevThisTurn = true;
+    player.playedDevCards.yearOfPlenty++;
     events.push({ type: 'devCardPlayed', playerId, cardType: 'yearOfPlenty' });
     events.push({ type: 'yearOfPlentyTaken', playerId, resources: taken });
     state.stateVersion++;
@@ -1402,6 +1415,7 @@ function handlePlayDevCard(
     }
     player.devCards.splice(idx, 1);
     player.playedDevThisTurn = true;
+    player.playedDevCards.monopoly++;
     events.push({ type: 'devCardPlayed', playerId, cardType: 'monopoly' });
     events.push({ type: 'monopolyClaimed', playerId, resource: res, totalTaken, fromPlayers });
     if (currentPhase === 'main') pruneUnaffordableOffers(state, events);

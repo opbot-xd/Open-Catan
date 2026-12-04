@@ -341,6 +341,7 @@ describe('Catan 5-6p Rules Engine', () => {
     const pk3 = applyAction(s, 'p1', { type: 'playKnight' });
     if (!('state' in pk3)) throw new Error(pk3.error);
     expect(pk3.state.players.p1.playedKnights).toBe(4);
+    expect(pk3.state.players.p1.playedDevCards.knight).toBe(2);
     expect(pk3.state.largestArmyHolder).toBe('p1');
     expect(pk3.state.largestArmyCount).toBe(4);
   });
@@ -583,6 +584,23 @@ describe('Catan 5-6p Rules Engine', () => {
     const rb0 = applyAction(s, 'p1', { type: 'playRoadBuilding' });
     if (!('state' in rb0)) throw new Error(rb0.error);
     expect(rb0.state.phase).toBe('main');
+
+    // Public used-dev tracking counts every played non-VP card and never leaks held VP cards
+    expect(rb0.state.players.p1.playedDevCards).toEqual({
+      knight: 0,
+      roadBuilding: 2,
+      yearOfPlenty: 1,
+      monopoly: 1,
+    });
+    const redactedP1 = redactState(rb0.state, 'p2').players.p1;
+    expect(redactedP1.playedDevCards).toEqual({
+      knight: 0,
+      roadBuilding: 2,
+      yearOfPlenty: 1,
+      monopoly: 1,
+    });
+    expect('vp' in redactedP1.playedDevCards).toBe(false);
+    expect(redactedP1.revealedVPCards).toBeUndefined();
   });
 
   it('validates maritime rates (4/3/2) and player trade races', () => {

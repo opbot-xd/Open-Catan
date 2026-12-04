@@ -1,5 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { canAffordAnySbpAction, computeTotalVP, RESOURCES, type Resource } from '@catan/shared';
+import {
+  canAffordAnySbpAction,
+  computeTotalVP,
+  RESOURCES,
+  type PlayableDevCardType,
+  type Resource,
+} from '@catan/shared';
 import { assetManager } from '../assets/assetManager.js';
 import { wsClient } from '../net/wsClient.js';
 import { useGameStore } from '../store/gameStore.js';
@@ -22,6 +28,13 @@ import { DiscardModal } from './modals/DiscardModal.js';
 import { GameOverModal } from './modals/GameOverModal.js';
 import { StealModal } from './modals/StealModal.js';
 
+const PLAYED_DEV_META: Array<{ type: PlayableDevCardType; label: string; short: string }> = [
+  { type: 'knight', label: 'Knight', short: 'Knight' },
+  { type: 'roadBuilding', label: 'Road Building', short: 'Road Bldg' },
+  { type: 'yearOfPlenty', label: 'Year of Plenty', short: 'Yr Plenty' },
+  { type: 'monopoly', label: 'Monopoly', short: 'Monopoly' },
+];
+
 export const GameTable: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
   const selfId = useGameStore((s) => s.selfId);
@@ -42,6 +55,7 @@ export const GameTable: React.FC = () => {
   const clearStealReveal = useGameStore((s) => s.clearStealReveal);
 
   const [showSettings, setShowSettings] = useState(false);
+  const [showUsedDevs, setShowUsedDevs] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -183,6 +197,11 @@ export const GameTable: React.FC = () => {
   const longestRoadHolderPlayer = gameState.longestRoadHolder
     ? gameState.players[gameState.longestRoadHolder]
     : null;
+  const totalUsedDevsAcrossTable = gameState.turnOrder.reduce((sum, pId) => {
+    const used = gameState.players[pId]?.playedDevCards;
+    if (!used) return sum;
+    return sum + used.knight + used.roadBuilding + used.yearOfPlenty + used.monopoly;
+  }, 0);
 
   return (
     <div className="game-shell">
@@ -371,12 +390,29 @@ export const GameTable: React.FC = () => {
                       ★{publicVP}
                       {pId === selfId && myHiddenVP > 0 ? `+${myHiddenVP}` : ''}
                     </span>
-                    <span
-                      style={{ color: '#cbd5e1', fontWeight: 700 }}
-                      title="Development cards held"
+                    <button
+                      type="button"
+                      onClick={() => setShowUsedDevs((v) => !v)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        cursor: 'pointer',
+                        color: '#cbd5e1',
+                        fontWeight: 700,
+                        fontSize: 'inherit',
+                      }}
+                      title={(() => {
+                        const usedSummary = PLAYED_DEV_META.filter(
+                          (m) => (p.playedDevCards?.[m.type] ?? 0) > 0,
+                        )
+                          .map((m) => `${m.label} ×${p.playedDevCards[m.type]}`)
+                          .join(', ');
+                        return `Held: ${p.devCardCount} · Used: ${usedSummary || 'none'} (click to view all)`;
+                      })()}
                     >
                       📜{p.devCardCount}
-                    </span>
+                    </button>
                     {gameState.longestRoadHolder === pId && <span title="Longest Road">🏆LR</span>}
                     {gameState.largestArmyHolder === pId && <span title="Largest Army">🛡️LA</span>}
                     {isAct && remainingSec !== null && (
@@ -450,7 +486,200 @@ export const GameTable: React.FC = () => {
                 <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>N/A</span>
               )}
             </div>
+            <button
+              type="button"
+              className={`btn ${showUsedDevs ? 'btn-primary' : ''}`}
+              style={{
+                marginTop: 4,
+                padding: '4px 8px',
+                fontSize: 11.5,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                width: '100%',
+              }}
+              onClick={() => setShowUsedDevs((v) => !v)}
+              title="View all played Development Cards per player (Victory Points stay hidden)"
+            >
+              <span>📜 Used Dev Cards</span>
+              <span style={{ fontWeight: 800 }}>
+                {totalUsedDevsAcrossTable} {showUsedDevs ? '◂' : '▸'}
+              </span>
+            </button>
           </div>
+
+          {showUsedDevs && (
+            <div
+              className="wood-panel"
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: '100%',
+                marginLeft: 8,
+                width: 310,
+                maxHeight: '72vh',
+                overflowY: 'auto',
+                padding: '10px 12px',
+                zIndex: 45,
+                boxShadow: '0 8px 28px rgba(0,0,0,0.65)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  paddingBottom: 5,
+                  borderBottom: '1px solid rgba(212, 168, 92, 0.22)',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--parchment)' }}>
+                    📜 Used Dev Cards
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                    Played across the game (Victory Points stay hidden)
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowUsedDevs(false)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--text-muted)',
+                    cursor: 'pointer',
+                    fontSize: 14,
+                    lineHeight: 1,
+                    padding: '2px 4px',
+                  }}
+                  title="Close"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                {gameState.turnOrder.map((pId) => {
+                  const p = gameState.players[pId];
+                  if (!p) return null;
+                  const pal = COLOR_HEX[p.color];
+                  const used = p.playedDevCards;
+                  const pTotal = used
+                    ? used.knight + used.roadBuilding + used.yearOfPlenty + used.monopoly
+                    : 0;
+                  return (
+                    <div
+                      key={pId}
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: 7,
+                        background: 'rgba(0,0,0,0.25)',
+                        border: '1px solid rgba(255,255,255,0.08)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 5,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                          fontSize: 12,
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            fontWeight: 700,
+                            minWidth: 0,
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: 9,
+                              height: 9,
+                              borderRadius: '50%',
+                              background: pal.fill,
+                              border: `1.5px solid ${pal.stroke}`,
+                              flexShrink: 0,
+                            }}
+                          />
+                          <span
+                            style={{
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {p.name}
+                            {pId === selfId ? ' (You)' : ''}
+                          </span>
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: pTotal > 0 ? '#fde047' : 'var(--text-muted)',
+                            flexShrink: 0,
+                          }}
+                        >
+                          {pTotal > 0 ? `${pTotal} used` : '0'}
+                        </span>
+                      </div>
+                      {pTotal > 0 ? (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                          {PLAYED_DEV_META.map((m) => {
+                            const count = used?.[m.type] ?? 0;
+                            if (count <= 0) return null;
+                            return (
+                              <span
+                                key={m.type}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 5,
+                                  padding: '2px 7px',
+                                  borderRadius: 6,
+                                  background: 'rgba(255,255,255,0.06)',
+                                  border: '1px solid rgba(255,255,255,0.12)',
+                                  fontSize: 11.5,
+                                }}
+                                title={`${m.label}: used ${count}`}
+                              >
+                                <img
+                                  src={assetManager.getUrl(`dev_${m.type}`)}
+                                  alt={m.label}
+                                  style={{
+                                    width: 15,
+                                    height: 21,
+                                    objectFit: 'cover',
+                                    borderRadius: 2,
+                                  }}
+                                />
+                                <span>{m.short}</span>
+                                <strong style={{ color: '#fde047' }}>×{count}</strong>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>None yet</div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Phase Banners */}

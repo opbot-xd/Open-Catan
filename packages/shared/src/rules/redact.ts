@@ -66,6 +66,12 @@ export function toPublicPlayer(
     resourceCount: sumResources(p.resources),
     devCardCount: p.devCards.length,
     playedKnights: p.playedKnights,
+    playedDevCards: {
+      knight: p.playedDevCards?.knight ?? p.playedKnights ?? 0,
+      roadBuilding: p.playedDevCards?.roadBuilding ?? 0,
+      yearOfPlenty: p.playedDevCards?.yearOfPlenty ?? 0,
+      monopoly: p.playedDevCards?.monopoly ?? 0,
+    },
     playedDevThisTurn: p.playedDevThisTurn,
     pieces: {
       settlements: p.pieces.settlements.slice(),
