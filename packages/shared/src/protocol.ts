@@ -107,32 +107,9 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('emoji'), emoji: z.string().min(1).max(8) }),
   z.object({ type: z.literal('ping'), t: z.number() }),
   z.object({ type: z.literal('requestSnapshot') }),
-  z.object({
-    type: z.literal('voiceState'),
-    joined: z.boolean(),
-    muted: z.boolean(),
-    deafened: z.boolean(),
-  }),
-  z.object({
-    type: z.literal('rtc'),
-    targetId: z.string(),
-    payload: z.unknown(),
-  }),
 ]);
 
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
-
-export interface IceServerConfig {
-  urls: string | string[];
-  username?: string;
-  credential?: string;
-}
-
-export interface VoicePeerInfo {
-  playerId: string;
-  muted: boolean;
-  deafened: boolean;
-}
 
 export interface ChatItem {
   id: string;
@@ -148,9 +125,7 @@ export type ServerMessage =
       type: 'welcome';
       playerId: string;
       playerToken: string;
-      iceServers: IceServerConfig[];
       state: import('./types.js').ClientGameState;
-      voicePeers: VoicePeerInfo[];
       chatHistory: ChatItem[];
     }
   | {
@@ -161,7 +136,6 @@ export type ServerMessage =
   | {
       type: 'snapshot';
       state: import('./types.js').ClientGameState;
-      voicePeers: VoicePeerInfo[];
       turnDeadline: number | null;
       sbpDeadline: number | null;
     }
@@ -186,6 +160,4 @@ export type ServerMessage =
     }
   | { type: 'chat'; message: ChatItem }
   | { type: 'emoji'; playerId: string; emoji: string; ts: number }
-  | { type: 'rtcPeers'; peers: VoicePeerInfo[] }
-  | { type: 'rtc'; fromId: string; payload: unknown }
   | { type: 'pong'; t: number; serverTime: number };

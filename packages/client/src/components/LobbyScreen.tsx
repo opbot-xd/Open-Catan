@@ -11,15 +11,9 @@ import {
 } from '../utils/fullscreen.js';
 import { CatanBoard, COLOR_HEX } from './board/CatanBoard.js';
 
-interface LobbyScreenProps {
-  voiceBar: React.ReactNode;
-}
-
-export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
+export const LobbyScreen: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
   const selfId = useGameStore((s) => s.selfId);
-  const voicePeers = useGameStore((s) => s.voicePeers);
-  const speakingPeers = useGameStore((s) => s.speakingPeers);
   const addToast = useGameStore((s) => s.addToast);
 
   const [seedInput, setSeedInput] = useState('');
@@ -57,7 +51,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
 
   return (
     <div className="lobby-shell">
-      {/* Top header + Voice Bar */}
+      {/* Top header */}
       <div
         className="wood-panel"
         style={{
@@ -100,7 +94,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {voiceBar}
           {isFullscreenSupported() && (
             <button
               className="btn"
@@ -142,8 +135,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                 {playersBySeat.map((player) => {
                   const isMe = player.id === selfId;
-                  const inVoice = voicePeers.some((vp) => vp.playerId === player.id);
-                  const speaking = !!speakingPeers[player.id];
                   const pal = COLOR_HEX[player.color];
 
                   return (
@@ -168,7 +159,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
                               borderRadius: '50%',
                               background: pal.fill,
                               border: `2px solid ${pal.stroke}`,
-                              boxShadow: speaking ? '0 0 0 3px #22c55e' : undefined,
                               flexShrink: 0,
                             }}
                           />
@@ -227,7 +217,6 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({ voiceBar }) => {
                               background: player.connected ? '#22c55e' : '#ef4444',
                             }}
                           />
-                          {inVoice && <span title="In Voice">🎙️</span>}
                         </div>
                       </div>
 

@@ -28,9 +28,8 @@ import {
   type ResourceCounts,
   type ServerMessage,
 } from '@catan/shared';
-import { buildIceServers, type ServerConfig } from './config.js';
+import { type ServerConfig } from './config.js';
 import type { PersistedRoomSnapshot, RoomPersistence } from './persist.js';
-import { VoiceSignaling } from './signaling.js';
 
 interface ClientConn {
   ws: WebSocket;
@@ -44,7 +43,6 @@ export class GameRoom {
   private chatHistory: ChatItem[] = [];
   private readonly clients = new Set<ClientConn>();
   private readonly socketsByPlayerId = new Map<string, ClientConn>();
-  private readonly signaling = new VoiceSignaling();
 
   private turnTimer: NodeJS.Timeout | null = null;
   private turnDeadline: number | null = null;
@@ -177,9 +175,7 @@ export class GameRoom {
       type: 'welcome',
       playerId,
       playerToken: token,
-      iceServers: buildIceServers(this.config),
       state: redactState(this.state, playerId),
-      voicePeers: this.signaling.listPeers(),
       chatHistory: this.chatHistory.slice(-50),
     });
   }
@@ -214,7 +210,6 @@ export class GameRoom {
     this.broadcastAll((viewerId) => ({
       type: 'snapshot',
       state: redactState(this.state, viewerId),
-      voicePeers: this.signaling.listPeers(),
       turnDeadline: this.turnDeadline,
       sbpDeadline: this.sbpDeadline,
     }));
@@ -344,7 +339,6 @@ export class GameRoom {
         this.send(conn.ws, {
           type: 'snapshot',
           state: redactState(this.state, playerId),
-          voicePeers: this.signaling.listPeers(),
           turnDeadline: this.turnDeadline,
           sbpDeadline: this.sbpDeadline,
         });
@@ -552,25 +546,6 @@ export class GameRoom {
         }));
         return;
       }
-
-      case 'voiceState': {
-        this.signaling.updateState(playerId, msg.joined, msg.muted, msg.deafened);
-        const peersMsg = this.signaling.buildPeersMessage();
-        this.broadcastAll(() => peersMsg);
-        return;
-      }
-
-      case 'rtc': {
-        const targetConn = this.socketsByPlayerId.get(msg.targetId);
-        if (targetConn) {
-          this.send(targetConn.ws, {
-            type: 'rtc',
-            fromId: playerId,
-            payload: msg.payload,
-          });
-        }
-        return;
-      }
     }
   }
 
@@ -618,11 +593,6 @@ export class GameRoom {
 
     player.connected = false;
     player.disconnectedAt = Date.now();
-
-    if (this.signaling.removePeer(playerId)) {
-      const peersMsg = this.signaling.buildPeersMessage();
-      this.broadcastAll(() => peersMsg);
-    }
 
     const events: GameEvent[] = [];
 

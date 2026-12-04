@@ -7,7 +7,6 @@ A private, real-time, browser-based **Catan (5–6 player)** for one friend grou
 - One room, gated by a `ROOM_CODE`. Lobby with seats, colors, ready-up, host settings, and a live board preview with reroll and seed.
 - Server-authoritative rules: setup snake draft, production, robber/discard, dev cards (1 per turn, VP cards count automatically), Longest Road / Largest Army, optional Special Building Phase, player trades, and bank/port trades at `4:1`, `3:1` or `2:1`.
 - Interactive SVG board with zoom and pan. You collect resources by clicking the glowing hex (or turn on auto-collect). 3D physics dice. A top-left Players panel shows public VP, dev card counts, LR/LA holders and the turn timer. A banner shows what each player collected this roll.
-- Voice chat: a WebRTC mesh (peer-to-peer) with mute, push-to-talk, deafen, device picker and a roster.
 - Persistence: the game state is saved to `/data/room.json`, so it survives restarts and crashes. Players can reconnect or reclaim their seat.
 
 ## 2. Tech stack and architecture
@@ -15,8 +14,8 @@ A private, real-time, browser-based **Catan (5–6 player)** for one friend grou
 | Layer | Tech |
 |---|---|
 | `packages/shared` | TypeScript. Pure rules reducer, board generator, Zod protocol, state redaction. Vitest tests. |
-| `packages/server` | Node 20, Express (static files + `/health`), `ws` WebSocket, voice signaling relay, debounced atomic JSON persistence |
-| `packages/client` | React 18, Vite, Zustand, SVG board, three.js + cannon-es dice, Howler audio, WebRTC voice |
+| `packages/server` | Node 20, Express (static files + `/health`), `ws` WebSocket, debounced atomic JSON persistence |
+| `packages/client` | React 18, Vite, Zustand, SVG board, three.js + cannon-es dice, Howler audio |
 | Infra | Multi-stage Docker image (`node:20-alpine`, non-root), Docker Compose, named volume `catan_data` |
 
 ```mermaid
@@ -26,36 +25,30 @@ flowchart LR
   P -- "HTTP + WS :8080" --> S["Node server (Express + ws)"]
   S --> R["Rules reducer (shared)"]
   S --> D[("/data/room.json")]
-  B1 <-. "WebRTC audio (P2P, STUN/TURN)" .-> B2
 ```
 
 How the pieces fit together:
 
 - The server is the single source of truth. Clients send actions, and the server validates them with the shared reducer.
 - The server then broadcasts redacted events and patches, so nobody sees another player's hand.
-- Voice audio never passes through the server. The server only relays signaling messages.
 
 ## 3. Hardware needs
 
-These numbers were measured on the running container during a 3-player game: about **68 MiB RAM** and a few percent CPU. Because voice is peer-to-peer, the server load stays tiny even with 6 players.
+These numbers were measured on the running container during a 3-player game: about **68 MiB RAM** and a few percent CPU, so server load stays tiny.
 
 | Profile | vCPU | RAM | Disk | Notes |
 |---|---|---|---|---|
 | Minimum (free tier) | 1 | 1 GB **+ 2 GB swap** | 8 GB | The build (`tsc` + `vite`) peaks at about 700–900 MB of RAM, so swap is needed on 1 GB machines |
 | Recommended | 2 | 2 GB | 10–20 GB | e.g. EC2 `t4g.small` / `t3.small`. Builds without swap |
-| Plus self-hosted TURN | 2 | 2 GB | 20 GB | Relaying voice for 6 people uses about 50–100 KB/s per relayed stream |
 
 Bandwidth for the game itself is negligible (KB/s).
 
 ## 4. Read this before deploying
 
-1. **HTTPS is mandatory.** Browsers only allow microphone access (`getUserMedia`) on `https://` or `localhost`. The WebSocket automatically switches to `wss://` when the page is served over HTTPS.
+1. **Use HTTPS in production.** The WebSocket automatically switches to `wss://` when the page is served over HTTPS.
 2. **Run a single instance.** Room state lives in memory plus `/data`. Do not scale horizontally.
 3. **Persistent disk.** Mount `/data`, or games are lost when the container restarts.
-4. **Use a TURN server for reliable voice.** STUN alone fails on many mobile/4G and strict-NAT networks. Options:
-   - A hosted TURN provider (Metered, Cloudflare Calls TURN, Twilio) — easiest.
-   - Self-host `coturn` on the same VM (open UDP 3478 plus a relay port range).
-5. **Pick a strong `ROOM_CODE`.** It is the only access control.
+4. **Pick a strong `ROOM_CODE`.** It is the only access control.
 
 ### Environment variables
 
@@ -65,9 +58,6 @@ Bandwidth for the game itself is negligible (KB/s).
 | `PORT` | `8080` | Port the server listens on |
 | `DATA_DIR` | `/data` (in Docker) | Where `room.json` is stored |
 | `PUBLIC_URL` | `http://localhost:8080` | Your public `https://` URL |
-| `STUN_URLS` | Google STUN | Comma-separated list |
-| `TURN_URLS` | — | e.g. `turn:turn.example.com:3478,turns:turn.example.com:5349` |
-| `TURN_USERNAME` / `TURN_CREDENTIAL` | — | TURN auth |
 | `DEBUG_MIN_PLAYERS` | `3` | Minimum players to start (set `1` to test alone) |
 
 ## 5. Option A — Free or managed platforms
@@ -88,7 +78,6 @@ Bandwidth for the game itself is negligible (KB/s).
    - `ROOM_CODE`
    - `PUBLIC_URL=https://<app>.onrender.com`
    - `DATA_DIR=/data`
-   - TURN vars (recommended)
 5. Set **Health Check Path** to `/health`.
 6. Optional (paid plan): add a **Disk** mounted at `/data` so games survive restarts.
 7. Open `https://<app>.onrender.com`. HTTPS and WSS work automatically.
@@ -104,7 +93,6 @@ Bandwidth for the game itself is negligible (KB/s).
 - Security Group:
   - `22` from **your IP only**
   - `80` and `443` from anywhere
-  - (If self-hosting TURN: `3478` TCP/UDP plus your relay UDP range)
   - **Do not** open `8080`.
 
 **2. Install Docker and add swap**
@@ -122,7 +110,7 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```bash
 git clone <your-repo> catan && cd catan
 cp .env.example .env && chmod 600 .env
-nano .env   # set ROOM_CODE, PUBLIC_URL=https://catan.yourdomain.com, TURN_*, DEBUG_MIN_PLAYERS=3
+nano .env   # set ROOM_CODE, PUBLIC_URL=https://catan.yourdomain.com, DEBUG_MIN_PLAYERS=3
 ```
 In `docker-compose.yml`, bind the app to localhost only, so it is reachable only through the proxy:
 ```yaml
@@ -168,4 +156,4 @@ docker cp ./room-YYYY-MM-DD.json private-catan:/data/room.json && docker compose
 
 - **Quick and free:** Render (Docker, `/health` check). Expect cold starts and no persistence on the free tier.
 - **Free and solid:** an Oracle Cloud Always Free Arm VM, set up with the EC2 steps.
-- **Best experience:** EC2 `t4g.small` + Docker Compose + Caddy (HTTPS) + a TURN server. That's about 2 GB RAM and 2 vCPU, which is more than enough for 6 players.
+- **Best experience:** EC2 `t4g.small` + Docker Compose + Caddy (HTTPS). That's about 2 GB RAM and 2 vCPU, which is more than enough.

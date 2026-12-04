@@ -10,7 +10,6 @@ import {
   toggleAppFullscreen,
 } from '../utils/fullscreen.js';
 import { RESOURCE_LABEL } from '../utils/resourceLabels.js';
-import { voiceManager } from '../voice/voiceManager.js';
 import { CatanBoard, COLOR_HEX } from './board/CatanBoard.js';
 import { DiceTray3D } from './dice/DiceTray3D.js';
 import { BankPanel } from './dock/BankPanel.js';
@@ -21,7 +20,6 @@ import { DevCardModals } from './modals/DevCardModals.js';
 import { DiscardModal } from './modals/DiscardModal.js';
 import { GameOverModal } from './modals/GameOverModal.js';
 import { StealModal } from './modals/StealModal.js';
-import { VoiceBar } from './voice/VoiceBar.js';
 
 export const GameTable: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
@@ -34,16 +32,12 @@ export const GameTable: React.FC = () => {
   const setDockTab = useGameStore((s) => s.setDockTab);
   const uiSettings = useGameStore((s) => s.uiSettings);
   const updateUiSettings = useGameStore((s) => s.updateUiSettings);
-  const speakingPeers = useGameStore((s) => s.speakingPeers);
-  const voicePeers = useGameStore((s) => s.voicePeers);
-  const peerVolumes = useGameStore((s) => s.peerVolumes);
   const diceVisualSettled = useGameStore((s) => s.diceVisualSettled);
   const turnCollections = useGameStore((s) => s.turnCollections);
 
   const [showSettings, setShowSettings] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [editingName, setEditingName] = useState(false);
-  const [volOpenFor, setVolOpenFor] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [isFullscreen, setIsFullscreen] = useState(() => isInFullscreen());
   const [fsPromptHandled, setFsPromptHandled] = useState(() => isInFullscreen());
@@ -252,8 +246,6 @@ export const GameTable: React.FC = () => {
               if (!p) return null;
               const pal = COLOR_HEX[p.color];
               const isAct = pId === activeId;
-              const speaking = !!speakingPeers[pId];
-              const inVoice = voicePeers.some((vp) => vp.playerId === pId);
               const publicVP =
                 p.pieces.settlements.length +
                 p.pieces.cities.length * 2 +
@@ -285,7 +277,6 @@ export const GameTable: React.FC = () => {
                         borderRadius: '50%',
                         background: pal.fill,
                         border: `1.5px solid ${pal.stroke}`,
-                        boxShadow: speaking ? '0 0 0 2.5px #22c55e' : undefined,
                         flexShrink: 0,
                       }}
                     />
@@ -362,53 +353,7 @@ export const GameTable: React.FC = () => {
                         {remainingSec}s
                       </span>
                     )}
-                    {pId !== selfId && inVoice && (
-                      <button
-                        type="button"
-                        onClick={() => setVolOpenFor((cur) => (cur === pId ? null : pId))}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          padding: 0,
-                          cursor: 'pointer',
-                          color: 'inherit',
-                          fontSize: 12,
-                        }}
-                        title="Adjust player voice volume"
-                      >
-                        🔊
-                      </button>
-                    )}
                   </div>
-
-                  {volOpenFor === pId && (
-                    <div
-                      className="wood-panel"
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: '100%',
-                        marginLeft: 6,
-                        padding: '6px 10px',
-                        zIndex: 95,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        fontSize: 12,
-                      }}
-                    >
-                      <span>Vol</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        value={peerVolumes[pId] ?? 1}
-                        onChange={(e) => voiceManager.setPeerVolume(pId, Number(e.target.value))}
-                        style={{ width: 85 }}
-                      />
-                    </div>
-                  )}
                 </div>
               );
             })}
@@ -736,7 +681,7 @@ export const GameTable: React.FC = () => {
 
       {/* Right Full-Height Sidebar */}
       <div className="game-dock wood-panel" style={{ position: 'relative' }}>
-        {/* 1. Compact Header: Voice + Ping + Settings */}
+        {/* 1. Compact Header: Title + Ping + Settings */}
         <div
           style={{
             display: 'flex',
@@ -744,13 +689,13 @@ export const GameTable: React.FC = () => {
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: 6,
-            padding: '6px 10px',
+            padding: '8px 10px',
             borderBottom: '1px solid rgba(212, 168, 92, 0.2)',
           }}
         >
-          <div style={{ flex: 1, minWidth: 200 }}>
-            <VoiceBar />
-          </div>
+          <span style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--parchment)' }}>
+            Your Hand &amp; Actions
+          </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             {rttMs !== null && (
               <span style={{ fontSize: 10, color: rttMs < 80 ? '#4ade80' : '#facc15' }}>
@@ -858,7 +803,7 @@ export const GameTable: React.FC = () => {
               />
             </label>
             <div style={{ fontSize: 10, color: 'var(--text-muted)', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 6 }}>
-              Shortcuts: Space (Roll/End), B (Build), T (Trade), D (Dev), V (PTT), Esc (Cancel)
+              Shortcuts: Space (Roll/End), B (Build), T (Trade), D (Dev), Esc (Cancel)
             </div>
             {gameState.players[selfId]?.isHost && (
               <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 8 }}>
@@ -900,7 +845,7 @@ export const GameTable: React.FC = () => {
         {/* 2. Your Hand & Build Controls */}
         <HandAndBuildBar gameState={gameState} selfId={selfId} />
 
-        {/* 3. Dock Tabs (Trade / Bank — no Chat, Logs, or Voice tab) */}
+        {/* 3. Dock Tabs (Trade / Bank) */}
         <div
           style={{
             display: 'flex',

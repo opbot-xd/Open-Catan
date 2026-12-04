@@ -7,10 +7,8 @@ import {
   type DevCardInstance,
   type DiceRollInfo,
   type GameEvent,
-  type IceServerConfig,
   type PlayerColor,
   type Resource,
-  type VoicePeerInfo,
 } from '@catan/shared';
 import { RESOURCE_LABEL } from '../utils/resourceLabels.js';
 
@@ -62,7 +60,6 @@ interface GameStore {
   gameState: ClientGameState | null;
   turnDeadline: number | null;
   sbpDeadline: number | null;
-  iceServers: IceServerConfig[];
 
   // Dice & visual queue
   activeDiceAnim: DiceRollInfo | null;
@@ -89,31 +86,17 @@ interface GameStore {
   emojiBursts: EmojiBurst[];
   uiSettings: UiSettings;
 
-  // Voice state
-  voiceJoined: boolean;
-  voiceMuted: boolean;
-  voiceDeafened: boolean;
-  voicePttEnabled: boolean;
-  voicePttActive: boolean;
-  voicePeers: VoicePeerInfo[];
-  speakingPeers: Record<string, boolean>;
-  peerVolumes: Record<string, number>;
-  peerStats: Record<string, { rttMs: number; packetLossPct: number }>;
-
   // Actions
   setWsStatus: (s: GameStore['wsStatus']) => void;
   setRttMs: (rtt: number) => void;
   setAuthError: (reason: string | null, seats?: DisconnectedSeatSummary[]) => void;
   applyWelcome: (payload: {
     playerId: string;
-    iceServers: IceServerConfig[];
     state: ClientGameState;
-    voicePeers: VoicePeerInfo[];
     chatHistory: ChatItem[];
   }) => void;
   applySnapshot: (payload: {
     state: ClientGameState;
-    voicePeers: VoicePeerInfo[];
     turnDeadline: number | null;
     sbpDeadline: number | null;
   }) => void;
@@ -138,11 +121,6 @@ interface GameStore {
   clearBoughtDevReveal: () => void;
   clearMonopolyBanner: () => void;
   updateUiSettings: (partial: Partial<UiSettings>) => void;
-  setVoicePeers: (peers: VoicePeerInfo[]) => void;
-  setVoiceLocal: (partial: Partial<Pick<GameStore, 'voiceJoined' | 'voiceMuted' | 'voiceDeafened' | 'voicePttEnabled' | 'voicePttActive'>>) => void;
-  setSpeakingPeer: (playerId: string, speaking: boolean) => void;
-  setPeerVolume: (playerId: string, vol: number) => void;
-  setPeerStats: (playerId: string, stats: { rttMs: number; packetLossPct: number }) => void;
   resetSession: () => void;
 }
 
@@ -264,7 +242,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
   gameState: null,
   turnDeadline: null,
   sbpDeadline: null,
-  iceServers: [],
 
   activeDiceAnim: null,
   diceVisualSettled: true,
@@ -289,26 +266,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
   emojiBursts: [],
   uiSettings: loadSavedSettings(),
 
-  voiceJoined: false,
-  voiceMuted: false,
-  voiceDeafened: false,
-  voicePttEnabled: false,
-  voicePttActive: false,
-  voicePeers: [],
-  speakingPeers: {},
-  peerVolumes: {},
-  peerStats: {},
-
   setWsStatus: (wsStatus) => set({ wsStatus }),
   setRttMs: (rttMs) => set({ rttMs }),
   setAuthError: (authError, disconnectedSeats = []) => set({ authError, disconnectedSeats }),
 
-  applyWelcome: ({ playerId, iceServers, state, voicePeers, chatHistory }) =>
+  applyWelcome: ({ playerId, state, chatHistory }) =>
     set({
       selfId: playerId,
-      iceServers,
       gameState: state,
-      voicePeers,
       chatMessages: chatHistory,
       authError: null,
       disconnectedSeats: [],
@@ -318,7 +283,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
       turnCollections: {},
     }),
 
-  applySnapshot: ({ state, voicePeers, turnDeadline, sbpDeadline }) =>
+  applySnapshot: ({ state, turnDeadline, sbpDeadline }) =>
     set((prev) => {
       const wasLobby = prev.gameState?.phase === 'lobby';
       const nowSetup = state.phase === 'setup';
@@ -326,7 +291,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
         state.phase === 'lobby' || state.phase === 'setup' || state.phase === 'gameover';
       return {
         gameState: state,
-        voicePeers,
         turnDeadline,
         sbpDeadline,
         buildMode: 'none',
@@ -474,18 +438,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
       return { uiSettings: next };
     }),
-
-  setVoicePeers: (voicePeers) => set({ voicePeers }),
-  setVoiceLocal: (partial) => set(partial),
-  setSpeakingPeer: (playerId, speaking) =>
-    set((s) => {
-      if (!!s.speakingPeers[playerId] === speaking) return s;
-      return { speakingPeers: { ...s.speakingPeers, [playerId]: speaking } };
-    }),
-  setPeerVolume: (playerId, vol) =>
-    set((s) => ({ peerVolumes: { ...s.peerVolumes, [playerId]: vol } })),
-  setPeerStats: (playerId, stats) =>
-    set((s) => ({ peerStats: { ...s.peerStats, [playerId]: stats } })),
 
   resetSession: () =>
     set({

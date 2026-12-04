@@ -5,8 +5,6 @@ const STORAGE_TOKEN_KEY = 'catan_player_token_v1';
 const STORAGE_ROOM_KEY = 'catan_room_code_v1';
 const STORAGE_NAME_KEY = 'catan_player_name_v1';
 
-export type RtcSignalListener = (fromId: string, payload: unknown) => void;
-export type ReconnectVoiceHook = () => void;
 export type ErrorSoundHook = () => void;
 
 class WsClient {
@@ -18,8 +16,6 @@ class WsClient {
   private pingTimer: number | null = null;
   private manualClose = false;
   private clientSeq = 1;
-  private rtcListener: RtcSignalListener | null = null;
-  private onReconnectVoice: ReconnectVoiceHook | null = null;
   private onErrorSound: ErrorSoundHook | null = null;
 
   getSavedRoomCode(): string {
@@ -32,14 +28,6 @@ class WsClient {
 
   getSavedToken(): string | undefined {
     return localStorage.getItem(STORAGE_TOKEN_KEY) ?? undefined;
-  }
-
-  setRtcListener(cb: RtcSignalListener | null): void {
-    this.rtcListener = cb;
-  }
-
-  setReconnectVoiceHook(cb: ReconnectVoiceHook | null): void {
-    this.onReconnectVoice = cb;
   }
 
   setErrorSoundHook(cb: ErrorSoundHook | null): void {
@@ -155,14 +143,9 @@ class WsClient {
         localStorage.setItem(STORAGE_TOKEN_KEY, msg.playerToken);
         store.applyWelcome({
           playerId: msg.playerId,
-          iceServers: msg.iceServers,
           state: msg.state,
-          voicePeers: msg.voicePeers,
           chatHistory: msg.chatHistory,
         });
-        if (store.voiceJoined) {
-          this.onReconnectVoice?.();
-        }
         return;
       }
 
@@ -178,7 +161,6 @@ class WsClient {
       case 'snapshot': {
         store.applySnapshot({
           state: msg.state,
-          voicePeers: msg.voicePeers,
           turnDeadline: msg.turnDeadline,
           sbpDeadline: msg.sbpDeadline,
         });
@@ -219,16 +201,6 @@ class WsClient {
 
       case 'emoji': {
         store.addEmojiBurst(msg.playerId, msg.emoji);
-        return;
-      }
-
-      case 'rtcPeers': {
-        store.setVoicePeers(msg.peers);
-        return;
-      }
-
-      case 'rtc': {
-        this.rtcListener?.(msg.fromId, msg.payload);
         return;
       }
 

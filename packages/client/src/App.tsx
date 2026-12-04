@@ -4,10 +4,8 @@ import { soundEngine } from './audio/soundEngine.js';
 import { GateScreen } from './components/GateScreen.js';
 import { GameTable } from './components/GameTable.js';
 import { LobbyScreen } from './components/LobbyScreen.js';
-import { VoiceBar } from './components/voice/VoiceBar.js';
 import { wsClient } from './net/wsClient.js';
 import { useGameStore } from './store/gameStore.js';
-import { voiceManager } from './voice/voiceManager.js';
 
 export const App: React.FC = () => {
   const [assetProgress, setAssetProgress] = useState<AssetProgress>({
@@ -68,7 +66,7 @@ export const App: React.FC = () => {
     }
   }, [gameState, selfId]);
 
-  // Global keyboard shortcuts: Space, B, T, D, V (PTT), Esc
+  // Global keyboard shortcuts: Space, B, T, D, Esc
   useEffect(() => {
     const isInputFocused = () => {
       const tag = document.activeElement?.tagName;
@@ -76,10 +74,6 @@ export const App: React.FC = () => {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'KeyV' && !isInputFocused()) {
-        voiceManager.setPttActive(true);
-        return;
-      }
       if (isInputFocused() || e.repeat) return;
 
       const store = useGameStore.getState();
@@ -127,17 +121,9 @@ export const App: React.FC = () => {
       }
     };
 
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === 'KeyV') {
-        voiceManager.setPttActive(false);
-      }
-    };
-
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
     };
   }, []);
 
@@ -246,7 +232,7 @@ export const App: React.FC = () => {
       {!gameState || !selfId ? (
         <GateScreen />
       ) : gameState.phase === 'lobby' ? (
-        <LobbyScreen voiceBar={<VoiceBar />} />
+        <LobbyScreen />
       ) : (
         <GameTable />
       )}
