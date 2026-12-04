@@ -40,10 +40,12 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
 
   const giveSum = RESOURCES.reduce((s, r) => s + give[r], 0);
   const getSum = RESOURCES.reduce((s, r) => s + get[r], 0);
+  const hasSameResourceOverlap = RESOURCES.some((r) => give[r] > 0 && get[r] > 0);
   const canSendOffer =
     isMyMain &&
     giveSum >= 1 &&
     getSum >= 1 &&
+    !hasSameResourceOverlap &&
     hasResources(self.resources, give);
 
   const sendOffer = () => {
@@ -237,6 +239,7 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
                     <button
                       className="btn"
                       style={{ width: 32, height: 30, padding: 0, fontSize: 17, fontWeight: 800 }}
+                      disabled={val <= 0}
                       onClick={() => setGive((g) => ({ ...g, [r]: Math.max(0, g[r] - 1) }))}
                     >
                       −
@@ -255,7 +258,8 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
                     <button
                       className="btn"
                       style={{ width: 32, height: 30, padding: 0, fontSize: 17, fontWeight: 800 }}
-                      disabled={val >= self.resources[r]}
+                      disabled={val >= self.resources[r] || get[r] > 0}
+                      title={get[r] > 0 ? 'Cannot offer and request the same resource' : undefined}
                       onClick={() => setGive((g) => ({ ...g, [r]: g[r] + 1 }))}
                     >
                       +
@@ -300,6 +304,7 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
                     <button
                       className="btn"
                       style={{ width: 32, height: 30, padding: 0, fontSize: 17, fontWeight: 800 }}
+                      disabled={val <= 0}
                       onClick={() => setGet((g) => ({ ...g, [r]: Math.max(0, g[r] - 1) }))}
                     >
                       −
@@ -318,6 +323,8 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
                     <button
                       className="btn"
                       style={{ width: 32, height: 30, padding: 0, fontSize: 17, fontWeight: 800 }}
+                      disabled={give[r] > 0}
+                      title={give[r] > 0 ? 'Cannot offer and request the same resource' : undefined}
                       onClick={() => setGet((g) => ({ ...g, [r]: g[r] + 1 }))}
                     >
                       +
@@ -328,6 +335,17 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
             })}
           </div>
         </div>
+
+        {isMyMain &&
+          (hasSameResourceOverlap ? (
+            <div style={{ fontSize: 12.5, color: '#fca5a5', lineHeight: 1.35 }}>
+              You cannot trade the same resource on both sides.
+            </div>
+          ) : (giveSum > 0 && getSum === 0) || (getSum > 0 && giveSum === 0) ? (
+            <div style={{ fontSize: 12.5, color: '#fca5a5', lineHeight: 1.35 }}>
+              Select at least 1 card on both sides — free trades / gifting are not allowed.
+            </div>
+          ) : null)}
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <select

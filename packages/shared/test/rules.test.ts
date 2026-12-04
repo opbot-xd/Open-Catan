@@ -600,17 +600,57 @@ describe('Catan 5-6p Rules Engine', () => {
       if (r !== h21.type) expect(rates[r]).toBe(3);
     }
 
-    // No gifting 0-for-1
-    giveRes(s, 'p1', { lumber: 2 });
-    giveRes(s, 'p2', { brick: 1 });
+    // No gifting / free trades (0-for-1 or 1-for-0) and no same-resource trades
+    giveRes(s, 'p1', { lumber: 2, wool: 1 });
+    giveRes(s, 'p2', { brick: 1, lumber: 1 });
     giveRes(s, 'p3', { brick: 1 });
-    const gift = applyAction(s, 'p1', {
+    const giftTake = applyAction(s, 'p1', {
       type: 'offerTrade',
       toPlayerIds: null,
       give: {},
       get: { brick: 1 },
     });
-    expect('error' in gift).toBe(true);
+    expect('error' in giftTake).toBe(true);
+
+    const giftGive = applyAction(s, 'p1', {
+      type: 'offerTrade',
+      toPlayerIds: null,
+      give: { lumber: 1 },
+      get: {},
+    });
+    expect('error' in giftGive).toBe(true);
+
+    const sameItem = applyAction(s, 'p1', {
+      type: 'offerTrade',
+      toPlayerIds: null,
+      give: { lumber: 2 },
+      get: { lumber: 1 },
+    });
+    expect('error' in sameItem).toBe(true);
+
+    const sameOverlapGet = applyAction(s, 'p1', {
+      type: 'offerTrade',
+      toPlayerIds: null,
+      give: { lumber: 1 },
+      get: { lumber: 1, brick: 1 },
+    });
+    expect('error' in sameOverlapGet).toBe(true);
+
+    const sameOverlapGive = applyAction(s, 'p1', {
+      type: 'offerTrade',
+      toPlayerIds: null,
+      give: { lumber: 1, wool: 1 },
+      get: { lumber: 1 },
+    });
+    expect('error' in sameOverlapGive).toBe(true);
+
+    const selfMaritime = applyAction(s, 'p1', {
+      type: 'maritimeTrade',
+      giveResource: 'lumber',
+      giveAmount: 2,
+      getResource: 'lumber',
+    });
+    expect('error' in selfMaritime).toBe(true);
 
     // Trade offer + simultaneous accept race
     const offered = applyAction(s, 'p1', {

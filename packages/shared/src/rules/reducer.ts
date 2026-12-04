@@ -551,6 +551,30 @@ export function canAffordAnySbpAction(state: GameState, playerId: string): boole
   return false;
 }
 
+function validateTradeBundles(
+  give: Partial<ResourceCounts>,
+  get: Partial<ResourceCounts>,
+): string | null {
+  let giveTotal = 0;
+  let getTotal = 0;
+  for (const r of RESOURCES) {
+    const g = give[r] ?? 0;
+    const t = get[r] ?? 0;
+    if (!Number.isInteger(g) || g < 0 || !Number.isInteger(t) || t < 0) {
+      return 'Trade quantities must be non-negative integers.';
+    }
+    if (g > 0 && t > 0) {
+      return 'Cannot trade a resource for the same resource type.';
+    }
+    giveTotal += g;
+    getTotal += t;
+  }
+  if (giveTotal < 1 || getTotal < 1) {
+    return 'Trades must offer at least 1 card and request at least 1 card (no free trades or gifting).';
+  }
+  return null;
+}
+
 export function applyAction(
   prevState: GameState,
   playerId: string,
@@ -598,6 +622,8 @@ export function applyAction(
     }
     const proposer = state.players[offer.fromPlayerId];
     if (!proposer) return { error: 'Proposer no longer exists.' };
+    const bundleErr = validateTradeBundles(offer.give, offer.get);
+    if (bundleErr) return { error: bundleErr };
     if (!hasResources(proposer.resources, offer.give)) {
       return { error: 'Proposer no longer has the offered resources.' };
     }
@@ -1201,20 +1227,8 @@ export function applyAction(
 
     case 'offerTrade': {
       if (isSbp) return { error: 'Player trading is not allowed during Special Building Phase.' };
-      let giveTotal = 0;
-      let getTotal = 0;
-      for (const r of RESOURCES) {
-        const g = action.give[r] ?? 0;
-        const t = action.get[r] ?? 0;
-        if (!Number.isInteger(g) || g < 0 || !Number.isInteger(t) || t < 0) {
-          return { error: 'Trade quantities must be non-negative integers.' };
-        }
-        giveTotal += g;
-        getTotal += t;
-      }
-      if (giveTotal < 1 || getTotal < 1) {
-        return { error: 'Trades must offer at least 1 card and request at least 1 card (no gifting).' };
-      }
+      const bundleErr = validateTradeBundles(action.give, action.get);
+      if (bundleErr) return { error: bundleErr };
       if (!hasResources(player.resources, action.give)) {
         return { error: 'You do not have the resources you are offering.' };
       }
