@@ -137,7 +137,7 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  if (!assetProgress.ready) {
+  if (gameState && selfId && !assetProgress.ready) {
     const pct = Math.round((assetProgress.loaded / Math.max(1, assetProgress.total)) * 100);
     return (
       <div

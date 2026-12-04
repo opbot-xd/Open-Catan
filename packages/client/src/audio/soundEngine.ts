@@ -1,5 +1,5 @@
 import { Howl, Howler } from 'howler';
-import { registerDiceSoundListener } from '../components/dice/DiceTray3D.js';
+import { registerDiceSoundListener } from '../components/dice/diceSoundBus.js';
 import { wsClient } from '../net/wsClient.js';
 import { registerEventSoundHook, useGameStore } from '../store/gameStore.js';
 

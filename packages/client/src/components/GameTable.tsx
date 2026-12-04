@@ -18,7 +18,6 @@ import {
 } from '../utils/fullscreen.js';
 import { RESOURCE_LABEL } from '../utils/resourceLabels.js';
 import { CatanBoard, COLOR_HEX } from './board/CatanBoard.js';
-import { DiceTray3D } from './dice/DiceTray3D.js';
 import { BankPanel } from './dock/BankPanel.js';
 import { TradePanel } from './dock/TradePanel.js';
 import { FlyingCardsLayer } from './hand/FlyingCardsLayer.js';
@@ -27,6 +26,8 @@ import { DevCardModals } from './modals/DevCardModals.js';
 import { DiscardModal } from './modals/DiscardModal.js';
 import { GameOverModal } from './modals/GameOverModal.js';
 import { StealModal } from './modals/StealModal.js';
+
+const DiceTray3D = React.lazy(() => import('./dice/DiceTray3D.js'));
 
 const PLAYED_DEV_META: Array<{ type: PlayableDevCardType; label: string; short: string }> = [
   { type: 'knight', label: 'Knight', short: 'Knight' },
@@ -63,10 +64,21 @@ export const GameTable: React.FC = () => {
   const [isFullscreen, setIsFullscreen] = useState(() => isInFullscreen());
   const [fsPromptHandled, setFsPromptHandled] = useState(() => isInFullscreen());
 
+  const hasDisconnected = gameState
+    ? Object.values(gameState.players).some((p) => !p.connected)
+    : false;
+  const needsClockTick =
+    turnDeadline !== null ||
+    sbpDeadline !== null ||
+    turnOrderRevealUntil > now ||
+    hasDisconnected;
+
   useEffect(() => {
+    if (!needsClockTick) return;
+    setNow(Date.now());
     const id = window.setInterval(() => setNow(Date.now()), 500);
     return () => window.clearInterval(id);
-  }, []);
+  }, [needsClockTick]);
 
   useEffect(() => {
     return subscribeFullscreen((active) => {
@@ -1246,12 +1258,14 @@ export const GameTable: React.FC = () => {
             </div>
           )}
 
-        {/* Left-bottom 3D Dice Tray */}
-        <DiceTray3D
-          canRoll={canRoll}
-          canPlayKnightPreRoll={canPlayKnightPreRoll}
-          hasPendingClaims={(gameState.players[selfId]?.pendingClaimCount ?? 0) > 0}
-        />
+        {/* Left-bottom 3D Dice Tray (lazy-loaded) */}
+        <React.Suspense fallback={null}>
+          <DiceTray3D
+            canRoll={canRoll}
+            canPlayKnightPreRoll={canPlayKnightPreRoll}
+            hasPendingClaims={(gameState.players[selfId]?.pendingClaimCount ?? 0) > 0}
+          />
+        </React.Suspense>
 
         {/* Subtle Top-Right Fullscreen Re-entry Button when windowed */}
         {isFullscreenSupported() && !isFullscreen && fsPromptHandled && (

@@ -23,7 +23,7 @@ const EMPTY_COUNTS: ResourceCounts = {
   ore: 0,
 };
 
-export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => {
+export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, selfId }) => {
   const self = gameState.self;
   const [give, setGive] = useState<ResourceCounts>({ ...EMPTY_COUNTS });
   const [get, setGet] = useState<ResourceCounts>({ ...EMPTY_COUNTS });
@@ -393,4 +393,4 @@ export const TradePanel: React.FC<TradePanelProps> = ({ gameState, selfId }) => 
       </div>
     </div>
   );
-};
+});

@@ -42,7 +42,7 @@ export interface ClientStatePatch {
   largestArmyHolder: string | null;
   largestArmyCount: number;
   winnerId: string | null;
-  stats: GameStats;
+  stats?: GameStats;
 }
 
 function sumResources(res: Record<string, number>): number {
@@ -93,6 +93,7 @@ export function toPublicPlayer(
 export function redactPatch(
   state: GameState,
   viewerId: string | null,
+  includeStats = state.phase === 'gameover',
 ): ClientStatePatch {
   const revealVP = state.phase === 'gameover';
   const publicPlayers: Record<string, PublicPlayerState> = {};
@@ -148,7 +149,7 @@ export function redactPatch(
     largestArmyHolder: state.largestArmyHolder,
     largestArmyCount: state.largestArmyCount,
     winnerId: state.winnerId,
-    stats: structuredClone(state.stats),
+    ...(includeStats ? { stats: structuredClone(state.stats) } : {}),
   };
 }
 
@@ -156,9 +157,10 @@ export function redactState(
   state: GameState,
   viewerId: string | null,
 ): ClientGameState {
-  const patch = redactPatch(state, viewerId);
+  const patch = redactPatch(state, viewerId, true);
   return {
     ...patch,
+    stats: patch.stats ?? structuredClone(state.stats),
     bank: state.bank,
     board: state.board,
   };
@@ -170,6 +172,7 @@ export function applyClientPatch(
 ): ClientGameState {
   return {
     ...patch,
+    stats: patch.stats ?? prev.stats,
     bank: {
       lumber: patch.bank.lumber ?? 0,
       brick: patch.bank.brick ?? 0,

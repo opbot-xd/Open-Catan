@@ -392,6 +392,28 @@ h3 {
   animation: hexClaimGlow 1.15s ease-in-out infinite;
 }
 
+@keyframes fly-card-to-hand {
+  0% {
+    transform: translate(var(--fly-sx), var(--fly-sy)) scale(0.75) rotate(-10deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(var(--fly-ex), var(--fly-ey)) scale(0.95) rotate(0deg);
+    opacity: 0;
+  }
+}
+.flying-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 46px;
+  height: 64px;
+  border-radius: 6px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+  will-change: transform, opacity;
+  animation: fly-card-to-hand 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

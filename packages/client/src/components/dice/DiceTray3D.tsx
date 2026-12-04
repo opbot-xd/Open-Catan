@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createRng, type DiceRollInfo } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
 import { useGameStore } from '../../store/gameStore.js';
+import { emitDiceSound } from './diceSoundBus.js';
 
 interface SimFrame {
   p1: [number, number, number];
@@ -12,13 +13,8 @@ interface SimFrame {
   q2: [number, number, number, number];
 }
 
-export type DiceSoundCue = 'throw' | 'bounce' | 'settle' | 'seven' | 'red';
-let diceSoundListener: ((cue: DiceSoundCue) => void) | null = null;
-export function registerDiceSoundListener(cb: (cue: DiceSoundCue) => void): void {
-  diceSoundListener = cb;
-}
-
 const faceTextureCache = new Map<number, THREE.CanvasTexture>();
+const faceMaterialCache = new Map<number, THREE.MeshStandardMaterial>();
 
 function getDieFaceTexture(val: number): THREE.CanvasTexture {
   const cached = faceTextureCache.get(val);
@@ -81,6 +77,18 @@ function findTopFaceIndex(qArr: [number, number, number, number]): number {
   return bestIdx;
 }
 
+function getDieFaceMaterial(val: number): THREE.MeshStandardMaterial {
+  const cached = faceMaterialCache.get(val);
+  if (cached) return cached;
+  const mat = new THREE.MeshStandardMaterial({
+    map: getDieFaceTexture(val),
+    roughness: 0.35,
+    metalness: 0.05,
+  });
+  faceMaterialCache.set(val, mat);
+  return mat;
+}
+
 function buildRiggedMaterials(topFaceIdx: number, targetValue: number): THREE.MeshStandardMaterial[] {
   const oppIdx = topFaceIdx ^ 1;
   const remainingVals = [1, 2, 3, 4, 5, 6].filter(
@@ -94,14 +102,7 @@ function buildRiggedMaterials(topFaceIdx: number, targetValue: number): THREE.Me
     if (i === topFaceIdx || i === oppIdx) continue;
     vals[i] = remainingVals[ri++];
   }
-  return vals.map(
-    (v) =>
-      new THREE.MeshStandardMaterial({
-        map: getDieFaceTexture(v),
-        roughness: 0.35,
-        metalness: 0.05,
-      }),
-  );
+  return vals.map((v) => getDieFaceMaterial(v));
 }
 
 function simulateSeededThrow(seed: string): { frames: SimFrame[]; bounceFrames: number[] } {
@@ -197,7 +198,7 @@ interface DiceTray3DProps {
   hasPendingClaims: boolean;
 }
 
-export const DiceTray3D: React.FC<DiceTray3DProps> = ({
+export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
   canRoll,
   canPlayKnightPreRoll,
 }) => {
@@ -306,7 +307,7 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = ({
       return;
     }
 
-    diceSoundListener?.('throw');
+    emitDiceSound('throw');
     let frameIdx = 0;
     let raf = 0;
     const bounceSet = new Set(bounceFrames);
@@ -321,7 +322,7 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = ({
 
       // Subtle camera micro-shake on bounce
       if (bounceSet.has(frameIdx)) {
-        diceSoundListener?.('bounce');
+        emitDiceSound('bounce');
         ctx.camera.position.x = (Math.random() - 0.5) * 0.14;
       } else {
         ctx.camera.position.x *= 0.8;
@@ -336,13 +337,13 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = ({
         ctx.camera.position.x = 0;
         ctx.renderer.render(ctx.scene, ctx.camera);
         markDiceSettled();
-        diceSoundListener?.('settle');
+        emitDiceSound('settle');
         if (roll.total === 7) {
-          diceSoundListener?.('seven');
+          emitDiceSound('seven');
           setFlashTone('seven');
           setTimeout(() => setFlashTone('none'), 1200);
         } else if (roll.total === 6 || roll.total === 8) {
-          diceSoundListener?.('red');
+          emitDiceSound('red');
           setFlashTone('red');
           setTimeout(() => setFlashTone('none'), 900);
         }
@@ -450,4 +451,6 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = ({
       </div>
     </div>
   );
-};
+});
+
+export default DiceTray3D;

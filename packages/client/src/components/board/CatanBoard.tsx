@@ -49,7 +49,7 @@ interface CatanBoardProps {
   previewOnly?: boolean;
 }
 
-export const CatanBoard: React.FC<CatanBoardProps> = ({
+export const CatanBoard: React.FC<CatanBoardProps> = React.memo(({
   gameState,
   selfId,
   previewOnly = false,
@@ -752,6 +752,8 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
               <g
                 key={`legal-e-${eId}`}
                 onClick={() => handleEdgeClick(eId)}
+                onMouseEnter={() => setHoverEdge(eId)}
+                onMouseLeave={() => setHoverEdge((cur) => (cur === eId ? null : cur))}
                 style={{ cursor: 'pointer' }}
               >
                 <line
@@ -762,17 +764,55 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
                   stroke="transparent"
                   strokeWidth={22}
                 />
-                <line
-                  x1={v1.x}
-                  y1={v1.y}
-                  x2={v2.x}
-                  y2={v2.y}
-                  stroke={isHot ? myPalette.fill : '#fde047'}
-                  strokeWidth={isHot ? 9 : 6}
-                  strokeLinecap="round"
-                  strokeDasharray={isHot ? undefined : '5 5'}
-                  opacity={isHot ? 0.92 : 0.6}
-                />
+                {isHot ? (
+                  <>
+                    <line
+                      x1={v1.x}
+                      y1={v1.y}
+                      x2={v2.x}
+                      y2={v2.y}
+                      stroke="#fde047"
+                      strokeWidth={14}
+                      strokeLinecap="round"
+                      opacity={0.35}
+                      pointerEvents="none"
+                    />
+                    <line
+                      x1={v1.x}
+                      y1={v1.y}
+                      x2={v2.x}
+                      y2={v2.y}
+                      stroke={myPalette.stroke}
+                      strokeWidth={11}
+                      strokeLinecap="round"
+                      opacity={0.78}
+                      pointerEvents="none"
+                    />
+                    <line
+                      x1={v1.x}
+                      y1={v1.y}
+                      x2={v2.x}
+                      y2={v2.y}
+                      stroke={myPalette.fill}
+                      strokeWidth={7}
+                      strokeLinecap="round"
+                      opacity={0.88}
+                      pointerEvents="none"
+                    />
+                  </>
+                ) : (
+                  <line
+                    x1={v1.x}
+                    y1={v1.y}
+                    x2={v2.x}
+                    y2={v2.y}
+                    stroke="#fde047"
+                    strokeWidth={6}
+                    strokeLinecap="round"
+                    strokeDasharray="5 5"
+                    opacity={0.6}
+                  />
+                )}
               </g>
             );
           })}
@@ -856,15 +896,32 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
                 key={`legal-v-${vId}`}
                 transform={`translate(${v.x}, ${v.y})`}
                 onClick={() => handleVertexClick(vId)}
+                onMouseEnter={() => setHoverVertex(vId)}
+                onMouseLeave={() => setHoverVertex((cur) => (cur === vId ? null : cur))}
                 style={{ cursor: 'pointer' }}
               >
                 <circle r={18} fill="transparent" />
-                <circle
-                  r={isHot ? 11 : 7}
-                  fill={isHot ? myPalette.fill : 'rgba(250, 204, 21, 0.35)'}
-                  stroke="#fde047"
-                  strokeWidth={2.5}
-                />
+                {isHot ? (
+                  <>
+                    <circle r={15} fill="rgba(253, 224, 71, 0.25)" stroke="#fde047" strokeWidth={2} pointerEvents="none" />
+                    <image
+                      href={assetManager.getUrl(`piece_settlement_${myColor}`)}
+                      x={-17}
+                      y={-18}
+                      width={34}
+                      height={34}
+                      opacity={0.78}
+                      pointerEvents="none"
+                    />
+                  </>
+                ) : (
+                  <circle
+                    r={7}
+                    fill="rgba(250, 204, 21, 0.35)"
+                    stroke="#fde047"
+                    strokeWidth={2.5}
+                  />
+                )}
               </g>
             );
           })}
@@ -878,15 +935,28 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
                 key={`legal-c-${vId}`}
                 transform={`translate(${v.x}, ${v.y})`}
                 onClick={() => handleVertexClick(vId)}
+                onMouseEnter={() => setHoverVertex(vId)}
+                onMouseLeave={() => setHoverVertex((cur) => (cur === vId ? null : cur))}
                 style={{ cursor: 'pointer' }}
               >
                 <circle
                   r={isHot ? 18 : 15}
-                  fill="rgba(250, 204, 21, 0.2)"
+                  fill={isHot ? 'rgba(253, 224, 71, 0.28)' : 'rgba(250, 204, 21, 0.2)'}
                   stroke="#fde047"
                   strokeWidth={2.5}
                   strokeDasharray="4 3"
                 />
+                {isHot && (
+                  <image
+                    href={assetManager.getUrl(`piece_city_${myColor}`)}
+                    x={-20}
+                    y={-21}
+                    width={40}
+                    height={40}
+                    opacity={0.82}
+                    pointerEvents="none"
+                  />
+                )}
               </g>
             );
           })}
@@ -954,4 +1024,4 @@ export const CatanBoard: React.FC<CatanBoardProps> = ({
       )}
     </div>
   );
-};
+});

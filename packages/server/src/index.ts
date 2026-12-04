@@ -2,6 +2,8 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import zlib from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { SHARED_VERSION } from '@catan/shared';
 import { loadConfig, type ServerConfig } from './config.js';
@@ -22,6 +24,75 @@ const MIME_TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
 };
+
+const gzipAsync = promisify(zlib.gzip);
+const brotliAsync = promisify(zlib.brotliCompress);
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.css', '.json', '.svg']);
+
+interface CachedStaticAsset {
+  raw: Buffer;
+  gzip?: Buffer;
+  br?: Buffer;
+  contentType: string;
+  cacheControl: string;
+}
+
+const staticCache = new Map<string, CachedStaticAsset>();
+
+async function loadStaticAsset(
+  targetFile: string,
+  cacheControl: string,
+): Promise<CachedStaticAsset> {
+  const cacheKey = `${targetFile}|${cacheControl}`;
+  const existing = staticCache.get(cacheKey);
+  if (existing) return existing;
+
+  const raw = await fs.readFile(targetFile);
+  const ext = path.extname(targetFile).toLowerCase();
+  const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
+  let gzip: Buffer | undefined;
+  let br: Buffer | undefined;
+  if (COMPRESSIBLE_EXTS.has(ext) && raw.length >= 1024) {
+    [br, gzip] = await Promise.all([
+      brotliAsync(raw, {
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 },
+      }),
+      gzipAsync(raw, { level: 6 }),
+    ]);
+  }
+  const entry: CachedStaticAsset = { raw, gzip, br, contentType, cacheControl };
+  staticCache.set(cacheKey, entry);
+  return entry;
+}
+
+function sendCachedAsset(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  asset: CachedStaticAsset,
+): void {
+  const accept = req.headers['accept-encoding'];
+  const acceptStr = Array.isArray(accept) ? accept.join(',') : (accept ?? '');
+  let body = asset.raw;
+  let encoding: string | undefined;
+  if (asset.br && /\bbr\b/i.test(acceptStr)) {
+    body = asset.br;
+    encoding = 'br';
+  } else if (asset.gzip && /\bgzip\b/i.test(acceptStr)) {
+    body = asset.gzip;
+    encoding = 'gzip';
+  }
+
+  const headers: http.OutgoingHttpHeaders = {
+    'Content-Type': asset.contentType,
+    'Cache-Control': asset.cacheControl,
+    'Content-Length': body.length,
+    Vary: 'Accept-Encoding',
+  };
+  if (encoding) headers['Content-Encoding'] = encoding;
+
+  res.writeHead(200, headers);
+  res.end(body);
+}
 
 export interface CatanServerHandle {
   server: http.Server;
@@ -65,26 +136,18 @@ export async function createCatanServer(
       if (stat.isDirectory()) {
         targetFile = path.join(targetFile, 'index.html');
       }
-      const data = await fs.readFile(targetFile);
-      const ext = path.extname(targetFile).toLowerCase();
       const isImmutable =
         reqPath.startsWith('/assets/') && !reqPath.endsWith('/manifest.json');
-      res.writeHead(200, {
-        'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream',
-        'Cache-Control': isImmutable
-          ? 'public, max-age=31536000, immutable'
-          : 'no-cache',
-      });
-      res.end(data);
+      const cacheControl = isImmutable
+        ? 'public, max-age=31536000, immutable'
+        : 'no-cache';
+      const asset = await loadStaticAsset(targetFile, cacheControl);
+      sendCachedAsset(req, res, asset);
     } catch {
       // SPA fallback
       try {
-        const indexHtml = await fs.readFile(path.join(CLIENT_DIST_DIR, 'index.html'));
-        res.writeHead(200, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-cache',
-        });
-        res.end(indexHtml);
+        const asset = await loadStaticAsset(path.join(CLIENT_DIST_DIR, 'index.html'), 'no-cache');
+        sendCachedAsset(req, res, asset);
       } catch {
         res.writeHead(404, { 'Content-Type': 'text/plain' });
         res.end('Client build not found. Run npm run build.');

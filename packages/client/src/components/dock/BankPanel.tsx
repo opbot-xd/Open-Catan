@@ -14,7 +14,7 @@ interface BankPanelProps {
   selfId: string;
 }
 
-export const BankPanel: React.FC<BankPanelProps> = ({ gameState, selfId }) => {
+export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, selfId }) => {
   const self = gameState.self;
   const [marGive, setMarGive] = useState<Resource>('lumber');
   const [marGet, setMarGet] = useState<Resource>('ore');
@@ -299,4 +299,4 @@ export const BankPanel: React.FC<BankPanelProps> = ({ gameState, selfId }) => {
       )}
     </div>
   );
-};
+});

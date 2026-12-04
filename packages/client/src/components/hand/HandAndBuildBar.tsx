@@ -28,7 +28,7 @@ const DEV_LABELS: Record<DevCardType, string> = {
   monopoly: 'Monopoly',
 };
 
-export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, selfId }) => {
+export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gameState, selfId }) => {
   const buildMode = useGameStore((s) => s.buildMode);
   const setBuildMode = useGameStore((s) => s.setBuildMode);
   const setDevModal = useGameStore((s) => s.setDevModal);
@@ -308,4 +308,4 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = ({ gameState, sel
       )}
     </div>
   );
-};
+});
