@@ -58,6 +58,22 @@ export interface StealReveal {
   resource?: Resource;
 }
 
+export interface TurnPlayerActions {
+  roads: number;
+  settlements: number;
+  cities: number;
+  devBought: number;
+  devPlayed: string[];
+}
+
+export interface BankTradeAnnouncement {
+  id: string;
+  playerId: string;
+  giveResource: Resource;
+  giveAmount: number;
+  getResource: Resource;
+}
+
 interface GameStore {
   wsStatus: 'idle' | 'connecting' | 'connected' | 'reconnecting';
   rttMs: number | null;
@@ -78,6 +94,8 @@ interface GameStore {
   turnOrderRevealUntil: number;
   flyingCards: FlyingCardAnim[];
   turnCollections: Record<string, Partial<Record<Resource, number>>>;
+  turnActions: Record<string, TurnPlayerActions>;
+  bankTradeAnnouncement: BankTradeAnnouncement | null;
   monopolyBanner: { playerId: string; resource: Resource; totalTaken: number } | null;
   boughtDevReveal: DevCardInstance | null;
   stealReveal: StealReveal | null;
@@ -129,6 +147,7 @@ interface GameStore {
   clearBoughtDevReveal: () => void;
   clearMonopolyBanner: () => void;
   clearStealReveal: () => void;
+  clearBankTradeAnnouncement: () => void;
   updateUiSettings: (partial: Partial<UiSettings>) => void;
   resetSession: () => void;
 }
@@ -261,6 +280,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   turnOrderRevealUntil: 0,
   flyingCards: [],
   turnCollections: {},
+  turnActions: {},
+  bankTradeAnnouncement: null,
   monopolyBanner: null,
   boughtDevReveal: null,
   stealReveal: null,
@@ -291,6 +312,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       confirmTarget: null,
       diceVisualSettled: true,
       turnCollections: {},
+      turnActions: {},
+      bankTradeAnnouncement: null,
       stealReveal: null,
     }),
 
@@ -307,6 +330,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         buildMode: 'none',
         confirmTarget: null,
         turnCollections: resetTurnCol ? {} : prev.turnCollections,
+        turnActions: resetTurnCol ? {} : prev.turnActions,
+        bankTradeAnnouncement: resetTurnCol ? null : prev.bankTradeAnnouncement,
         turnOrderRevealUntil: wasLobby && nowSetup ? Date.now() + 3500 : prev.turnOrderRevealUntil,
       };
     }),
@@ -326,7 +351,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
     let boughtDevReveal = prev.boughtDevReveal;
     let stealReveal = prev.stealReveal;
     let turnCollections = { ...prev.turnCollections };
+    let turnActions = { ...prev.turnActions };
+    let bankTradeAnnouncement = prev.bankTradeAnnouncement;
     const newFlying: FlyingCardAnim[] = [];
+
+    const getAct = (pId: string): TurnPlayerActions => {
+      const existing = turnActions[pId];
+      return existing
+        ? { ...existing, devPlayed: [...existing.devPlayed] }
+        : { roads: 0, settlements: 0, cities: 0, devBought: 0, devPlayed: [] };
+    };
 
     for (const ev of events) {
       soundHook?.(ev, prev.selfId);
@@ -346,6 +380,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         turnCollections = {};
       } else if (ev.type === 'turnStarted') {
         turnCollections = {};
+        turnActions = {};
+        bankTradeAnnouncement = null;
       } else if (ev.type === 'robberMoved') {
         robberAnimTrigger++;
         boardShakeTrigger++;
@@ -359,14 +395,58 @@ export const useGameStore = create<GameStore>((set, get) => ({
         };
       } else if (ev.type === 'longestRoadChanged' && ev.holderId) {
         longestRoadShimmerUntil = Date.now() + 2200;
+      } else if (ev.type === 'roadBuilt') {
+        const act = getAct(ev.playerId);
+        act.roads++;
+        turnActions = { ...turnActions, [ev.playerId]: act };
+      } else if (ev.type === 'settlementBuilt') {
+        const act = getAct(ev.playerId);
+        act.settlements++;
+        turnActions = { ...turnActions, [ev.playerId]: act };
+      } else if (ev.type === 'cityBuilt') {
+        const act = getAct(ev.playerId);
+        act.cities++;
+        turnActions = { ...turnActions, [ev.playerId]: act };
+      } else if (ev.type === 'devCardPlayed') {
+        if (ev.cardType === 'knight') {
+          const act = getAct(ev.playerId);
+          act.devPlayed.push('Played Knight');
+          turnActions = { ...turnActions, [ev.playerId]: act };
+        } else if (ev.cardType === 'roadBuilding') {
+          const act = getAct(ev.playerId);
+          act.devPlayed.push('Played Road Building');
+          turnActions = { ...turnActions, [ev.playerId]: act };
+        }
+      } else if (ev.type === 'yearOfPlentyTaken') {
+        const act = getAct(ev.playerId);
+        act.devPlayed.push(
+          `Year of Plenty (${ev.resources.map((r) => RESOURCE_LABEL[r]).join(' & ')})`,
+        );
+        turnActions = { ...turnActions, [ev.playerId]: act };
       } else if (ev.type === 'monopolyClaimed') {
         monopolyBanner = {
           playerId: ev.playerId,
           resource: ev.resource,
           totalTaken: ev.totalTaken,
         };
-      } else if (ev.type === 'devCardBought' && ev.playerId === prev.selfId && ev.card) {
-        boughtDevReveal = ev.card;
+        const act = getAct(ev.playerId);
+        act.devPlayed.push(`Monopoly ${RESOURCE_LABEL[ev.resource]} (+${ev.totalTaken})`);
+        turnActions = { ...turnActions, [ev.playerId]: act };
+      } else if (ev.type === 'maritimeTraded') {
+        bankTradeAnnouncement = {
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          playerId: ev.playerId,
+          giveResource: ev.giveResource,
+          giveAmount: ev.giveAmount,
+          getResource: ev.getResource,
+        };
+      } else if (ev.type === 'devCardBought') {
+        const act = getAct(ev.playerId);
+        act.devBought++;
+        turnActions = { ...turnActions, [ev.playerId]: act };
+        if (ev.playerId === prev.selfId && ev.card) {
+          boughtDevReveal = ev.card;
+        }
       } else if (ev.type === 'resourceClaimed') {
         const curPlayerCol = { ...(turnCollections[ev.playerId] ?? {}) };
         curPlayerCol[ev.resource] = (curPlayerCol[ev.resource] ?? 0) + ev.amount;
@@ -405,6 +485,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       boughtDevReveal,
       stealReveal,
       turnCollections,
+      turnActions,
+      bankTradeAnnouncement,
       flyingCards: [...prev.flyingCards, ...newFlying],
       eventFeed: [...prev.eventFeed, ...newLogs].slice(-120),
       buildMode: 'none',
@@ -449,6 +531,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   clearBoughtDevReveal: () => set({ boughtDevReveal: null }),
   clearMonopolyBanner: () => set({ monopolyBanner: null }),
   clearStealReveal: () => set({ stealReveal: null }),
+  clearBankTradeAnnouncement: () => set({ bankTradeAnnouncement: null }),
 
   updateUiSettings: (partial) =>
     set((s) => {
@@ -469,6 +552,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       authError: null,
       disconnectedSeats: [],
       turnCollections: {},
+      turnActions: {},
+      bankTradeAnnouncement: null,
       stealReveal: null,
     }),
 }));

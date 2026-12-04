@@ -35,6 +35,9 @@ export const GameTable: React.FC = () => {
   const updateUiSettings = useGameStore((s) => s.updateUiSettings);
   const diceVisualSettled = useGameStore((s) => s.diceVisualSettled);
   const turnCollections = useGameStore((s) => s.turnCollections);
+  const turnActions = useGameStore((s) => s.turnActions);
+  const bankTradeAnnouncement = useGameStore((s) => s.bankTradeAnnouncement);
+  const clearBankTradeAnnouncement = useGameStore((s) => s.clearBankTradeAnnouncement);
   const stealReveal = useGameStore((s) => s.stealReveal);
   const clearStealReveal = useGameStore((s) => s.clearStealReveal);
 
@@ -63,6 +66,12 @@ export const GameTable: React.FC = () => {
     const t = window.setTimeout(() => clearStealReveal(), isParty ? 5500 : 4000);
     return () => window.clearTimeout(t);
   }, [stealReveal, selfId, clearStealReveal]);
+
+  useEffect(() => {
+    if (!bankTradeAnnouncement) return;
+    const t = window.setTimeout(() => clearBankTradeAnnouncement(), 4500);
+    return () => window.clearTimeout(t);
+  }, [bankTradeAnnouncement, clearBankTradeAnnouncement]);
 
   const activeId = gameState
     ? gameState.phase === 'setup' && gameState.setup
@@ -147,6 +156,24 @@ export const GameTable: React.FC = () => {
       );
       if (items.length === 0) return null;
       return { playerId: pId, player, summary: items.join(', ') };
+    })
+    .filter((x): x is { playerId: string; player: (typeof gameState.players)[string]; summary: string } => x !== null);
+
+  const actionEntries = gameState.turnOrder
+    .map((pId) => {
+      const player = gameState.players[pId];
+      const act = turnActions[pId];
+      if (!player || !act) return null;
+      const parts: string[] = [];
+      if (act.roads > 0) parts.push(act.roads === 1 ? '1 Road' : `${act.roads} Roads`);
+      if (act.settlements > 0)
+        parts.push(act.settlements === 1 ? '1 Settlement' : `${act.settlements} Settlements`);
+      if (act.cities > 0) parts.push(act.cities === 1 ? '1 City' : `${act.cities} Cities`);
+      if (act.devBought > 0)
+        parts.push(act.devBought === 1 ? 'Bought Dev Card' : `Bought ${act.devBought} Dev Cards`);
+      parts.push(...act.devPlayed);
+      if (parts.length === 0) return null;
+      return { playerId: pId, player, summary: parts.join(', ') };
     })
     .filter((x): x is { playerId: string; player: (typeof gameState.players)[string]; summary: string } => x !== null);
 
@@ -688,57 +715,168 @@ export const GameTable: React.FC = () => {
           </div>
         )}
 
-        {/* Per-Turn Collection Announcement */}
-        {diceVisualSettled &&
-          !showTurnReveal &&
+        {/* Bottom-Center Public Turn Announcements (Bank Trades, Builds/Dev Cards, Collected) */}
+        {!showTurnReveal &&
           gameState.phase !== 'setup' &&
           gameState.phase !== 'lobby' &&
-          collectedEntries.length > 0 && (
+          (bankTradeAnnouncement ||
+            actionEntries.length > 0 ||
+            (diceVisualSettled && collectedEntries.length > 0)) && (
             <div
-              className="wood-panel"
               style={{
                 position: 'absolute',
                 bottom: 12,
                 left: '50%',
                 transform: 'translateX(-50%)',
                 zIndex: 25,
-                padding: '7px 14px',
                 maxWidth: 'calc(100% - 520px)',
                 display: 'flex',
+                flexDirection: 'column',
                 alignItems: 'center',
-                flexWrap: 'wrap',
-                justifyContent: 'center',
-                gap: 8,
-                fontSize: 13,
+                gap: 6,
+                pointerEvents: 'none',
               }}
             >
-              <span style={{ fontWeight: 700, color: '#fde047' }}>Collected:</span>
-              {collectedEntries.map(({ playerId, player, summary }) => (
-                <span
-                  key={playerId}
+              {bankTradeAnnouncement && (() => {
+                const trader = gameState.players[bankTradeAnnouncement.playerId];
+                if (!trader) return null;
+                const source =
+                  bankTradeAnnouncement.giveAmount === 2
+                    ? '2:1 Port'
+                    : bankTradeAnnouncement.giveAmount === 3
+                      ? '3:1 Port'
+                      : 'Bank';
+                return (
+                  <div
+                    className="wood-panel"
+                    style={{
+                      padding: '7px 14px',
+                      borderColor: 'rgba(234, 179, 8, 0.55)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      justifyContent: 'center',
+                      gap: 8,
+                      fontSize: 13,
+                    }}
+                  >
+                    <span style={{ fontWeight: 700, color: '#fde047' }}>Bank Trade:</span>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: 'rgba(0, 0, 0, 0.3)',
+                        border: '1px solid rgba(255, 255, 255, 0.12)',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: '50%',
+                          background: COLOR_HEX[trader.color].fill,
+                          border: `1px solid ${COLOR_HEX[trader.color].stroke}`,
+                        }}
+                      />
+                      <strong>{trader.name}:</strong>
+                      <span style={{ color: '#e2e8f0' }}>
+                        {bankTradeAnnouncement.giveAmount}{' '}
+                        {RESOURCE_LABEL[bankTradeAnnouncement.giveResource]} → 1{' '}
+                        {RESOURCE_LABEL[bankTradeAnnouncement.getResource]} ({source})
+                      </span>
+                    </span>
+                  </div>
+                );
+              })()}
+
+              {actionEntries.length > 0 && (
+                <div
+                  className="wood-panel"
                   style={{
-                    display: 'inline-flex',
+                    padding: '7px 14px',
+                    display: 'flex',
                     alignItems: 'center',
-                    gap: 5,
-                    padding: '2px 8px',
-                    borderRadius: 999,
-                    background: 'rgba(0, 0, 0, 0.3)',
-                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    flexWrap: 'wrap',
+                    justifyContent: 'center',
+                    gap: 8,
+                    fontSize: 13,
                   }}
                 >
-                  <span
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      background: COLOR_HEX[player.color].fill,
-                      border: `1px solid ${COLOR_HEX[player.color].stroke}`,
-                    }}
-                  />
-                  <strong>{player.name}:</strong>
-                  <span style={{ color: '#e2e8f0' }}>{summary}</span>
-                </span>
-              ))}
+                  <span style={{ fontWeight: 700, color: '#fde047' }}>This Turn:</span>
+                  {actionEntries.map(({ playerId, player, summary }) => (
+                    <span
+                      key={playerId}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: 'rgba(0, 0, 0, 0.3)',
+                        border: '1px solid rgba(255, 255, 255, 0.12)',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: '50%',
+                          background: COLOR_HEX[player.color].fill,
+                          border: `1px solid ${COLOR_HEX[player.color].stroke}`,
+                        }}
+                      />
+                      <strong>{player.name}:</strong>
+                      <span style={{ color: '#e2e8f0' }}>{summary}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {diceVisualSettled && collectedEntries.length > 0 && (
+                <div
+                  className="wood-panel"
+                  style={{
+                    padding: '7px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    justifyContent: 'center',
+                    gap: 8,
+                    fontSize: 13,
+                  }}
+                >
+                  <span style={{ fontWeight: 700, color: '#fde047' }}>Collected:</span>
+                  {collectedEntries.map(({ playerId, player, summary }) => (
+                    <span
+                      key={playerId}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        background: 'rgba(0, 0, 0, 0.3)',
+                        border: '1px solid rgba(255, 255, 255, 0.12)',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: '50%',
+                          background: COLOR_HEX[player.color].fill,
+                          border: `1px solid ${COLOR_HEX[player.color].stroke}`,
+                        }}
+                      />
+                      <strong>{player.name}:</strong>
+                      <span style={{ color: '#e2e8f0' }}>{summary}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
