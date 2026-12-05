@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="hexBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7cd4a" />
+      <stop offset="100%" stop-color="#c97816" />
+    </linearGradient>
+  </defs>
+  <polygon
+    points="32,3 57.1,17.5 57.1,46.5 32,61 6.9,46.5 6.9,17.5"
+    fill="url(#hexBg)"
+    stroke="#3a2010"
+    stroke-width="3.5"
+    stroke-linejoin="round"
+  />
+  <polygon
+    points="32,6.5 54.1,19.25 54.1,44.75 32,57.5 9.9,44.75 9.9,19.25"
+    fill="none"
+    stroke="#fde68a"
+    stroke-opacity="0.55"
+    stroke-width="1.5"
+    stroke-linejoin="round"
+  />
+  <g stroke="#3a2010" stroke-width="2.2" stroke-linejoin="round">
+    <polygon points="18,31.5 25.5,21.5 33.5,31.5 33.5,46.5 18,46.5" fill="#dc2626" />
+    <polygon points="33.5,31.5 46.5,27.5 46.5,42.5 33.5,46.5" fill="#991b1b" />
+    <polygon points="25.5,21.5 38.5,17.5 46.5,27.5 33.5,31.5" fill="#ef4444" />
+  </g>
+</svg>
