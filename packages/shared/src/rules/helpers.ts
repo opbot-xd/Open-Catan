@@ -94,6 +94,15 @@ export function claimPlayerResource(
   return true;
 }
 
+export function autoClaimAllPlayers(state: GameState, events: GameEvent[]): void {
+  for (const pId of state.turnOrder) {
+    if (!state.players[pId]) continue;
+    for (const r of RESOURCES) {
+      claimPlayerResource(state, pId, r, events, true);
+    }
+  }
+}
+
 export function pruneUnaffordableOffers(state: GameState, events: GameEvent[]): void {
   const remaining: TradeOffer[] = [];
   for (const offer of state.tradeOffers) {

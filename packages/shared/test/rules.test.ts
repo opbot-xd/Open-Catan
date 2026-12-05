@@ -877,4 +877,133 @@ describe('Catan 5-6p Rules Engine', () => {
       finalTurnOrder: ['p4', 'p1', 'p2', 'p3'],
     });
   });
+
+  it('playing Monopoly auto-collects pendingClaims for all players immediately before sweeping hands', () => {
+    let s = completeSetup(makeStartedGame(3, false));
+    for (const p of Object.values(s.players)) {
+      p.resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+      p.pendingClaims = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+      p.pendingClaimSources = {};
+    }
+    s.bank = { lumber: 24, brick: 24, wool: 24, grain: 24, ore: 24 };
+    s.phase = 'main';
+    s.turnIndex = 0;
+    s.turnNumber = 2;
+
+    s.players.p1.devCards.push({ id: 'mono1', type: 'monopoly', boughtTurn: 1 });
+    s.players.p1.pendingClaims.lumber = 1;
+    s.players.p1.pendingClaimSources = { h_lumber: { lumber: 1 } };
+    s.bank.lumber -= 1;
+
+    giveRes(s, 'p2', { ore: 1 });
+    s.players.p2.pendingClaims.ore = 2;
+    s.players.p2.pendingClaims.grain = 1;
+    s.players.p2.pendingClaimSources = {
+      h_ore: { ore: 2 },
+      h_grain: { grain: 1 },
+    };
+    s.bank.ore -= 2;
+    s.bank.grain -= 1;
+
+    const monoRes = applyAction(s, 'p1', { type: 'playMonopoly', resource: 'ore' });
+    if (!('state' in monoRes)) throw new Error(monoRes.error);
+    s = monoRes.state;
+
+    const claimedEvents = monoRes.events.filter((e) => e.type === 'resourceClaimed');
+    expect(claimedEvents).toEqual([
+      { type: 'resourceClaimed', playerId: 'p1', resource: 'lumber', amount: 1, auto: true },
+      { type: 'resourceClaimed', playerId: 'p2', resource: 'grain', amount: 1, auto: true },
+      { type: 'resourceClaimed', playerId: 'p2', resource: 'ore', amount: 2, auto: true },
+    ]);
+
+    expect(s.players.p1.resources.lumber).toBe(1);
+    expect(s.players.p1.resources.ore).toBe(3);
+    expect(s.players.p2.resources.ore).toBe(0);
+    expect(s.players.p2.resources.grain).toBe(1);
+
+    for (const p of Object.values(s.players)) {
+      expect(p.pendingClaims).toEqual({ lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 });
+      expect(p.pendingClaimSources).toEqual({});
+    }
+
+    for (const r of RESOURCES) {
+      const total =
+        s.bank[r] +
+        Object.values(s.players).reduce(
+          (sum, p) => sum + p.resources[r] + p.pendingClaims[r],
+          0,
+        );
+      expect(total).toBe(24);
+    }
+  });
+
+  it('playing Knight auto-collects pendingClaims for all players immediately before robber move and steal', () => {
+    let s = completeSetup(makeStartedGame(3, false));
+    for (const p of Object.values(s.players)) {
+      p.pieces = { settlements: [], cities: [], roads: [] };
+      p.resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+      p.pendingClaims = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+      p.pendingClaimSources = {};
+    }
+    s.bank = { lumber: 24, brick: 24, wool: 24, grain: 24, ore: 24 };
+    s.phase = 'main';
+    s.turnIndex = 0;
+    s.turnNumber = 2;
+
+    const targetHex = s.board.hexOrder.find((id) => id !== s.robberHexId)!;
+    const targetVert = s.board.hexToVertices[targetHex][0];
+    s.players.p2.pieces.settlements.push(targetVert);
+
+    // p2 has 0 in hand and 2 wool in pendingClaims; p3 has 1 brick in pendingClaims
+    s.players.p2.pendingClaims.wool = 2;
+    s.players.p2.pendingClaimSources = { [targetHex]: { wool: 2 } };
+    s.bank.wool -= 2;
+    s.players.p3.pendingClaims.brick = 1;
+    s.players.p3.pendingClaimSources = { h_brick: { brick: 1 } };
+    s.bank.brick -= 1;
+
+    s.players.p1.devCards.push({ id: 'kn1', type: 'knight', boughtTurn: 1 });
+    const knRes = applyAction(s, 'p1', { type: 'playKnight' });
+    if (!('state' in knRes)) throw new Error(knRes.error);
+    s = knRes.state;
+
+    const claimedEvents = knRes.events.filter((e) => e.type === 'resourceClaimed');
+    expect(claimedEvents).toEqual([
+      { type: 'resourceClaimed', playerId: 'p2', resource: 'wool', amount: 2, auto: true },
+      { type: 'resourceClaimed', playerId: 'p3', resource: 'brick', amount: 1, auto: true },
+    ]);
+    expect(s.players.p2.resources.wool).toBe(2);
+    expect(s.players.p3.resources.brick).toBe(1);
+    for (const p of Object.values(s.players)) {
+      expect(p.pendingClaims).toEqual({ lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 });
+      expect(p.pendingClaimSources).toEqual({});
+    }
+
+    const moveRes = applyAction(s, 'p1', { type: 'moveRobber', hexId: targetHex });
+    if (!('state' in moveRes)) throw new Error(moveRes.error);
+    s = moveRes.state;
+
+    expect(s.phase).toBe('robber_steal');
+    expect(s.robberCandidates).toEqual(['p2']);
+
+    const stealRes = applyAction(s, 'p1', { type: 'stealCard', victimId: 'p2' }, {
+      pickIndex: () => 0,
+    });
+    if (!('state' in stealRes)) throw new Error(stealRes.error);
+    s = stealRes.state;
+
+    expect(s.phase).toBe('main');
+    expect(s.players.p1.resources.wool).toBe(1);
+    expect(s.players.p2.resources.wool).toBe(1);
+
+    for (const r of RESOURCES) {
+      const total =
+        s.bank[r] +
+        Object.values(s.players).reduce(
+          (sum, p) => sum + p.resources[r] + p.pendingClaims[r],
+          0,
+        );
+      expect(total).toBe(24);
+    }
+  });
 });

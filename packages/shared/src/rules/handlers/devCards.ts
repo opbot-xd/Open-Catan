@@ -8,6 +8,7 @@ import type {
   Resource,
 } from '../../types.js';
 import {
+  autoClaimAllPlayers,
   checkWinnerOnOwnTurn,
   pruneUnaffordableOffers,
   syncLargestArmy,
@@ -51,6 +52,7 @@ export function handlePlayDevCard(
     player.playedKnights++;
     player.playedDevCards.knight++;
     events.push({ type: 'devCardPlayed', playerId, cardType: 'knight' });
+    autoClaimAllPlayers(state, events);
     syncLargestArmy(state, playerId, events);
     state.returnPhase = currentPhase;
     state.phase = 'robber_move';
@@ -106,6 +108,11 @@ export function handlePlayDevCard(
   if (cardType === 'monopoly') {
     if (action.type !== 'playMonopoly') return { error: 'Invalid Monopoly action.' };
     const res = action.resource;
+    player.devCards.splice(idx, 1);
+    player.playedDevThisTurn = true;
+    player.playedDevCards.monopoly++;
+    events.push({ type: 'devCardPlayed', playerId, cardType: 'monopoly' });
+    autoClaimAllPlayers(state, events);
     let totalTaken = 0;
     const fromPlayers: Record<string, number> = {};
     for (const [otherId, other] of Object.entries(state.players)) {
@@ -118,10 +125,6 @@ export function handlePlayDevCard(
         fromPlayers[otherId] = amt;
       }
     }
-    player.devCards.splice(idx, 1);
-    player.playedDevThisTurn = true;
-    player.playedDevCards.monopoly++;
-    events.push({ type: 'devCardPlayed', playerId, cardType: 'monopoly' });
     events.push({ type: 'monopolyClaimed', playerId, resource: res, totalTaken, fromPlayers });
     if (currentPhase === 'main') pruneUnaffordableOffers(state, events);
     state.stateVersion++;
