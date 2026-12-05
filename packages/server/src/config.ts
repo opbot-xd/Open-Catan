@@ -9,6 +9,13 @@ export interface ServerConfig {
   dataDir: string;
   publicUrl: string;
   debugMinPlayers: number;
+  trustProxy: boolean;
+  authMaxFailures: number;
+  authWindowMs: number;
+  authLockoutMs: number;
+  authGlobalMaxFailures: number;
+  maxWsPayloadBytes: number;
+  unauthTimeoutMs: number;
   persistDebounceMs: number;
   skipDisconnectMs: number;
   autoDiscardMs: number;
@@ -24,6 +31,13 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     dataDir: path.resolve(process.env.DATA_DIR || './data'),
     publicUrl: process.env.PUBLIC_URL || 'http://localhost:8080',
     debugMinPlayers: Math.max(1, Math.min(8, Number(process.env.DEBUG_MIN_PLAYERS || 3))),
+    trustProxy: process.env.TRUST_PROXY === 'true' || process.env.TRUST_PROXY === '1',
+    authMaxFailures: 20,
+    authWindowMs: 5 * 60_000,
+    authLockoutMs: 5 * 60_000,
+    authGlobalMaxFailures: 100,
+    maxWsPayloadBytes: 64 * 1024,
+    unauthTimeoutMs: 10_000,
     persistDebounceMs: 120,
     skipDisconnectMs: 60_000,
     autoDiscardMs: 20_000,

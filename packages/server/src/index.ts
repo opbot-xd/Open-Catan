@@ -6,6 +6,7 @@ import { SHARED_VERSION } from '@catan/shared';
 import { loadConfig, type ServerConfig } from './config.js';
 import { RoomPersistence } from './persist.js';
 import { GameRoom } from './room.js';
+import { getClientIp } from './room/authRateLimiter.js';
 import { serveClientStaticRequest } from './staticAssets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -50,11 +51,12 @@ export async function createCatanServer(
   const wss = new WebSocketServer({
     server,
     perMessageDeflate: false,
+    maxPayload: config.maxWsPayloadBytes,
   });
 
   wss.on('connection', (ws, req) => {
     req.socket.setNoDelay(true);
-    room.attachSocket(ws);
+    room.attachSocket(ws, getClientIp(req, config.trustProxy));
   });
 
   const hbInterval = setInterval(() => {

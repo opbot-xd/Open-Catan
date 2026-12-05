@@ -5,6 +5,8 @@ export interface ClientConn {
   ws: WebSocket;
   playerId: string | null;
   lastSeen: number;
+  ip: string;
+  connectedAt: number;
 }
 
 export interface DisconnectedSeatSummary {

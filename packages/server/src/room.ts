@@ -25,6 +25,11 @@ import { type ServerConfig } from './config.js';
 import type { PersistedRoomSnapshot, RoomPersistence } from './persist.js';
 import { autoDiscardPlayer, autoResolveTurn } from './room/autoResolve.js';
 import {
+  AuthRateLimiter,
+  formatRetryAfter,
+  secretsEqual,
+} from './room/authRateLimiter.js';
+import {
   applyLobbySettings,
   buildResetLobbyState,
   createNewSeat,
@@ -43,12 +48,14 @@ export class GameRoom {
   private readonly clients = new Set<ClientConn>();
   private readonly socketsByPlayerId = new Map<string, ClientConn>();
   private readonly timers = new RoomTimers();
+  private readonly authLimiter: AuthRateLimiter;
 
   constructor(
     private readonly config: ServerConfig,
     private readonly persistence: RoomPersistence,
     restored?: PersistedRoomSnapshot | null,
   ) {
+    this.authLimiter = new AuthRateLimiter(config);
     if (restored) {
       this.state = restored.state;
       this.state.settings.sbpAllowMaritime = true;
@@ -90,8 +97,9 @@ export class GameRoom {
     await this.persistence.flushNow(this.createSnapshotPayload());
   }
 
-  attachSocket(ws: WebSocket): void {
-    const conn: ClientConn = { ws, playerId: null, lastSeen: Date.now() };
+  attachSocket(ws: WebSocket, ip = 'unknown'): void {
+    const now = Date.now();
+    const conn: ClientConn = { ws, playerId: null, lastSeen: now, ip, connectedAt: now };
     this.clients.add(conn);
 
     ws.on('message', (raw) => {
@@ -126,8 +134,12 @@ export class GameRoom {
   }
 
   sweepHeartbeats(now = Date.now()): void {
+    this.authLimiter.sweep(now);
     for (const conn of this.clients) {
-      if (now - conn.lastSeen > this.config.heartbeatDropMs) {
+      const timedOutIdle = now - conn.lastSeen > this.config.heartbeatDropMs;
+      const timedOutUnauth =
+        !conn.playerId && now - conn.connectedAt > this.config.unauthTimeoutMs;
+      if (timedOutIdle || timedOutUnauth) {
         try {
           conn.ws.terminate();
         } catch {
@@ -388,18 +400,55 @@ export class GameRoom {
     }
   }
 
+  private verifyRoomCodeOrReject(conn: ClientConn, roomCode: string): boolean {
+    const gate = this.authLimiter.checkAllowed(conn.ip);
+    if (!gate.allowed) {
+      this.send(conn.ws, {
+        type: 'authError',
+        reason: `Too many failed attempts. Try again in ${formatRetryAfter(gate.retryAfterSec)}.`,
+      });
+      try {
+        conn.ws.close(4008, 'Rate limited');
+      } catch {
+        // ignore
+      }
+      return false;
+    }
+
+    if (!secretsEqual(roomCode, this.config.roomCode)) {
+      const fail = this.authLimiter.recordFailure(conn.ip);
+      this.send(conn.ws, {
+        type: 'authError',
+        reason: fail.locked
+          ? `Too many failed attempts. Try again in ${formatRetryAfter(fail.retryAfterSec)}.`
+          : 'Invalid room code.',
+      });
+      try {
+        conn.ws.close(4003, 'Invalid room code');
+      } catch {
+        // ignore
+      }
+      return false;
+    }
+
+    this.authLimiter.recordSuccess(conn.ip);
+    return true;
+  }
+
   private handleHello(
     conn: ClientConn,
     msg: Extract<ClientMessage, { type: 'hello' }>,
   ): void {
-    if (msg.roomCode !== this.config.roomCode) {
-      this.send(conn.ws, { type: 'authError', reason: 'Invalid room code.' });
+    if (!this.verifyRoomCodeOrReject(conn, msg.roomCode)) {
       return;
     }
 
     if (msg.playerToken) {
+      const token = msg.playerToken;
       const existingId = Object.keys(this.tokensByPlayerId).find(
-        (pId) => this.tokensByPlayerId[pId] === msg.playerToken && this.state.players[pId],
+        (pId) =>
+          this.state.players[pId] &&
+          secretsEqual(this.tokensByPlayerId[pId], token),
       );
       if (existingId) {
         this.bindConnectionToSeat(conn, existingId);
@@ -435,8 +484,7 @@ export class GameRoom {
     conn: ClientConn,
     msg: Extract<ClientMessage, { type: 'claimSeat' }>,
   ): void {
-    if (msg.roomCode !== this.config.roomCode) {
-      this.send(conn.ws, { type: 'authError', reason: 'Invalid room code.' });
+    if (!this.verifyRoomCodeOrReject(conn, msg.roomCode)) {
       return;
     }
     const target = this.state.players[msg.seatId];
