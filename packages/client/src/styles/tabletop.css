@@ -402,6 +402,21 @@ h3 {
     opacity: 0;
   }
 }
+
+@keyframes discard-card-pop {
+  0% {
+    transform: translateY(14px) scale(0.84) rotate(-4deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.discard-card-enter {
+  animation: discard-card-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
 .flying-card {
   position: absolute;
   top: 0;
