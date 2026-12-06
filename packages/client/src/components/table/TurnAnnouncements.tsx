@@ -1,8 +1,7 @@
 import React from 'react';
 import { ScrollText, Trophy } from 'lucide-react';
 import { RESOURCES, type ClientGameState, type PublicPlayerState } from '@catan/shared';
-import type { BankTradeAnnouncement, LogEntry, TurnPlayerActions } from '../../store/types.js';
-import { COLOR_HEX } from '../../utils/playerColors.js';
+import type { BankTradeAnnouncement, TurnPlayerActions } from '../../store/types.js';
 import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
 import { PlayerColorDot } from '../common/PlayerColorDot.js';
 
@@ -14,7 +13,6 @@ interface TurnAnnouncementsProps {
   bankTradeAnnouncement: BankTradeAnnouncement | null;
   turnCollections: Record<string, Partial<Record<(typeof RESOURCES)[number], number>>>;
   turnActions: Record<string, TurnPlayerActions>;
-  eventFeed: LogEntry[];
 }
 
 const PlayerSummaryRow: React.FC<{ player: PublicPlayerState; text: string }> = ({
@@ -67,7 +65,6 @@ export const TurnAnnouncements: React.FC<TurnAnnouncementsProps> = ({
   bankTradeAnnouncement,
   turnCollections,
   turnActions,
-  eventFeed,
 }) => {
   const collectedEntries = gameState.turnOrder
     .map((pId) => {
@@ -112,11 +109,15 @@ export const TurnAnnouncements: React.FC<TurnAnnouncementsProps> = ({
         : 'Bank'
     : '';
 
-  const recentEvents = eventFeed.slice(-10).reverse();
+  const hasAnyAnnouncement =
+    showTurnReveal ||
+    (!!bankTradeAnnouncement && !!trader) ||
+    hasCollected ||
+    actionEntries.length > 0;
 
   return (
     <section
-      aria-label="Current turn log"
+      aria-label="Current turn announcements"
       style={{
         flex: 1,
         minHeight: 0,
@@ -176,9 +177,15 @@ export const TurnAnnouncements: React.FC<TurnAnnouncementsProps> = ({
           padding: '8px 11px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 7,
+          gap: 8,
         }}
       >
+        {!hasAnyAnnouncement && (
+          <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '2px 0' }}>
+            No turn announcements yet.
+          </div>
+        )}
+
         {showTurnReveal && (
           <div
             style={{
@@ -238,7 +245,7 @@ export const TurnAnnouncements: React.FC<TurnAnnouncementsProps> = ({
         {actionEntries.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <div style={{ fontSize: 10.5, fontWeight: 800, color: '#fde047', letterSpacing: 0.4 }}>
-              BUILT &amp; PLAYED
+              THIS TURN
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               {actionEntries.map(({ playerId, player, summary }) => (
@@ -247,36 +254,6 @@ export const TurnAnnouncements: React.FC<TurnAnnouncementsProps> = ({
             </div>
           </div>
         )}
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div style={{ fontSize: 10.5, fontWeight: 800, color: 'var(--text-muted)', letterSpacing: 0.4 }}>
-            RECENT ACTIVITY
-          </div>
-          {recentEvents.length === 0 ? (
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '2px 0' }}>
-              Waiting for turn activity…
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {recentEvents.map((ev) => (
-                <div
-                  key={ev.id}
-                  style={{
-                    padding: '4px 8px',
-                    borderRadius: 5,
-                    background: 'rgba(0, 0, 0, 0.24)',
-                    borderLeft: `3px solid ${ev.color ? COLOR_HEX[ev.color].fill : '#eab308'}`,
-                    fontSize: 11.5,
-                    lineHeight: 1.35,
-                    color: 'var(--text-main)',
-                  }}
-                >
-                  {ev.text}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
     </section>
   );

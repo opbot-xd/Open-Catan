@@ -1,19 +1,9 @@
 import React from 'react';
 import { RESOURCES, type ClientGameState, type PublicPlayerState } from '@catan/shared';
-import type { BankTradeAnnouncement, LogEntry, TurnPlayerActions } from '../../store/types.js';
+import type { BankTradeAnnouncement, TurnPlayerActions } from '../../store/types.js';
+import { DiceTray2D } from '../dice/DiceTray2D.js';
 import { PlayersHud } from './PlayersHud.js';
 import { TurnAnnouncements } from './TurnAnnouncements.js';
-
-const DiceTray3D = React.lazy(() =>
-  import('../dice/DiceTray3D.js').catch((err) => {
-    const key = 'catan_chunk_reload';
-    if (typeof window !== 'undefined' && !sessionStorage.getItem(key)) {
-      sessionStorage.setItem(key, '1');
-      window.location.reload();
-    }
-    throw err;
-  }),
-);
 
 interface GameLeftSidebarProps {
   gameState: ClientGameState;
@@ -29,7 +19,6 @@ interface GameLeftSidebarProps {
   bankTradeAnnouncement: BankTradeAnnouncement | null;
   turnCollections: Record<string, Partial<Record<(typeof RESOURCES)[number], number>>>;
   turnActions: Record<string, TurnPlayerActions>;
-  eventFeed: LogEntry[];
   canRoll: boolean;
   canPlayKnightPreRoll: boolean;
   hasPendingClaims: boolean;
@@ -49,7 +38,6 @@ export const GameLeftSidebar: React.FC<GameLeftSidebarProps> = ({
   bankTradeAnnouncement,
   turnCollections,
   turnActions,
-  eventFeed,
   canRoll,
   canPlayKnightPreRoll,
   hasPendingClaims,
@@ -76,15 +64,12 @@ export const GameLeftSidebar: React.FC<GameLeftSidebarProps> = ({
       bankTradeAnnouncement={bankTradeAnnouncement}
       turnCollections={turnCollections}
       turnActions={turnActions}
-      eventFeed={eventFeed}
     />
 
-    <React.Suspense fallback={<div style={{ height: 212, flexShrink: 0 }} />}>
-      <DiceTray3D
-        canRoll={canRoll}
-        canPlayKnightPreRoll={canPlayKnightPreRoll}
-        hasPendingClaims={hasPendingClaims}
-      />
-    </React.Suspense>
+    <DiceTray2D
+      canRoll={canRoll}
+      canPlayKnightPreRoll={canPlayKnightPreRoll}
+      hasPendingClaims={hasPendingClaims}
+    />
   </aside>
 );

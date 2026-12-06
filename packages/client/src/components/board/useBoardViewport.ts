@@ -10,6 +10,8 @@ interface UseBoardViewportParams {
   legalEdges: Set<string>;
 }
 
+const DEFAULT_GAME_ZOOM = 1.06 * 1.06;
+
 export function useBoardViewport({
   board,
   previewOnly,
@@ -18,26 +20,6 @@ export function useBoardViewport({
   legalEdges,
 }: UseBoardViewportParams) {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const dragRef = useRef<{
-    active: boolean;
-    startX: number;
-    startY: number;
-    panX: number;
-    panY: number;
-    moved: boolean;
-  }>({
-    active: false,
-    startX: 0,
-    startY: 0,
-    panX: 0,
-    panY: 0,
-    moved: false,
-  });
-  const pinchDistRef = useRef<number | null>(null);
-  const [hoverVertex, setHoverVertex] = useState<string | null>(null);
-  const [hoverEdge, setHoverEdge] = useState<string | null>(null);
 
   const bounds = useMemo(() => {
     let minX = Infinity;
@@ -59,10 +41,34 @@ export function useBoardViewport({
     };
   }, [board]);
 
+  const defaultZoom = previewOnly ? 1 : DEFAULT_GAME_ZOOM;
+  const defaultPanX = previewOnly ? 0 : -Math.round((bounds.w / DEFAULT_GAME_ZOOM) * 0.05);
+
+  const [zoom, setZoom] = useState(defaultZoom);
+  const [pan, setPan] = useState(() => ({ x: defaultPanX, y: 0 }));
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    panX: number;
+    panY: number;
+    moved: boolean;
+  }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    panX: 0,
+    panY: 0,
+    moved: false,
+  });
+  const pinchDistRef = useRef<number | null>(null);
+  const [hoverVertex, setHoverVertex] = useState<string | null>(null);
+  const [hoverEdge, setHoverEdge] = useState<string | null>(null);
+
   const recenter = useCallback(() => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  }, []);
+    setZoom(defaultZoom);
+    setPan({ x: defaultPanX, y: 0 });
+  }, [defaultZoom, defaultPanX]);
 
   const clientToSvgCoords = useCallback(
     (clientX: number, clientY: number) => {

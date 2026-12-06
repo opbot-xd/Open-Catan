@@ -37,7 +37,6 @@ export const GameTable: React.FC = () => {
   const orderRollWinner = useGameStore((s) => s.orderRollWinner);
   const turnCollections = useGameStore((s) => s.turnCollections);
   const turnActions = useGameStore((s) => s.turnActions);
-  const eventFeed = useGameStore((s) => s.eventFeed);
   const bankTradeAnnouncement = useGameStore((s) => s.bankTradeAnnouncement);
   const tradeExchangeAnim = useGameStore((s) => s.tradeExchangeAnim);
   const clearTradeExchangeAnim = useGameStore((s) => s.clearTradeExchangeAnim);
@@ -165,7 +164,6 @@ export const GameTable: React.FC = () => {
         bankTradeAnnouncement={bankTradeAnnouncement}
         turnCollections={turnCollections}
         turnActions={turnActions}
-        eventFeed={eventFeed}
         canRoll={canRoll}
         canPlayKnightPreRoll={canPlayKnightPreRoll}
         hasPendingClaims={(gameState.players[selfId]?.pendingClaimCount ?? 0) > 0}
