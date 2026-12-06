@@ -7,6 +7,7 @@ type SoundKey =
   | 'diceThrow'
   | 'diceBounce'
   | 'diceSettle'
+  | 'diceHot'
   | 'robberSting'
   | 'pieceThunk'
   | 'cardWhoosh'
@@ -81,6 +82,16 @@ function createSounds(): Record<SoundKey, Howl> {
     diceSettle: make(
       synthTone(0.08, (t) => Math.sin(2 * Math.PI * 520 * t) * Math.exp(-t * 35) * 0.3),
       0.3,
+    ),
+    diceHot: make(
+      synthTone(
+        0.22,
+        (t) =>
+          (Math.sin(2 * Math.PI * 587.33 * t) + 0.65 * Math.sin(2 * Math.PI * 880 * t)) *
+          Math.exp(-t * 11) *
+          0.26,
+      ),
+      0.38,
     ),
     robberSting: make(
       synthTone(
@@ -172,6 +183,7 @@ class SoundEngine {
       else if (cue === 'bounce') this.play('diceBounce');
       else if (cue === 'settle') this.play('diceSettle');
       else if (cue === 'seven') this.play('robberSting');
+      else if (cue === 'red') this.play('diceHot');
     });
 
     wsClient.setErrorSoundHook(() => this.play('error'));
