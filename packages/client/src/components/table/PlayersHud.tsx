@@ -50,18 +50,18 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
   }, 0);
 
   return (
-    <div
-      className="wood-panel"
+    <section
+      aria-label="Players and development cards"
       style={{
-        position: 'absolute',
-        top: 12,
-        left: 12,
-        width: 308,
-        padding: '9px 11px',
+        position: 'relative',
+        width: '100%',
+        padding: '10px 11px',
+        borderBottom: '1px solid rgba(212, 168, 92, 0.24)',
         display: 'flex',
         flexDirection: 'column',
         gap: 6,
-        zIndex: 25,
+        flexShrink: 0,
+        maxHeight: '48%',
       }}
     >
       <div
@@ -72,6 +72,7 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
           gap: 6,
           paddingBottom: 4,
           borderBottom: '1px solid rgba(212, 168, 92, 0.22)',
+          flexShrink: 0,
         }}
       >
         <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--parchment)' }}>
@@ -93,7 +94,16 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
         </span>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 5,
+          overflowY: 'auto',
+          minHeight: 0,
+          paddingRight: 2,
+        }}
+      >
         {gameState.turnOrder.map((pId) => {
           const p = gameState.players[pId];
           if (!p) return null;
@@ -543,6 +553,6 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
           onClose={() => setShowUsedDevs(false)}
         />
       )}
-    </div>
+    </section>
   );
 };

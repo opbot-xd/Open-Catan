@@ -68,6 +68,9 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
     el.replaceChildren();
     el.appendChild(renderer.domElement);
 
@@ -350,36 +353,50 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
       : null;
 
   return (
-    <div
-      className="felt-panel"
+    <section
+      aria-label="Dice tray"
       style={{
-        position: 'absolute',
-        left: 12,
-        bottom: 12,
-        padding: 10,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 8,
-        zIndex: 25,
-        borderColor:
-          flashTone === 'seven'
-            ? '#ef4444'
-            : flashTone === 'red'
-              ? '#f59e0b'
-              : undefined,
-        boxShadow:
-          flashTone === 'seven'
-            ? '0 0 22px rgba(239, 68, 68, 0.65)'
-            : flashTone === 'red'
-              ? '0 0 18px rgba(245, 158, 11, 0.5)'
-              : undefined,
+        position: 'relative',
+        width: '100%',
+        flexShrink: 0,
+        padding: '10px 11px',
+        background: 'rgba(14, 10, 7, 0.45)',
       }}
     >
       <div
-        ref={containerRef}
-        style={{ width: 256, height: 146, borderRadius: 8, overflow: 'hidden', position: 'relative' }}
-      />
+        className="felt-panel"
+        style={{
+          position: 'relative',
+          width: '100%',
+          padding: 9,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 8,
+          borderColor:
+            flashTone === 'seven'
+              ? '#ef4444'
+              : flashTone === 'red'
+                ? '#f59e0b'
+                : undefined,
+          boxShadow:
+            flashTone === 'seven'
+              ? '0 0 22px rgba(239, 68, 68, 0.65)'
+              : flashTone === 'red'
+                ? '0 0 18px rgba(245, 158, 11, 0.5)'
+                : undefined,
+        }}
+      >
+        <div
+          ref={containerRef}
+          style={{
+            width: '100%',
+            aspectRatio: '256 / 146',
+            borderRadius: 8,
+            overflow: 'hidden',
+            position: 'relative',
+          }}
+        />
 
       <AnimatePresence>
         {activeDiceAnim && diceVisualSettled && (
@@ -487,7 +504,8 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
           </button>
         )}
       </div>
-    </div>
+      </div>
+    </section>
   );
 });
 

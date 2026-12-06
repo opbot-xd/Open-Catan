@@ -17,22 +17,10 @@ import { StealModal } from './modals/StealModal.js';
 import { DisconnectBanner } from './table/DisconnectBanner.js';
 import { FullscreenPromptOverlay } from './table/FullscreenPromptOverlay.js';
 import { GameDock } from './table/GameDock.js';
+import { GameLeftSidebar } from './table/GameLeftSidebar.js';
 import { PhaseBanners } from './table/PhaseBanners.js';
-import { PlayersHud } from './table/PlayersHud.js';
 import { StealRevealBanner } from './table/StealRevealBanner.js';
 import { TradeAnimationOverlay } from './table/TradeAnimationOverlay.js';
-import { TurnAnnouncements } from './table/TurnAnnouncements.js';
-
-const DiceTray3D = React.lazy(() =>
-  import('./dice/DiceTray3D.js').catch((err) => {
-    const key = 'catan_chunk_reload';
-    if (typeof window !== 'undefined' && !sessionStorage.getItem(key)) {
-      sessionStorage.setItem(key, '1');
-      window.location.reload();
-    }
-    throw err;
-  }),
-);
 
 export const GameTable: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
@@ -49,8 +37,8 @@ export const GameTable: React.FC = () => {
   const orderRollWinner = useGameStore((s) => s.orderRollWinner);
   const turnCollections = useGameStore((s) => s.turnCollections);
   const turnActions = useGameStore((s) => s.turnActions);
+  const eventFeed = useGameStore((s) => s.eventFeed);
   const bankTradeAnnouncement = useGameStore((s) => s.bankTradeAnnouncement);
-  const clearBankTradeAnnouncement = useGameStore((s) => s.clearBankTradeAnnouncement);
   const tradeExchangeAnim = useGameStore((s) => s.tradeExchangeAnim);
   const clearTradeExchangeAnim = useGameStore((s) => s.clearTradeExchangeAnim);
   const tradeOfferBanner = useGameStore((s) => s.tradeOfferBanner);
@@ -91,12 +79,6 @@ export const GameTable: React.FC = () => {
     const t = window.setTimeout(() => clearStealReveal(), isParty ? 5500 : 4000);
     return () => window.clearTimeout(t);
   }, [stealReveal, selfId, clearStealReveal]);
-
-  useEffect(() => {
-    if (!bankTradeAnnouncement) return;
-    const t = window.setTimeout(() => clearBankTradeAnnouncement(), 4500);
-    return () => window.clearTimeout(t);
-  }, [bankTradeAnnouncement, clearBankTradeAnnouncement]);
 
   useEffect(() => {
     if (!tradeExchangeAnim) return;
@@ -169,6 +151,26 @@ export const GameTable: React.FC = () => {
       <DevCardModals gameState={gameState} />
       <GameOverModal gameState={gameState} />
 
+      <GameLeftSidebar
+        gameState={gameState}
+        selfId={selfId}
+        activeId={activeId}
+        activePlayer={activePlayer}
+        isMe={isMe}
+        myTotalVP={myTotalVP}
+        remainingSec={remainingSec}
+        showTurnReveal={showTurnReveal}
+        orderRollWinner={orderRollWinner}
+        diceVisualSettled={diceVisualSettled}
+        bankTradeAnnouncement={bankTradeAnnouncement}
+        turnCollections={turnCollections}
+        turnActions={turnActions}
+        eventFeed={eventFeed}
+        canRoll={canRoll}
+        canPlayKnightPreRoll={canPlayKnightPreRoll}
+        hasPendingClaims={(gameState.players[selfId]?.pendingClaimCount ?? 0) > 0}
+      />
+
       {/* Full-Height Interactive Board */}
       <section className="game-board-area" aria-label="Catan game board">
         <CatanBoard gameState={gameState} selfId={selfId} />
@@ -178,16 +180,6 @@ export const GameTable: React.FC = () => {
           activeId={activeId}
           activeDisconnectedSec={activeDisconnectedSec}
           now={now}
-        />
-
-        <PlayersHud
-          gameState={gameState}
-          selfId={selfId}
-          activeId={activeId}
-          activePlayer={activePlayer}
-          isMe={isMe}
-          myTotalVP={myTotalVP}
-          remainingSec={remainingSec}
         />
 
         <PhaseBanners
@@ -211,30 +203,11 @@ export const GameTable: React.FC = () => {
           />
         )}
 
-        <TurnAnnouncements
-          gameState={gameState}
-          showTurnReveal={showTurnReveal}
-          orderRollWinner={orderRollWinner}
-          diceVisualSettled={diceVisualSettled}
-          bankTradeAnnouncement={bankTradeAnnouncement}
-          turnCollections={turnCollections}
-          turnActions={turnActions}
-        />
-
         <TradeAnimationOverlay
           gameState={gameState}
           tradeExchangeAnim={tradeExchangeAnim}
           tradeOfferBanner={tradeOfferBanner}
         />
-
-        {/* Left-bottom 3D Dice Tray (lazy-loaded) */}
-        <React.Suspense fallback={null}>
-          <DiceTray3D
-            canRoll={canRoll}
-            canPlayKnightPreRoll={canPlayKnightPreRoll}
-            hasPendingClaims={(gameState.players[selfId]?.pendingClaimCount ?? 0) > 0}
-          />
-        </React.Suspense>
 
         <FullscreenPromptOverlay
           isFullscreen={isFullscreen}
