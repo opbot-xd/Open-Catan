@@ -54,12 +54,12 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 50);
-    camera.position.set(0, 6.2, 0.45);
+    camera.position.set(0, 4.9, 2.55);
     camera.lookAt(0, 0.35, 0);
 
-    scene.add(new THREE.AmbientLight(0xffffff, 0.9));
-    const dir = new THREE.DirectionalLight(0xfff1d6, 1.05);
-    dir.position.set(2.5, 9, 2.5);
+    scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+    const dir = new THREE.DirectionalLight(0xfff1d6, 1.1);
+    dir.position.set(3, 8, 4);
     scene.add(dir);
 
     const geo = new THREE.BoxGeometry(1.12, 1.12, 1.12);
@@ -76,7 +76,6 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
       geo.dispose();
       renderer.dispose();
       sceneRef.current = null;
-      lastRollIdRef.current = null;
     };
   }, []);
 
@@ -128,36 +127,34 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
     }
 
     emitDiceSound('throw');
-    const startTime = performance.now();
-    let prevIdx = -1;
+    let frameIdx = 0;
     let raf = 0;
+    const bounceSet = new Set(bounceFrames);
 
-    const stepAnim = (now: number) => {
+    const stepAnim = () => {
       if (!sceneRef.current) return;
-      const nextIdx = Math.min(
-        Math.floor(((now - startTime) / 1000) * 60),
-        frames.length - 1,
-      );
+      const f = frames[Math.min(frameIdx, frames.length - 1)];
+      ctx.die1.position.set(...f.p1);
+      ctx.die1.quaternion.set(...f.q1);
+      ctx.die2.position.set(...f.p2);
+      ctx.die2.quaternion.set(...f.q2);
 
-      for (const bf of bounceFrames) {
-        if (bf > prevIdx && bf <= nextIdx) {
-          emitDiceSound('bounce');
-        }
+      // Subtle camera micro-shake on bounce
+      if (bounceSet.has(frameIdx)) {
+        emitDiceSound('bounce');
+        ctx.camera.position.x = (Math.random() - 0.5) * 0.14;
+      } else {
+        ctx.camera.position.x *= 0.8;
       }
 
-      if (nextIdx !== prevIdx) {
-        const f = frames[nextIdx];
-        ctx.die1.position.set(...f.p1);
-        ctx.die1.quaternion.set(...f.q1);
-        ctx.die2.position.set(...f.p2);
-        ctx.die2.quaternion.set(...f.q2);
-        ctx.renderer.render(ctx.scene, ctx.camera);
-        prevIdx = nextIdx;
-      }
+      ctx.renderer.render(ctx.scene, ctx.camera);
+      frameIdx++;
 
-      if (nextIdx < frames.length - 1) {
+      if (frameIdx < frames.length) {
         raf = requestAnimationFrame(stepAnim);
       } else {
+        ctx.camera.position.x = 0;
+        ctx.renderer.render(ctx.scene, ctx.camera);
         markDiceSettled();
         emitDiceSound('settle');
         if (roll.total === 7) {
