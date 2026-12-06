@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Dices, Swords } from 'lucide-react';
 import * as THREE from 'three';
 import type { DiceRollInfo } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
@@ -45,7 +46,7 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    el.innerHTML = '';
+    el.replaceChildren();
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -214,7 +215,7 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
             top: 8,
             right: 8,
             padding: '2px 8px',
-            borderRadius: 999,
+            borderRadius: 6,
             background:
               activeDiceAnim.total === 7
                 ? '#991b1b'
@@ -233,9 +234,15 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
 
       <div style={{ display: 'flex', gap: 6, width: '100%' }}>
         <button
-          className={`btn btn-primary ${canRoll ? 'pulse-glow' : ''}`}
+          type="button"
+          className={`btn ${canRoll ? 'btn-primary' : ''}`}
           disabled={!canRoll}
-          style={{ flex: 1, fontSize: 13, padding: '8px 12px' }}
+          style={{
+            flex: 1,
+            fontSize: 13,
+            padding: '8px 12px',
+            boxShadow: canRoll ? '0 0 0 1px rgba(253, 224, 71, 0.7), 0 4px 12px rgba(0,0,0,0.45)' : undefined,
+          }}
           onMouseDown={() => {
             if (canRoll && uiSettings.holdToShakeDice) setHolding(true);
           }}
@@ -250,17 +257,20 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
           }}
           title="Shortcut: Space"
         >
-          {canRoll ? (holding ? 'Release to Throw!' : '🎲 Roll Dice') : 'Dice Tray'}
+          <Dices size={15} aria-hidden="true" />
+          <span>{canRoll ? (holding ? 'Release to Throw!' : 'Roll Dice') : 'Dice Tray'}</span>
         </button>
 
         {canPlayKnightPreRoll && (
           <button
+            type="button"
             className="btn"
             style={{ fontSize: 12, padding: '6px 10px', borderColor: '#f87171' }}
             onClick={() => wsClient.sendAction({ type: 'playKnight' })}
             title="Play a Knight before rolling"
           >
-            ⚔️ Knight
+            <Swords size={13} color="#fca5a5" aria-hidden="true" />
+            <span>Knight</span>
           </button>
         )}
       </div>

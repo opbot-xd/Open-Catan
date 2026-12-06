@@ -51,6 +51,7 @@ export const ChatPanel: React.FC = () => {
             key={em}
             type="button"
             className="btn"
+            aria-label={`Send ${em} reaction`}
             style={{ padding: '4px 8px', fontSize: 14 }}
             onClick={() => wsClient.send({ type: 'emoji', emoji: em })}
           >
@@ -79,6 +80,7 @@ export const ChatPanel: React.FC = () => {
       <form onSubmit={submit} style={{ display: 'flex', gap: 6 }}>
         <input
           className="input"
+          aria-label="Message table"
           style={{ flex: 1, padding: '6px 8px', fontSize: 12 }}
           value={text}
           maxLength={300}

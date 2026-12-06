@@ -1,7 +1,8 @@
 import React from 'react';
+import { RotateCcw, Trophy } from 'lucide-react';
 import { RESOURCES, type ClientGameState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
-import { COLOR_HEX } from '../../utils/playerColors.js';
+import { PlayerColorDot } from '../common/PlayerColorDot.js';
 
 interface GameOverModalProps {
   gameState: ClientGameState;
@@ -70,6 +71,9 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState }) => {
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="gameover-modal-title"
         className="wood-panel"
         style={{
           width: '100%',
@@ -81,8 +85,10 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState }) => {
         }}
       >
         <div style={{ textAlign: 'center', marginBottom: 16 }}>
-          <div style={{ fontSize: 32 }}>🏆</div>
-          <h2 style={{ margin: '4px 0', fontSize: 24, color: 'var(--gold-bright)' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 4 }}>
+            <Trophy size={32} color="var(--gold-bright)" aria-hidden="true" />
+          </div>
+          <h2 id="gameover-modal-title" style={{ margin: '4px 0', fontSize: 24, color: 'var(--gold-bright)' }}>
             {winner?.name ?? 'Winner'} Wins!
           </h2>
           <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
@@ -91,46 +97,41 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState }) => {
           </div>
         </div>
 
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginBottom: 18 }}>
-          <thead>
-            <tr style={{ borderBottom: '1px solid rgba(212,168,92,0.3)', textAlign: 'left', color: 'var(--text-muted)' }}>
-              <th style={{ padding: '6px 4px' }}>Player</th>
-              <th>Settl.</th>
-              <th>Cities</th>
-              <th>LR</th>
-              <th>LA</th>
-              <th>VP Cards</th>
-              <th>Total VP</th>
-              <th>Res. Prod</th>
-              <th>Robbed</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ p, sets, cities, lr, la, vpCards, total, produced }) => (
-              <tr key={p.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                <td style={{ padding: '8px 4px', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
-                  <span
-                    style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: '50%',
-                      background: COLOR_HEX[p.color].fill,
-                    }}
-                  />
-                  {p.name}
-                </td>
-                <td>{sets}</td>
-                <td>{cities}</td>
-                <td>{lr}</td>
-                <td>{la}</td>
-                <td>{vpCards}</td>
-                <td style={{ fontWeight: 800, color: '#fde047' }}>{total}</td>
-                <td>{produced}</td>
-                <td>{gameState.stats.robberHits[p.id] ?? 0}</td>
+        <div style={{ overflowX: 'auto', marginBottom: 18 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid rgba(212,168,92,0.3)', textAlign: 'left', color: 'var(--text-muted)' }}>
+                <th scope="col" style={{ padding: '6px 4px' }}>Player</th>
+                <th scope="col">Settl.</th>
+                <th scope="col">Cities</th>
+                <th scope="col">LR</th>
+                <th scope="col">LA</th>
+                <th scope="col">VP Cards</th>
+                <th scope="col">Total VP</th>
+                <th scope="col">Res. Prod</th>
+                <th scope="col">Robbed</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map(({ p, sets, cities, lr, la, vpCards, total, produced }) => (
+                <tr key={p.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                  <td style={{ padding: '8px 4px', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                    <PlayerColorDot color={p.color} size={10} />
+                    <span>{p.name}</span>
+                  </td>
+                  <td>{sets}</td>
+                  <td>{cities}</td>
+                  <td>{lr}</td>
+                  <td>{la}</td>
+                  <td>{vpCards}</td>
+                  <td style={{ fontWeight: 800, color: '#fde047' }}>{total}</td>
+                  <td>{produced}</td>
+                  <td>{gameState.stats.robberHits[p.id] ?? 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
         {/* Dice Roll Histogram & Summary */}
         <div
@@ -242,11 +243,13 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState }) => {
         </div>
 
         <button
+          type="button"
           className="btn btn-primary"
           style={{ width: '100%', padding: '10px 16px', fontSize: 15 }}
           onClick={() => wsClient.send({ type: 'rematch' })}
         >
-          🔄 Play Rematch (Same Seats, New Board)
+          <RotateCcw size={16} aria-hidden="true" />
+          <span>Play Rematch (Same Seats, New Board)</span>
         </button>
       </div>
     </div>

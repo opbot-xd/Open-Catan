@@ -1,4 +1,5 @@
 import React from 'react';
+import { Trophy } from 'lucide-react';
 import { RESOURCES, type ClientGameState, type PublicPlayerState } from '@catan/shared';
 import type { BankTradeAnnouncement, TurnPlayerActions } from '../../store/types.js';
 import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
@@ -24,7 +25,7 @@ const PlayerSummaryPill: React.FC<{ player: PublicPlayerState; text: string }> =
       alignItems: 'center',
       gap: 5,
       padding: '2px 8px',
-      borderRadius: 999,
+      borderRadius: 6,
       background: 'rgba(0, 0, 0, 0.3)',
       border: '1px solid rgba(255, 255, 255, 0.12)',
     }}
@@ -47,6 +48,8 @@ export const TurnAnnouncements: React.FC<TurnAnnouncementsProps> = ({
   if (showTurnReveal) {
     return (
       <div
+        role="status"
+        aria-live="polite"
         className="wood-panel"
         style={{
           position: 'absolute',
@@ -57,11 +60,17 @@ export const TurnAnnouncements: React.FC<TurnAnnouncementsProps> = ({
           fontSize: 14,
           fontWeight: 700,
           borderColor: 'var(--gold)',
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
         }}
       >
-        {orderRollWinner
-          ? `🏆 ${gameState.players[orderRollWinner.winnerId]?.name ?? 'Player'} won the roll-off (${orderRollWinner.total})! Turn Order: ${gameState.turnOrder.map((id) => gameState.players[id]?.name).join(' → ')}`
-          : `Turn Order: ${gameState.turnOrder.map((id) => gameState.players[id]?.name).join(' → ')}`}
+        {orderRollWinner && <Trophy size={16} color="var(--gold-bright)" aria-hidden="true" />}
+        <span>
+          {orderRollWinner
+            ? `${gameState.players[orderRollWinner.winnerId]?.name ?? 'Player'} won the roll-off (${orderRollWinner.total})! Turn Order: ${gameState.turnOrder.map((id) => gameState.players[id]?.name).join(' → ')}`
+            : `Turn Order: ${gameState.turnOrder.map((id) => gameState.players[id]?.name).join(' → ')}`}
+        </span>
       </div>
     );
   }
@@ -123,6 +132,8 @@ export const TurnAnnouncements: React.FC<TurnAnnouncementsProps> = ({
 
   return (
     <div
+      role="status"
+      aria-live="polite"
       style={{
         position: 'absolute',
         bottom: 12,

@@ -29,7 +29,7 @@ export const LobbyDevDeckPanel: React.FC = () => (
           fontSize: 11,
           fontWeight: 700,
           padding: '2px 8px',
-          borderRadius: 999,
+          borderRadius: 5,
           background: 'rgba(234, 179, 8, 0.14)',
           border: '1px solid rgba(234, 179, 8, 0.35)',
           color: '#fde047',

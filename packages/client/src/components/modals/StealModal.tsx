@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ClientGameState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
-import { COLOR_HEX } from '../../utils/playerColors.js';
+import { PlayerColorDot } from '../common/PlayerColorDot.js';
 
 interface StealModalProps {
   gameState: ClientGameState;
@@ -10,6 +10,8 @@ interface StealModalProps {
 export const StealModal: React.FC<StealModalProps> = ({ gameState }) => {
   return (
     <div
+      role="dialog"
+      aria-labelledby="steal-modal-title"
       className="wood-panel"
       style={{
         position: 'absolute',
@@ -25,30 +27,22 @@ export const StealModal: React.FC<StealModalProps> = ({ gameState }) => {
         gap: 10,
       }}
     >
-      <div style={{ fontWeight: 700, fontSize: 14, color: '#fecaca' }}>
+      <div id="steal-modal-title" style={{ fontWeight: 700, fontSize: 14, color: '#fecaca' }}>
         Pick a player to steal 1 random card from:
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {gameState.robberCandidates.map((cId) => {
           const p = gameState.players[cId];
           if (!p) return null;
-          const pal = COLOR_HEX[p.color];
           return (
             <button
               key={cId}
+              type="button"
               className="btn"
               onClick={() => wsClient.sendAction({ type: 'stealCard', victimId: cId })}
             >
-              <span
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: '50%',
-                  background: pal.fill,
-                  border: `1px solid ${pal.stroke}`,
-                }}
-              />
-              {p.name}
+              <PlayerColorDot color={p.color} size={10} />
+              <span>{p.name}</span>
             </button>
           );
         })}

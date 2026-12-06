@@ -86,7 +86,7 @@ export function formatEventToText(
     case 'turnStarted':
       return { text: `Turn ${ev.turnNumber}: ${name(ev.playerId)}'s turn.`, color: color(ev.playerId) };
     case 'gameWon':
-      return { text: `🏆 ${name(ev.winnerId)} won the game!`, color: color(ev.winnerId) };
+      return { text: `${name(ev.winnerId)} won the game!`, color: color(ev.winnerId) };
     default:
       return null;
   }

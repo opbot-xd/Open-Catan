@@ -1,5 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
+import { ArrowRight, Castle, Home, Route, ScrollText } from 'lucide-react';
 import {
   BUILDING_COSTS,
   clientStateToRuleState,
@@ -201,40 +202,51 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
       {/* Build Buttons */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
         <button
+          type="button"
+          aria-pressed={buildMode === 'road'}
           className={`btn ${buildMode === 'road' ? 'btn-primary' : ''}`}
           style={{ padding: '7px 8px', fontSize: 12.5 }}
           disabled={!!roadReason}
           title={roadReason || 'Build Road (1 Wood, 1 Brick)'}
           onClick={() => setBuildMode(buildMode === 'road' ? 'none' : 'road')}
         >
-          🛣️ Road ({remRoads})
+          <Route size={13} aria-hidden="true" />
+          <span>Road ({remRoads})</span>
         </button>
         <button
+          type="button"
+          aria-pressed={buildMode === 'settlement'}
           className={`btn ${buildMode === 'settlement' ? 'btn-primary' : ''}`}
           style={{ padding: '7px 8px', fontSize: 12.5 }}
           disabled={!!setReason}
           title={setReason || 'Build Settlement (1 Wood, 1 Brick, 1 Sheep, 1 Grain)'}
           onClick={() => setBuildMode(buildMode === 'settlement' ? 'none' : 'settlement')}
         >
-          🏠 Settle ({remSets})
+          <Home size={13} aria-hidden="true" />
+          <span>Settle ({remSets})</span>
         </button>
         <button
+          type="button"
+          aria-pressed={buildMode === 'city'}
           className={`btn ${buildMode === 'city' ? 'btn-primary' : ''}`}
           style={{ padding: '7px 8px', fontSize: 12.5 }}
           disabled={!!cityReason}
           title={cityReason || 'Upgrade to City (3 Ore, 2 Grain)'}
           onClick={() => setBuildMode(buildMode === 'city' ? 'none' : 'city')}
         >
-          🏰 City ({remCities})
+          <Castle size={13} aria-hidden="true" />
+          <span>City ({remCities})</span>
         </button>
         <button
+          type="button"
           className="btn"
           style={{ padding: '7px 8px', fontSize: 12.5 }}
           disabled={!!devReason}
           title={devReason || 'Buy Dev Card (1 Ore, 1 Sheep, 1 Grain) — Shortcut: D'}
           onClick={() => wsClient.sendAction({ type: 'buyDevCard' })}
         >
-          📜 Dev Card
+          <ScrollText size={13} aria-hidden="true" />
+          <span>Dev Card</span>
         </button>
       </div>
 
@@ -243,22 +255,26 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
         <div style={{ display: 'flex', gap: 6 }}>
           {isMyMain && (
             <button
+              type="button"
               className="btn btn-success"
               style={{ flex: 1, padding: '8px 10px', fontSize: 13 }}
               onClick={() => wsClient.sendAction({ type: 'endTurn' })}
               title="Shortcut: Space"
             >
-              End Turn →
+              <span>End Turn</span>
+              <ArrowRight size={14} aria-hidden="true" />
             </button>
           )}
           {isMySbp && (
             <button
+              type="button"
               className="btn btn-primary"
               style={{ flex: 1, padding: '8px 10px', fontSize: 13 }}
               onClick={() => wsClient.sendAction({ type: 'passSbp' })}
               title="Shortcut: Space"
             >
-              Pass SBP →
+              <span>Pass SBP</span>
+              <ArrowRight size={14} aria-hidden="true" />
             </button>
           )}
         </div>

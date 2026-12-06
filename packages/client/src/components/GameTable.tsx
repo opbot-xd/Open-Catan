@@ -164,13 +164,13 @@ export const GameTable: React.FC = () => {
   }
 
   return (
-    <div className="game-shell">
+    <main className="game-shell">
       <FlyingCardsLayer />
       <DevCardModals gameState={gameState} />
       <GameOverModal gameState={gameState} />
 
       {/* Full-Height Interactive Board */}
-      <div className="game-board-area">
+      <section className="game-board-area" aria-label="Catan game board">
         <CatanBoard gameState={gameState} selfId={selfId} />
 
         <DisconnectBanner
@@ -241,7 +241,7 @@ export const GameTable: React.FC = () => {
           fsPromptHandled={fsPromptHandled}
           onDismiss={() => setFsPromptHandled(true)}
         />
-      </div>
+      </section>
 
       <GameDock
         gameState={gameState}
@@ -260,6 +260,6 @@ export const GameTable: React.FC = () => {
       {myDiscardRequired > 0 && self && (
         <DiscardModal required={myDiscardRequired} hand={self.resources} />
       )}
-    </div>
+    </main>
   );
 };

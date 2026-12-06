@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Anchor, ArrowRight, Check, Landmark } from 'lucide-react';
 import {
   clientStateToRuleState,
   getActivePlayerId,
@@ -98,13 +99,17 @@ export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, self
                   fontSize: 12,
                   fontWeight: 700,
                   padding: '3px 9px',
-                  borderRadius: 999,
+                  borderRadius: 5,
                   background: 'rgba(234, 179, 8, 0.2)',
                   border: '1px solid #eab308',
                   color: '#fde047',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
                 }}
               >
-                2:1 {RESOURCE_LABEL[r]} Port
+                <Anchor size={11} aria-hidden="true" />
+                <span>2:1 {RESOURCE_LABEL[r]} Port</span>
               </span>
             ))}
             {ownedPortsSummary.generic && (
@@ -113,13 +118,17 @@ export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, self
                   fontSize: 12,
                   fontWeight: 700,
                   padding: '3px 9px',
-                  borderRadius: 999,
+                  borderRadius: 5,
                   background: 'rgba(234, 179, 8, 0.2)',
                   border: '1px solid #eab308',
                   color: '#fde047',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
                 }}
               >
-                3:1 Any Port
+                <Anchor size={11} aria-hidden="true" />
+                <span>3:1 Any Port</span>
               </span>
             )}
             <span
@@ -127,13 +136,17 @@ export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, self
                 fontSize: 12,
                 fontWeight: 600,
                 padding: '3px 9px',
-                borderRadius: 999,
+                borderRadius: 5,
                 background: 'rgba(255,255,255,0.08)',
                 border: '1px solid rgba(255,255,255,0.14)',
                 color: 'var(--text-muted)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
               }}
             >
-              4:1 Bank
+              <Landmark size={11} aria-hidden="true" />
+              <span>4:1 Bank</span>
             </span>
           </div>
 
@@ -141,6 +154,7 @@ export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, self
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', opacity: canMaritime ? 1 : 0.45 }}>
             <select
               className="input"
+              aria-label="Resource to give to bank"
               style={{ flex: 1, fontSize: 13.5, padding: '8px 10px' }}
               disabled={!canMaritime}
               value={marGive}
@@ -152,9 +166,10 @@ export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, self
                 </option>
               ))}
             </select>
-            <span style={{ fontSize: 16, fontWeight: 700 }}>→</span>
+            <ArrowRight size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
             <select
               className="input"
+              aria-label="Resource to receive from bank"
               style={{ flex: 1, fontSize: 13.5, padding: '8px 10px' }}
               disabled={!canMaritime}
               value={marGet}
@@ -169,7 +184,11 @@ export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, self
           </div>
 
           {/* Selectable Trade Ratios */}
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', opacity: canMaritime ? 1 : 0.45 }}>
+          <div
+            role="group"
+            aria-label="Maritime trade rate"
+            style={{ display: 'flex', gap: 6, flexWrap: 'wrap', opacity: canMaritime ? 1 : 0.45 }}
+          >
             {currentRates.map((rate) => {
               const active = effectiveRate === rate;
               const affordable = self.resources[marGive] >= rate;
@@ -178,6 +197,7 @@ export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, self
                   key={rate}
                   type="button"
                   disabled={!canMaritime}
+                  aria-pressed={active}
                   className={`btn ${canMaritime && active ? 'btn-primary' : ''}`}
                   style={{
                     flex: 1,
@@ -187,13 +207,17 @@ export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, self
                   }}
                   onClick={() => setSelectedRate(rate)}
                 >
-                  {rate}:1 {rate === 2 ? 'Port' : rate === 3 ? '3:1 Port' : 'Bank'}
+                  {active && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
+                  <span>
+                    {rate}:1 {rate === 2 ? 'Port' : rate === 3 ? '3:1 Port' : 'Bank'}
+                  </span>
                 </button>
               );
             })}
           </div>
 
           <button
+            type="button"
             className="btn btn-primary"
             style={{ padding: '10px 14px', fontSize: 14 }}
             disabled={

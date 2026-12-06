@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
+import { Check } from 'lucide-react';
 import { assetManager } from '../assets/assetManager.js';
 import { wsClient } from '../net/wsClient.js';
 import { useGameStore } from '../store/gameStore.js';
 import { requestAppFullscreen } from '../utils/fullscreen.js';
-import { COLOR_HEX } from '../utils/playerColors.js';
+import { PlayerColorDot } from './common/PlayerColorDot.js';
 
 export const GateScreen: React.FC = () => {
   const [roomCode, setRoomCode] = useState(() => wsClient.getSavedRoomCode());
@@ -29,7 +30,7 @@ export const GateScreen: React.FC = () => {
   };
 
   return (
-    <div
+    <main
       style={{
         height: '100%',
         display: 'flex',
@@ -59,6 +60,8 @@ export const GateScreen: React.FC = () => {
             <input
               className="input"
               type="password"
+              autoComplete="off"
+              aria-invalid={!!authError}
               value={roomCode}
               onChange={(e) => setRoomCode(e.target.value)}
               placeholder="Enter room code..."
@@ -78,6 +81,7 @@ export const GateScreen: React.FC = () => {
 
           {authError && (
             <div
+              role="alert"
               style={{
                 background: 'rgba(127, 29, 29, 0.6)',
                 border: '1px solid #ef4444',
@@ -116,38 +120,44 @@ export const GateScreen: React.FC = () => {
             <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold-bright)' }}>
               Lost your browser session? Reclaim a disconnected seat:
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {disconnectedSeats.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className="btn"
-                  onClick={() => setClaimSeatId(s.id)}
-                  style={{
-                    borderColor: claimSeatId === s.id ? 'var(--gold)' : undefined,
-                    background: claimSeatId === s.id ? 'rgba(234, 179, 8, 0.2)' : undefined,
-                  }}
-                >
-                  <span
+            <div
+              role="group"
+              aria-label="Disconnected seats"
+              style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}
+            >
+              {disconnectedSeats.map((s) => {
+                const selected = claimSeatId === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className="btn"
+                    aria-pressed={selected}
+                    onClick={() => setClaimSeatId(s.id)}
                     style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: '50%',
-                      background: COLOR_HEX[s.color].fill,
+                      borderColor: selected ? 'var(--gold)' : undefined,
+                      background: selected ? 'rgba(234, 179, 8, 0.2)' : undefined,
                     }}
-                  />
-                  {s.name}
-                </button>
-              ))}
+                  >
+                    <PlayerColorDot color={s.color} size={10} />
+                    <span>{s.name}</span>
+                    {selected && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
+                  </button>
+                );
+              })}
             </div>
             {claimSeatId && (
               <>
-                <input
-                  className="input"
-                  value={claimName}
-                  onChange={(e) => setClaimName(e.target.value)}
-                  placeholder="Type that seat's exact name to verify"
-                />
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
+                  <span>Verify Seat Name</span>
+                  <input
+                    className="input"
+                    aria-label="Verify disconnected seat name"
+                    value={claimName}
+                    onChange={(e) => setClaimName(e.target.value)}
+                    placeholder="Type that seat's exact name to verify"
+                  />
+                </label>
                 <button className="btn btn-success" type="submit">
                   Reclaim Seat
                 </button>
@@ -156,6 +166,6 @@ export const GateScreen: React.FC = () => {
           </form>
         )}
       </div>
-    </div>
+    </main>
   );
 };

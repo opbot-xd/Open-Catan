@@ -4,7 +4,7 @@
   --wood-light: #352519;
   --felt-green: #163b2a;
   --felt-border: #2b5e44;
-  --panel-bg: rgba(26, 19, 14, 0.92);
+  --panel-bg: rgba(24, 17, 12, 0.96);
   --panel-border: rgba(212, 168, 92, 0.25);
   --parchment: #f5e9d0;
   --text-main: #f3ead8;
@@ -27,7 +27,7 @@
 
   --font-body: 'Alegreya', Georgia, 'Times New Roman', serif;
   --font-heading: 'Cinzel', Georgia, 'Times New Roman', serif;
-  --font-royal: 'Pirata One', 'Cinzel', Georgia, serif;
+  --font-royal: var(--font-heading);
 }
 
 .high-contrast {
@@ -82,7 +82,7 @@ textarea:focus-visible {
 
 h1, h2 {
   font-family: var(--font-royal);
-  font-weight: 400;
+  font-weight: 700;
   letter-spacing: 0.04em;
 }
 
@@ -109,7 +109,6 @@ h3 {
   border: 1px solid var(--panel-border);
   border-radius: 12px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(8px);
 }
 
 .felt-panel {
@@ -133,7 +132,7 @@ h3 {
   font-size: 13px;
   letter-spacing: 0.015em;
   cursor: pointer;
-  transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+  transition: transform 0.08s ease, background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
   user-select: none;
 }
 .btn:hover:not(:disabled) {
@@ -141,7 +140,7 @@ h3 {
   border-color: rgba(234, 179, 8, 0.5);
 }
 .btn:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: translateY(1px);
 }
 .btn:disabled {
   opacity: 0.45;
@@ -308,14 +307,6 @@ h3 {
   .lobby-board-preview {
     min-height: 460px;
   }
-}
-
-@keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.6); }
-  50% { box-shadow: 0 0 18px 4px rgba(250, 204, 21, 0.8); }
-}
-.pulse-glow {
-  animation: pulseGlow 1.5s infinite ease-in-out;
 }
 
 @keyframes boardShake {

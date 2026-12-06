@@ -1,4 +1,5 @@
 import React from 'react';
+import { Check } from 'lucide-react';
 import type { PublicPlayerState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
 import { requestAppFullscreen } from '../../utils/fullscreen.js';
@@ -18,9 +19,10 @@ export const LobbyActionFooter: React.FC<LobbyActionFooterProps> = ({
   minPlayers,
   canStart,
 }) => (
-  <div className="wood-panel" style={{ padding: 10 }}>
+  <footer className="wood-panel" style={{ padding: 10 }}>
     {isHost ? (
       <button
+        type="button"
         className="btn btn-primary"
         disabled={!canStart}
         onClick={() => {
@@ -45,12 +47,18 @@ export const LobbyActionFooter: React.FC<LobbyActionFooterProps> = ({
               color: '#86efac',
               textAlign: 'center',
               marginBottom: 6,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 5,
             }}
           >
-            ✓ Ready — Waiting for Host to start…
+            <Check size={13} strokeWidth={2.75} aria-hidden="true" />
+            <span>Ready — Waiting for Host to start…</span>
           </div>
         )}
         <button
+          type="button"
           className={`btn ${self.ready ? 'btn-danger' : 'btn-success'}`}
           onClick={() => {
             if (!self.ready) requestAppFullscreen();
@@ -62,5 +70,5 @@ export const LobbyActionFooter: React.FC<LobbyActionFooterProps> = ({
         </button>
       </div>
     ) : null}
-  </div>
+  </footer>
 );

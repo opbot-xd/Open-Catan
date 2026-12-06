@@ -1,4 +1,5 @@
 import React from 'react';
+import { Lock, ShieldAlert, X } from 'lucide-react';
 import type { ClientGameState } from '@catan/shared';
 import { assetManager } from '../../assets/assetManager.js';
 import type { StealReveal } from '../../store/types.js';
@@ -27,6 +28,8 @@ export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
   if (showCard && res) {
     return (
       <div
+        role="status"
+        aria-live="polite"
         className="wood-panel"
         style={{
           position: 'absolute',
@@ -62,7 +65,7 @@ export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
               top: -6,
               right: -6,
               padding: '1px 6px',
-              borderRadius: 999,
+              borderRadius: 4,
               fontSize: 11,
               fontWeight: 800,
               color: '#fff',
@@ -85,26 +88,38 @@ export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
               ? `You snatched 1 ${RESOURCE_LABEL[res]} from ${victimName}!`
               : `${thiefName} snatched 1 ${RESOURCE_LABEL[res]} from you!`}
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
-            🔒 Only visible to you and {isThief ? victimName : thiefName}
+          <div
+            style={{
+              fontSize: 11.5,
+              color: 'var(--text-muted)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+            }}
+          >
+            <Lock size={11} aria-hidden="true" />
+            <span>Only visible to you and {isThief ? victimName : thiefName}</span>
           </div>
         </div>
         <button
           type="button"
           onClick={onDismiss}
+          aria-label="Dismiss steal notification"
           style={{
             background: 'none',
             border: 'none',
             color: 'var(--text-muted)',
             cursor: 'pointer',
-            fontSize: 15,
-            lineHeight: 1,
-            padding: '2px 4px',
+            padding: 4,
+            borderRadius: 4,
             alignSelf: 'flex-start',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
           }}
           title="Dismiss"
         >
-          ✕
+          <X size={15} aria-hidden="true" />
         </button>
       </div>
     );
@@ -112,6 +127,8 @@ export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
 
   return (
     <div
+      role="status"
+      aria-live="polite"
       className="wood-panel"
       style={{
         position: 'absolute',
@@ -129,24 +146,30 @@ export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
         fontWeight: 700,
       }}
     >
-      <span>
-        🦹 {thiefName} stole 1 card from {victimName}.
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <ShieldAlert size={14} color="#fca5a5" aria-hidden="true" />
+        <span>
+          {thiefName} stole 1 card from {victimName}.
+        </span>
       </span>
       <button
         type="button"
         onClick={onDismiss}
+        aria-label="Dismiss steal notification"
         style={{
           background: 'none',
           border: 'none',
           color: 'var(--text-muted)',
           cursor: 'pointer',
-          fontSize: 14,
-          lineHeight: 1,
-          padding: '2px 4px',
+          padding: 4,
+          borderRadius: 4,
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
         }}
         title="Dismiss"
       >
-        ✕
+        <X size={14} aria-hidden="true" />
       </button>
     </div>
   );

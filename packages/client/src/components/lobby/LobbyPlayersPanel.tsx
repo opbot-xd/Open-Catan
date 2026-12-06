@@ -1,4 +1,5 @@
 import React from 'react';
+import { Check, Lock } from 'lucide-react';
 import {
   MAX_PLAYERS,
   PLAYER_COLORS,
@@ -66,6 +67,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                   {isMe ? (
                     <input
                       className="input"
+                      aria-label="Your player name"
                       style={{ padding: '4px 8px', width: '100%', fontWeight: 700, fontSize: 12 }}
                       defaultValue={player.name}
                       maxLength={24}
@@ -101,7 +103,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                         background: '#854d0e',
                         color: '#fef08a',
                         padding: '2px 6px',
-                        borderRadius: 6,
+                        borderRadius: 5,
                         fontWeight: 700,
                         fontSize: 10,
                       }}
@@ -110,28 +112,52 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                     </span>
                   )}
                   <span
+                    aria-label={player.connected ? 'Online' : 'Offline'}
                     title={player.connected ? 'Connected' : 'Disconnected'}
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      background: player.connected ? '#22c55e' : '#ef4444',
-                    }}
-                  />
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
+                    <span
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: '50%',
+                        background: player.connected ? '#22c55e' : '#ef4444',
+                        display: 'inline-block',
+                      }}
+                    />
+                    {!player.connected && (
+                      <span style={{ fontSize: 10, fontWeight: 700, color: '#fca5a5' }}>
+                        Offline
+                      </span>
+                    )}
+                  </span>
                 </div>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 5 }}>
+                <div
+                  role="group"
+                  aria-label={`${player.name} color selection`}
+                  style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 5 }}
+                >
                   {PLAYER_COLORS.map((c) => {
                     const holderId = colorTakenBy.get(c);
                     const takenByOther = holderId !== undefined && holderId !== player.id;
                     const selected = player.color === c;
+                    const iconColor = c === 'white' ? '#0f172a' : '#ffffff';
                     return (
                       <button
                         key={c}
                         type="button"
                         disabled={!isMe || takenByOther}
+                        aria-pressed={selected}
+                        aria-label={
+                          takenByOther
+                            ? `${c} color taken`
+                            : selected
+                              ? `${c} color selected`
+                              : `Select ${c} color`
+                        }
                         onClick={() =>
                           isMe && !takenByOther && wsClient.send({ type: 'setColor', color: c })
                         }
@@ -141,19 +167,23 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                           height: 21,
                           borderRadius: '50%',
                           background: COLOR_HEX[c].fill,
-                          border: selected ? '2.5px solid #fde047' : '2px solid rgba(255,255,255,0.2)',
-                          opacity: takenByOther ? 0.25 : 1,
+                          border: selected ? '2px solid #fde047' : '2px solid rgba(255,255,255,0.2)',
+                          boxShadow: selected ? '0 0 0 2px #16100b, 0 0 0 4px #fde047' : undefined,
+                          opacity: takenByOther ? 0.28 : 1,
                           cursor: isMe && !takenByOther ? 'pointer' : 'default',
-                          transform: selected ? 'scale(1.12)' : 'scale(1)',
-                          transition: 'transform 0.15s ease, opacity 0.15s ease',
+                          transition: 'opacity 0.14s ease, box-shadow 0.14s ease',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontSize: 10,
-                          color: c === 'white' ? '#0f172a' : '#ffffff',
+                          padding: 0,
+                          color: iconColor,
                         }}
                       >
-                        {takenByOther ? '🔒' : selected ? '✓' : ''}
+                        {takenByOther ? (
+                          <Lock size={10} strokeWidth={2.5} aria-hidden="true" />
+                        ) : selected ? (
+                          <Check size={11} strokeWidth={3} aria-hidden="true" />
+                        ) : null}
                       </button>
                     );
                   })}
@@ -162,6 +192,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   {isMe ? (
                     <button
+                      type="button"
                       className={`btn ${player.ready ? 'btn-success' : ''}`}
                       onClick={() => {
                         if (!player.ready) requestAppFullscreen();
@@ -169,7 +200,8 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                       }}
                       style={{ padding: '4px 10px', fontSize: 11 }}
                     >
-                      {player.ready ? '✓ Ready' : 'Ready'}
+                      {player.ready && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
+                      <span>Ready</span>
                     </button>
                   ) : (
                     <span
@@ -177,14 +209,25 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                         fontSize: 11,
                         fontWeight: 700,
                         color: player.ready || player.isHost ? '#4ade80' : 'var(--text-muted)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
                       }}
                     >
-                      {player.ready || player.isHost ? '✓ Ready' : 'Not ready'}
+                      {player.ready || player.isHost ? (
+                        <>
+                          <Check size={11} strokeWidth={2.75} aria-hidden="true" />
+                          <span>Ready</span>
+                        </>
+                      ) : (
+                        'Not ready'
+                      )}
                     </span>
                   )}
 
                   {!player.connected && (
                     <button
+                      type="button"
                       className="btn btn-danger"
                       style={{ padding: '3px 7px', fontSize: 11 }}
                       onClick={() => wsClient.send({ type: 'kickSeat', seatId: player.id })}

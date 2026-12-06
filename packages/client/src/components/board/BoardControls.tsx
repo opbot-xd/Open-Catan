@@ -1,4 +1,5 @@
 import React from 'react';
+import { Crosshair, ZoomIn, ZoomOut } from 'lucide-react';
 import { wsClient } from '../../net/wsClient.js';
 import type { GameStore } from '../../store/types.js';
 
@@ -28,20 +29,43 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
         gap: 4,
       }}
     >
-      <button className="btn" onClick={onZoomIn} title="Zoom in">
-        +
+      <button
+        type="button"
+        className="btn"
+        onClick={onZoomIn}
+        aria-label="Zoom in"
+        title="Zoom in"
+        style={{ padding: '7px 10px' }}
+      >
+        <ZoomIn size={15} aria-hidden="true" />
       </button>
-      <button className="btn" onClick={onZoomOut} title="Zoom out">
-        −
+      <button
+        type="button"
+        className="btn"
+        onClick={onZoomOut}
+        aria-label="Zoom out"
+        title="Zoom out"
+        style={{ padding: '7px 10px' }}
+      >
+        <ZoomOut size={15} aria-hidden="true" />
       </button>
-      <button className="btn" onClick={onRecenter} title="Double-click board to recenter">
-        Center
+      <button
+        type="button"
+        className="btn"
+        onClick={onRecenter}
+        aria-label="Recenter board"
+        title="Double-click board to recenter"
+      >
+        <Crosshair size={14} aria-hidden="true" />
+        <span>Center</span>
       </button>
     </div>
 
     {/* Brief Confirm mini-popup for City & Road Building */}
     {confirmTarget && (
       <div
+        role="dialog"
+        aria-label="Confirm placement"
         className="wood-panel"
         style={{
           position: 'absolute',
@@ -59,6 +83,7 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
           {confirmTarget.kind === 'city' ? 'Upgrade settlement to City?' : 'Place free road here?'}
         </span>
         <button
+          type="button"
           className="btn btn-primary"
           onClick={() => {
             if (confirmTarget.kind === 'city') {
@@ -71,7 +96,7 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
         >
           Confirm
         </button>
-        <button className="btn" onClick={() => setConfirmTarget(null)}>
+        <button type="button" className="btn" onClick={() => setConfirmTarget(null)}>
           Cancel
         </button>
       </div>

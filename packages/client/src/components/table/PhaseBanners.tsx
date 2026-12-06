@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowRight, Dices, Hammer } from 'lucide-react';
 import type { ClientGameState, PublicPlayerState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
 import { PlayerColorDot } from '../common/PlayerColorDot.js';
@@ -31,6 +32,8 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
       );
       return (
         <div
+          role="status"
+          aria-live="polite"
           className="wood-panel"
           style={{
             position: 'absolute',
@@ -49,10 +52,22 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--parchment)' }}>
-              {orderRoll.round === 1
-                ? '🎲 Roll for Turn Order'
-                : `🎲 Tie-Breaker Roll (Round ${orderRoll.round})`}
+            <span
+              style={{
+                fontSize: 14,
+                fontWeight: 800,
+                color: 'var(--parchment)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <Dices size={15} color="var(--gold)" aria-hidden="true" />
+              <span>
+                {orderRoll.round === 1
+                  ? 'Roll for Turn Order'
+                  : `Tie-Breaker Roll (Round ${orderRoll.round})`}
+              </span>
             </span>
             <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>
               Highest goes 1st
@@ -82,11 +97,12 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
             {isMe && (
               <button
                 type="button"
-                className="btn btn-primary pulse-glow"
+                className="btn btn-primary"
                 style={{ padding: '5px 12px', fontSize: 12.5 }}
                 onClick={() => wsClient.sendAction({ type: 'rollDice' })}
               >
-                🎲 Roll Dice
+                <Dices size={13} aria-hidden="true" />
+                <span>Roll Dice</span>
               </button>
             )}
           </div>
@@ -146,6 +162,8 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
 
     {gameState.phase === 'setup' && gameState.setup && (
       <div
+        role="status"
+        aria-live="polite"
         className="wood-panel"
         style={{
           position: 'absolute',
@@ -167,6 +185,8 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
 
     {gameState.phase === 'sbp' && (
       <div
+        role="status"
+        aria-live="polite"
         className="wood-panel"
         style={{
           position: 'absolute',
@@ -183,12 +203,15 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
           zIndex: 35,
         }}
       >
-        <span>
-          🏗️ Special Building Phase:{' '}
-          <strong style={{ color: '#fde047' }}>
-            {isMe ? 'YOUR WINDOW' : activePlayer?.name ?? 'Player'}
-          </strong>
-          {remainingSec !== null ? ` (${remainingSec}s)` : ''}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <Hammer size={14} color="var(--gold)" aria-hidden="true" />
+          <span>
+            Special Building Phase:{' '}
+            <strong style={{ color: '#fde047' }}>
+              {isMe ? 'YOUR WINDOW' : activePlayer?.name ?? 'Player'}
+            </strong>
+            {remainingSec !== null ? ` (${remainingSec}s)` : ''}
+          </span>
         </span>
         {sbpNoBuildsNudge && (
           <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
@@ -197,11 +220,13 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
         )}
         {isMe && (
           <button
+            type="button"
             className="btn btn-primary"
             style={{ padding: '5px 12px', fontSize: 12 }}
             onClick={() => wsClient.sendAction({ type: 'passSbp' })}
           >
-            Pass SBP →
+            <span>Pass SBP</span>
+            <ArrowRight size={13} aria-hidden="true" />
           </button>
         )}
       </div>
@@ -209,6 +234,8 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
 
     {gameState.phase === 'robber_move' && (
       <div
+        role="status"
+        aria-live="polite"
         className="wood-panel"
         style={{
           position: 'absolute',
@@ -230,6 +257,8 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
 
     {gameState.phase === 'road_building' && (
       <div
+        role="status"
+        aria-live="polite"
         className="wood-panel"
         style={{
           position: 'absolute',
