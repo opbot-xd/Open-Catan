@@ -61,6 +61,7 @@ export class GameRoom {
       this.state.settings.sbpAllowMaritime = true;
       this.state.settings.sbpAllowPlayDevCards = true;
       this.state.settings.balancedBoard = true;
+      this.state.settings.minPlayers = config.debugMinPlayers;
       this.tokensByPlayerId = restored.tokensByPlayerId ?? {};
       this.chatHistory = restored.chatHistory ?? [];
       // Mark all seats disconnected on fresh boot until clients reconnect

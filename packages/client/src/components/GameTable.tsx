@@ -20,9 +20,19 @@ import { GameDock } from './table/GameDock.js';
 import { PhaseBanners } from './table/PhaseBanners.js';
 import { PlayersHud } from './table/PlayersHud.js';
 import { StealRevealBanner } from './table/StealRevealBanner.js';
+import { TradeAnimationOverlay } from './table/TradeAnimationOverlay.js';
 import { TurnAnnouncements } from './table/TurnAnnouncements.js';
 
-const DiceTray3D = React.lazy(() => import('./dice/DiceTray3D.js'));
+const DiceTray3D = React.lazy(() =>
+  import('./dice/DiceTray3D.js').catch((err) => {
+    const key = 'catan_chunk_reload';
+    if (typeof window !== 'undefined' && !sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key, '1');
+      window.location.reload();
+    }
+    throw err;
+  }),
+);
 
 export const GameTable: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
@@ -41,6 +51,10 @@ export const GameTable: React.FC = () => {
   const turnActions = useGameStore((s) => s.turnActions);
   const bankTradeAnnouncement = useGameStore((s) => s.bankTradeAnnouncement);
   const clearBankTradeAnnouncement = useGameStore((s) => s.clearBankTradeAnnouncement);
+  const tradeExchangeAnim = useGameStore((s) => s.tradeExchangeAnim);
+  const clearTradeExchangeAnim = useGameStore((s) => s.clearTradeExchangeAnim);
+  const tradeOfferBanner = useGameStore((s) => s.tradeOfferBanner);
+  const clearTradeOfferBanner = useGameStore((s) => s.clearTradeOfferBanner);
   const stealReveal = useGameStore((s) => s.stealReveal);
   const clearStealReveal = useGameStore((s) => s.clearStealReveal);
 
@@ -83,6 +97,18 @@ export const GameTable: React.FC = () => {
     const t = window.setTimeout(() => clearBankTradeAnnouncement(), 4500);
     return () => window.clearTimeout(t);
   }, [bankTradeAnnouncement, clearBankTradeAnnouncement]);
+
+  useEffect(() => {
+    if (!tradeExchangeAnim) return;
+    const t = window.setTimeout(() => clearTradeExchangeAnim(), 2900);
+    return () => window.clearTimeout(t);
+  }, [tradeExchangeAnim, clearTradeExchangeAnim]);
+
+  useEffect(() => {
+    if (!tradeOfferBanner) return;
+    const t = window.setTimeout(() => clearTradeOfferBanner(), 2600);
+    return () => window.clearTimeout(t);
+  }, [tradeOfferBanner, clearTradeOfferBanner]);
 
   const activeId = gameState ? getActivePlayerId(gameState) : null;
   const isMe = !!selfId && activeId === selfId;
@@ -193,6 +219,12 @@ export const GameTable: React.FC = () => {
           bankTradeAnnouncement={bankTradeAnnouncement}
           turnCollections={turnCollections}
           turnActions={turnActions}
+        />
+
+        <TradeAnimationOverlay
+          gameState={gameState}
+          tradeExchangeAnim={tradeExchangeAnim}
+          tradeOfferBanner={tradeOfferBanner}
         />
 
         {/* Left-bottom 3D Dice Tray (lazy-loaded) */}

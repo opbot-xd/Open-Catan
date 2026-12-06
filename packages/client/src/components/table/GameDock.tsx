@@ -3,6 +3,7 @@ import type { ClientGameState } from '@catan/shared';
 import type { UiSettings } from '../../store/types.js';
 import { isFullscreenSupported, toggleAppFullscreen } from '../../utils/fullscreen.js';
 import { BankPanel } from '../dock/BankPanel.js';
+import { TradeDragProvider } from '../dock/TradeDragContext.js';
 import { TradePanel } from '../dock/TradePanel.js';
 import { HandAndBuildBar } from '../hand/HandAndBuildBar.js';
 import { TableSettingsPopover } from './TableSettingsPopover.js';
@@ -37,7 +38,8 @@ export const GameDock: React.FC<GameDockProps> = ({
   const [showSettings, setShowSettings] = useState(false);
 
   return (
-    <div className="game-dock wood-panel" style={{ position: 'relative' }}>
+    <TradeDragProvider>
+      <div className="game-dock wood-panel" style={{ position: 'relative' }}>
       {/* 1. Compact Header: Title + Ping + Settings */}
       <div
         style={{
@@ -145,5 +147,6 @@ export const GameDock: React.FC<GameDockProps> = ({
         {dockTab === 'bank' && <BankPanel gameState={gameState} selfId={selfId} />}
       </div>
     </div>
+    </TradeDragProvider>
   );
 };

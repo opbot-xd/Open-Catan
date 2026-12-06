@@ -7,6 +7,7 @@ import type {
   GameEvent,
   PlayerColor,
   Resource,
+  ResourceCounts,
 } from '@catan/shared';
 
 export interface ToastItem {
@@ -71,6 +72,22 @@ export interface BankTradeAnnouncement {
   getResource: Resource;
 }
 
+export interface TradeExchangeAnim {
+  id: string;
+  fromPlayerId: string;
+  toPlayerId: string;
+  give: Partial<ResourceCounts>;
+  get: Partial<ResourceCounts>;
+}
+
+export interface TradeOfferBanner {
+  id: string;
+  fromPlayerId: string;
+  toPlayerIds: string[] | null;
+  give: Partial<ResourceCounts>;
+  get: Partial<ResourceCounts>;
+}
+
 export interface GameStore {
   wsStatus: 'idle' | 'connecting' | 'connected' | 'reconnecting';
   rttMs: number | null;
@@ -94,6 +111,8 @@ export interface GameStore {
   turnCollections: Record<string, Partial<Record<Resource, number>>>;
   turnActions: Record<string, TurnPlayerActions>;
   bankTradeAnnouncement: BankTradeAnnouncement | null;
+  tradeExchangeAnim: TradeExchangeAnim | null;
+  tradeOfferBanner: TradeOfferBanner | null;
   monopolyBanner: { playerId: string; resource: Resource; totalTaken: number } | null;
   boughtDevReveal: DevCardInstance | null;
   stealReveal: StealReveal | null;
@@ -146,6 +165,8 @@ export interface GameStore {
   clearMonopolyBanner: () => void;
   clearStealReveal: () => void;
   clearBankTradeAnnouncement: () => void;
+  clearTradeExchangeAnim: () => void;
+  clearTradeOfferBanner: () => void;
   updateUiSettings: (partial: Partial<UiSettings>) => void;
   resetSession: () => void;
 }

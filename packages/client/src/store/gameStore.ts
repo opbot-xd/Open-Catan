@@ -34,6 +34,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   turnCollections: {},
   turnActions: {},
   bankTradeAnnouncement: null,
+  tradeExchangeAnim: null,
+  tradeOfferBanner: null,
   monopolyBanner: null,
   boughtDevReveal: null,
   stealReveal: null,
@@ -66,6 +68,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       turnCollections: {},
       turnActions: {},
       bankTradeAnnouncement: null,
+      tradeExchangeAnim: null,
+      tradeOfferBanner: null,
       stealReveal: null,
       orderRollWinner: null,
     }),
@@ -89,6 +93,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         turnCollections: resetTurnCol ? {} : prev.turnCollections,
         turnActions: resetTurnCol ? {} : prev.turnActions,
         bankTradeAnnouncement: resetTurnCol ? null : prev.bankTradeAnnouncement,
+        tradeExchangeAnim: resetTurnCol ? null : prev.tradeExchangeAnim,
+        tradeOfferBanner: resetTurnCol ? null : prev.tradeOfferBanner,
         orderRollWinner: resetOrderWinner ? null : prev.orderRollWinner,
         turnOrderRevealUntil: wasLobby && nowSetup ? Date.now() + 3500 : prev.turnOrderRevealUntil,
       };
@@ -163,6 +169,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   clearMonopolyBanner: () => set({ monopolyBanner: null }),
   clearStealReveal: () => set({ stealReveal: null }),
   clearBankTradeAnnouncement: () => set({ bankTradeAnnouncement: null }),
+  clearTradeExchangeAnim: () => set({ tradeExchangeAnim: null }),
+  clearTradeOfferBanner: () => set({ tradeOfferBanner: null }),
 
   updateUiSettings: (partial) =>
     set((s) => {
@@ -181,6 +189,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       turnCollections: {},
       turnActions: {},
       bankTradeAnnouncement: null,
+      tradeExchangeAnim: null,
+      tradeOfferBanner: null,
       stealReveal: null,
       orderRollWinner: null,
     }),

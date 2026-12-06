@@ -429,6 +429,62 @@ h3 {
   animation: fly-card-to-hand 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes devPlayableGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.75), 0 0 12px rgba(250, 204, 21, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(253, 224, 71, 1), 0 0 22px rgba(250, 204, 21, 0.85);
+  }
+}
+.dev-card-playable-glow {
+  animation: devPlayableGlow 1.7s ease-in-out infinite;
+}
+
+@keyframes tradeSheenSweep {
+  0% { transform: translateX(-140%) skewX(-22deg); }
+  55%, 100% { transform: translateX(240%) skewX(-22deg); }
+}
+.trade-sheen-btn {
+  position: relative;
+  overflow: hidden;
+}
+.trade-sheen-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.38) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+  animation: tradeSheenSweep 2.6s ease-in-out infinite;
+}
+
+@keyframes tradeZonePulse {
+  0%, 100% {
+    box-shadow: inset 0 0 16px rgba(250, 204, 21, 0.14), 0 0 0 0 rgba(250, 204, 21, 0.35);
+  }
+  50% {
+    box-shadow: inset 0 0 24px rgba(250, 204, 21, 0.32), 0 0 18px 2px rgba(250, 204, 21, 0.48);
+  }
+}
+.trade-zone-active-pulse {
+  animation: tradeZonePulse 1.1s ease-in-out infinite;
+}
+
+@keyframes tradeConduitFlow {
+  0% { stroke-dashoffset: 28; }
+  100% { stroke-dashoffset: 0; }
+}
+.trade-conduit-flow {
+  stroke-dasharray: 7 7;
+  animation: tradeConduitFlow 0.85s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

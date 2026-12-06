@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import type { ClientGameState, PublicPlayerState } from '@catan/shared';
+import type { ClientGameState, DevCardType, PublicPlayerState } from '@catan/shared';
+import { assetManager } from '../../assets/assetManager.js';
 import { wsClient } from '../../net/wsClient.js';
+import { DEV_CARD_META } from '../../utils/devCards.js';
 import { PlayerColorDot } from '../common/PlayerColorDot.js';
 import { PLAYED_DEV_META, UsedDevCardsPopover } from './UsedDevCardsPopover.js';
 
@@ -13,6 +15,8 @@ interface PlayersHudProps {
   myTotalVP: number;
   remainingSec: number | null;
 }
+
+const DEV_TYPE_ORDER: DevCardType[] = ['knight', 'vp', 'roadBuilding', 'yearOfPlenty', 'monopoly'];
 
 export const PlayersHud: React.FC<PlayersHudProps> = ({
   gameState,
@@ -32,6 +36,11 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
   const longestRoadHolderPlayer = gameState.longestRoadHolder
     ? gameState.players[gameState.longestRoadHolder]
     : null;
+
+  const totalHeldDevsAcrossTable = gameState.turnOrder.reduce(
+    (sum, pId) => sum + (gameState.players[pId]?.devCardCount ?? 0),
+    0,
+  );
   const totalUsedDevsAcrossTable = gameState.turnOrder.reduce((sum, pId) => {
     const used = gameState.players[pId]?.playedDevCards;
     if (!used) return sum;
@@ -45,7 +54,7 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
         position: 'absolute',
         top: 12,
         left: 12,
-        width: 274,
+        width: 308,
         padding: '9px 11px',
         display: 'flex',
         flexDirection: 'column',
@@ -94,115 +103,273 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
             (gameState.largestArmyHolder === pId ? 2 : 0);
           const myHiddenVP = pId === selfId ? Math.max(0, myTotalVP - publicVP) : 0;
 
+          const playedEntries = PLAYED_DEV_META.filter(
+            (m) => (p.playedDevCards?.[m.type] ?? 0) > 0,
+          );
+          const hasDevActivity = p.devCardCount > 0 || playedEntries.length > 0;
+
+          const selfHeldCounts: Partial<Record<DevCardType, number>> = {};
+          if (pId === selfId && gameState.self) {
+            for (const c of gameState.self.devCards) {
+              selfHeldCounts[c.type] = (selfHeldCounts[c.type] ?? 0) + 1;
+            }
+          }
+
           return (
             <div
               key={pId}
               style={{
                 position: 'relative',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 6,
-                padding: '5px 9px',
-                borderRadius: 7,
+                flexDirection: 'column',
+                gap: 5,
+                padding: '6px 9px',
+                borderRadius: 8,
                 border: `1.5px solid ${isAct ? '#fde047' : 'rgba(255,255,255,0.08)'}`,
                 background: isAct ? 'rgba(234, 179, 8, 0.16)' : 'rgba(0,0,0,0.22)',
                 fontSize: 13,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
-                <PlayerColorDot color={p.color} size={11} />
-                {pId === selfId && editingName ? (
-                  <input
-                    className="input"
-                    style={{ padding: '1px 4px', width: 100, fontSize: 12 }}
-                    defaultValue={p.name}
-                    autoFocus
-                    maxLength={24}
-                    onBlur={(e) => {
-                      const v = e.target.value.trim();
-                      if (v && v !== p.name) wsClient.send({ type: 'setName', name: v });
-                      setEditingName(false);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                    }}
-                  />
-                ) : (
+              {/* Top Row */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flex: 1 }}>
+                  <PlayerColorDot color={p.color} size={11} />
+                  {pId === selfId && editingName ? (
+                    <input
+                      className="input"
+                      style={{ padding: '1px 4px', width: 100, fontSize: 12 }}
+                      defaultValue={p.name}
+                      autoFocus
+                      maxLength={24}
+                      onBlur={(e) => {
+                        const v = e.target.value.trim();
+                        if (v && v !== p.name) wsClient.send({ type: 'setName', name: v });
+                        setEditingName(false);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                      }}
+                    />
+                  ) : (
+                    <span
+                      style={{
+                        fontWeight: isAct || pId === selfId ? 700 : 600,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        cursor: pId === selfId ? 'pointer' : undefined,
+                      }}
+                      onClick={() => pId === selfId && setEditingName(true)}
+                      title={pId === selfId ? 'Click to rename' : undefined}
+                    >
+                      {p.name}{pId === selfId ? ' (You)' : ''}
+                    </span>
+                  )}
                   <span
                     style={{
-                      fontWeight: isAct || pId === selfId ? 700 : 600,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                      cursor: pId === selfId ? 'pointer' : undefined,
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      background: p.connected ? '#22c55e' : '#ef4444',
+                      flexShrink: 0,
                     }}
-                    onClick={() => pId === selfId && setEditingName(true)}
-                    title={pId === selfId ? 'Click to rename' : undefined}
-                  >
-                    {p.name}{pId === selfId ? ' (You)' : ''}
-                  </span>
-                )}
-                <span
+                  />
+                </div>
+
+                <div
                   style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: '50%',
-                    background: p.connected ? '#22c55e' : '#ef4444',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    fontSize: 11.5,
                     flexShrink: 0,
                   }}
-                />
+                >
+                  <span
+                    style={{
+                      color: '#cbd5e1',
+                      fontWeight: 700,
+                      padding: '1px 5px',
+                      borderRadius: 5,
+                      background: 'rgba(255,255,255,0.06)',
+                      border: '1px solid rgba(255,255,255,0.1)',
+                    }}
+                    title={`Resource cards in hand: ${p.resourceCount}`}
+                  >
+                    🃏{p.resourceCount}
+                  </span>
+                  <span
+                    style={{ color: '#fde047', fontWeight: 800 }}
+                    title={
+                      pId === selfId && myHiddenVP > 0
+                        ? `Public VP: ${publicVP} (+${myHiddenVP} hidden VP cards)`
+                        : 'Public Victory Points (excludes hidden dev card VPs)'
+                    }
+                  >
+                    ★{publicVP}
+                    {pId === selfId && myHiddenVP > 0 ? `+${myHiddenVP}` : ''}
+                  </span>
+                  {gameState.longestRoadHolder === pId && <span title="Longest Road">🏆LR</span>}
+                  {gameState.largestArmyHolder === pId && <span title="Largest Army">🛡️LA</span>}
+                  {isAct && remainingSec !== null && (
+                    <span
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: 800,
+                        color: remainingSec <= 10 ? '#f87171' : '#fde047',
+                      }}
+                    >
+                      {remainingSec}s
+                    </span>
+                  )}
+                </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, flexShrink: 0 }}>
-                <span
-                  style={{ color: '#fde047', fontWeight: 800 }}
-                  title={
-                    pId === selfId && myHiddenVP > 0
-                      ? `Public VP: ${publicVP} (+${myHiddenVP} hidden VP cards)`
-                      : 'Public Victory Points (excludes hidden dev card VPs)'
-                  }
-                >
-                  ★{publicVP}
-                  {pId === selfId && myHiddenVP > 0 ? `+${myHiddenVP}` : ''}
-                </span>
+              {/* Second Row: Visual Dev Card Strip */}
+              {hasDevActivity && (
                 <button
                   type="button"
                   onClick={() => setShowUsedDevs((v) => !v)}
+                  title="Click to inspect all held & played Development Cards"
                   style={{
-                    background: 'none',
-                    border: 'none',
-                    padding: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 4,
+                    padding: '3px 4px',
+                    margin: '0 -2px',
+                    background: 'rgba(0,0,0,0.22)',
+                    border: '1px solid rgba(212, 168, 92, 0.14)',
+                    borderRadius: 6,
                     cursor: 'pointer',
-                    color: '#cbd5e1',
-                    fontWeight: 700,
-                    fontSize: 'inherit',
+                    textAlign: 'left',
+                    width: 'calc(100% + 4px)',
                   }}
-                  title={(() => {
-                    const usedSummary = PLAYED_DEV_META.filter(
-                      (m) => (p.playedDevCards?.[m.type] ?? 0) > 0,
-                    )
-                      .map((m) => `${m.label} ×${p.playedDevCards[m.type]}`)
-                      .join(', ');
-                    return `Held: ${p.devCardCount} · Used: ${usedSummary || 'none'} (click to view all)`;
-                  })()}
                 >
-                  📜{p.devCardCount}
+                  {p.devCardCount > 0 && pId === selfId && gameState.self && (
+                    <>
+                      {DEV_TYPE_ORDER.map((type) => {
+                        const cnt = selfHeldCounts[type] ?? 0;
+                        if (cnt <= 0) return null;
+                        const meta = DEV_CARD_META[type];
+                        return (
+                          <span
+                            key={`held-${type}`}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 3,
+                              padding: '1px 5px',
+                              borderRadius: 4,
+                              background: meta.badgeBg,
+                              border: `1px solid ${meta.accent}66`,
+                              color: '#f8fafc',
+                              fontSize: 10,
+                              fontWeight: 700,
+                            }}
+                          >
+                            <span>{meta.icon}</span>
+                            <span>{meta.shortLabel}</span>
+                            {cnt > 1 && <strong style={{ color: '#fde047' }}>×{cnt}</strong>}
+                          </span>
+                        );
+                      })}
+                    </>
+                  )}
+
+                  {p.devCardCount > 0 && pId !== selfId && (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        paddingRight: 2,
+                      }}
+                    >
+                      <span
+                        style={{
+                          position: 'relative',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          height: 21,
+                          width: 14 + (Math.min(4, p.devCardCount) - 1) * 6,
+                        }}
+                      >
+                        {Array.from({ length: Math.min(4, p.devCardCount) }).map((_, idx) => {
+                          const total = Math.min(4, p.devCardCount);
+                          const angle = total === 1 ? 0 : -8 + (16 / (total - 1)) * idx;
+                          return (
+                            <img
+                              key={idx}
+                              src={assetManager.getUrl('dev_back')}
+                              alt="Hidden Dev Card"
+                              style={{
+                                position: 'absolute',
+                                left: idx * 6,
+                                top: 0,
+                                width: 14,
+                                height: 20,
+                                objectFit: 'cover',
+                                borderRadius: 2,
+                                border: '1px solid rgba(212, 168, 92, 0.5)',
+                                transform: `rotate(${angle}deg)`,
+                                boxShadow: '0 1px 3px rgba(0,0,0,0.6)',
+                              }}
+                            />
+                          );
+                        })}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 700,
+                          color: '#e2e8f0',
+                          padding: '1px 5px',
+                          borderRadius: 4,
+                          background: 'rgba(255,255,255,0.08)',
+                          border: '1px solid rgba(255,255,255,0.14)',
+                        }}
+                      >
+                        {p.devCardCount} held
+                      </span>
+                    </span>
+                  )}
+
+                  {playedEntries.map((m) => {
+                    const count = p.playedDevCards[m.type];
+                    const meta = DEV_CARD_META[m.type];
+                    return (
+                      <span
+                        key={`played-${m.type}`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 3,
+                          padding: '1px 5px',
+                          borderRadius: 4,
+                          background: 'rgba(15, 11, 8, 0.72)',
+                          border: `1px solid ${meta.accent}55`,
+                          color: '#cbd5e1',
+                          fontSize: 10,
+                          fontWeight: 700,
+                        }}
+                        title={`Played ${m.label}: ${count}`}
+                      >
+                        <span>{meta.icon}</span>
+                        <span>{m.short}</span>
+                        <strong style={{ color: meta.accent }}>×{count}</strong>
+                      </span>
+                    );
+                  })}
                 </button>
-                {gameState.longestRoadHolder === pId && <span title="Longest Road">🏆LR</span>}
-                {gameState.largestArmyHolder === pId && <span title="Largest Army">🛡️LA</span>}
-                {isAct && remainingSec !== null && (
-                  <span
-                    style={{
-                      fontSize: 11.5,
-                      fontWeight: 800,
-                      color: remainingSec <= 10 ? '#f87171' : '#fde047',
-                    }}
-                  >
-                    {remainingSec}s
-                  </span>
-                )}
-              </div>
+              )}
             </div>
           );
         })}
@@ -251,7 +418,7 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
           className={`btn ${showUsedDevs ? 'btn-primary' : ''}`}
           style={{
             marginTop: 4,
-            padding: '4px 8px',
+            padding: '5px 9px',
             fontSize: 11.5,
             display: 'flex',
             alignItems: 'center',
@@ -259,11 +426,12 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
             width: '100%',
           }}
           onClick={() => setShowUsedDevs((v) => !v)}
-          title="View all played Development Cards per player (Victory Points stay hidden)"
+          title="View all held & played Development Cards per player (opponent held cards stay face-down)"
         >
-          <span>📜 Used Dev Cards</span>
+          <span>📜 Dev Cards Overview</span>
           <span style={{ fontWeight: 800 }}>
-            {totalUsedDevsAcrossTable} {showUsedDevs ? '◂' : '▸'}
+            {totalHeldDevsAcrossTable} held · {totalUsedDevsAcrossTable} played{' '}
+            {showUsedDevs ? '◂' : '▸'}
           </span>
         </button>
       </div>

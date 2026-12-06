@@ -26,6 +26,7 @@ interface CachedStaticAsset {
   br?: Buffer;
   contentType: string;
   cacheControl: string;
+  mtimeMs: number;
 }
 
 const staticCache = new Map<string, CachedStaticAsset>();
@@ -33,10 +34,11 @@ const staticCache = new Map<string, CachedStaticAsset>();
 async function loadStaticAsset(
   targetFile: string,
   cacheControl: string,
+  mtimeMs: number,
 ): Promise<CachedStaticAsset> {
   const cacheKey = `${targetFile}|${cacheControl}`;
   const existing = staticCache.get(cacheKey);
-  if (existing) return existing;
+  if (existing && existing.mtimeMs === mtimeMs) return existing;
 
   const raw = await fs.readFile(targetFile);
   const ext = path.extname(targetFile).toLowerCase();
@@ -51,7 +53,7 @@ async function loadStaticAsset(
       gzipAsync(raw, { level: 6 }),
     ]);
   }
-  const entry: CachedStaticAsset = { raw, gzip, br, contentType, cacheControl };
+  const entry: CachedStaticAsset = { raw, gzip, br, contentType, cacheControl, mtimeMs };
   staticCache.set(cacheKey, entry);
   return entry;
 }
@@ -95,21 +97,29 @@ export async function serveClientStaticRequest(
   let targetFile = path.join(clientDistDir, safeRel === '/' ? 'index.html' : safeRel);
 
   try {
-    const stat = await fs.stat(targetFile);
+    let stat = await fs.stat(targetFile);
     if (stat.isDirectory()) {
       targetFile = path.join(targetFile, 'index.html');
+      stat = await fs.stat(targetFile);
     }
     const isImmutable =
       reqPath.startsWith('/assets/') && !reqPath.endsWith('/manifest.json');
     const cacheControl = isImmutable
       ? 'public, max-age=31536000, immutable'
       : 'no-cache';
-    const asset = await loadStaticAsset(targetFile, cacheControl);
+    const asset = await loadStaticAsset(targetFile, cacheControl, stat.mtimeMs);
     sendCachedAsset(req, res, asset);
   } catch {
+    if (reqPath.startsWith('/assets/') || path.extname(reqPath) !== '') {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('Asset not found.');
+      return;
+    }
     // SPA fallback
     try {
-      const asset = await loadStaticAsset(path.join(clientDistDir, 'index.html'), 'no-cache');
+      const indexFile = path.join(clientDistDir, 'index.html');
+      const indexStat = await fs.stat(indexFile);
+      const asset = await loadStaticAsset(indexFile, 'no-cache', indexStat.mtimeMs);
       sendCachedAsset(req, res, asset);
     } catch {
       res.writeHead(404, { 'Content-Type': 'text/plain' });

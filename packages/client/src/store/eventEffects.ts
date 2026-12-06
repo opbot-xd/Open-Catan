@@ -25,6 +25,8 @@ export function processGameEvents(
   let turnCollections = { ...prev.turnCollections };
   let turnActions = { ...prev.turnActions };
   let bankTradeAnnouncement = prev.bankTradeAnnouncement;
+  let tradeExchangeAnim = prev.tradeExchangeAnim;
+  let tradeOfferBanner = prev.tradeOfferBanner;
   const newFlying: FlyingCardAnim[] = [];
 
   const getAct = (pId: string): TurnPlayerActions => {
@@ -64,6 +66,7 @@ export function processGameEvents(
       turnCollections = {};
       turnActions = {};
       bankTradeAnnouncement = null;
+      tradeOfferBanner = null;
     } else if (ev.type === 'robberMoved') {
       robberAnimTrigger++;
       boardShakeTrigger++;
@@ -122,6 +125,24 @@ export function processGameEvents(
         giveAmount: ev.giveAmount,
         getResource: ev.getResource,
       };
+    } else if (ev.type === 'tradeOffered') {
+      tradeOfferBanner = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        fromPlayerId: ev.offer.fromPlayerId,
+        toPlayerIds: ev.offer.toPlayerIds,
+        give: ev.offer.give,
+        get: ev.offer.get,
+      };
+    } else if (ev.type === 'tradeAccepted') {
+      const matched = prev.gameState?.tradeOffers.find((o) => o.id === ev.offerId);
+      tradeExchangeAnim = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        fromPlayerId: ev.fromPlayerId,
+        toPlayerId: ev.toPlayerId,
+        give: matched?.give ?? {},
+        get: matched?.get ?? {},
+      };
+      tradeOfferBanner = null;
     } else if (ev.type === 'devCardBought') {
       const act = getAct(ev.playerId);
       act.devBought++;
@@ -163,6 +184,8 @@ export function processGameEvents(
       turnCollections,
       turnActions,
       bankTradeAnnouncement,
+      tradeExchangeAnim,
+      tradeOfferBanner,
     },
   };
 }
