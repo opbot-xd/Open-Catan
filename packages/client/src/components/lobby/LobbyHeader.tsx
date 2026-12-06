@@ -29,10 +29,10 @@ export const LobbyHeader: React.FC<LobbyHeaderProps> = ({
     }}
   >
     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-      <h2 style={{ margin: 0, fontSize: 18, color: 'var(--parchment)' }}>Game Lobby</h2>
+      <h2 style={{ margin: 0, fontSize: 20, color: 'var(--parchment)' }}>Game Lobby</h2>
       <span
         style={{
-          fontSize: 11,
+          fontSize: 13,
           fontWeight: 700,
           padding: '3px 9px',
           borderRadius: 5,
@@ -45,7 +45,7 @@ export const LobbyHeader: React.FC<LobbyHeaderProps> = ({
       </span>
       <span
         style={{
-          fontSize: 11,
+          fontSize: 13,
           fontWeight: 700,
           padding: '3px 9px',
           borderRadius: 5,
@@ -69,7 +69,7 @@ export const LobbyHeader: React.FC<LobbyHeaderProps> = ({
         <button
           type="button"
           className="btn"
-          style={{ padding: '6px 10px', fontSize: 12 }}
+          style={{ padding: '6px 10px', fontSize: 14 }}
           onClick={toggleAppFullscreen}
           title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
         >
@@ -84,7 +84,7 @@ export const LobbyHeader: React.FC<LobbyHeaderProps> = ({
       <button
         type="button"
         className="btn"
-        style={{ padding: '6px 12px', fontSize: 12 }}
+        style={{ padding: '6px 12px', fontSize: 14 }}
         onClick={() => wsClient.forgetRoom()}
         title="Leave room and clear saved token"
       >

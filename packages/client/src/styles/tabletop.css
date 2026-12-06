@@ -28,6 +28,10 @@
   --font-body: 'Alegreya', Georgia, 'Times New Roman', serif;
   --font-heading: 'Cinzel', Georgia, 'Times New Roman', serif;
   --font-royal: var(--font-heading);
+
+  --left-hud-width: 280px;
+  --left-hud-gap: 12px;
+  --left-hud-inset: calc(var(--left-hud-width) + var(--left-hud-gap));
 }
 
 .high-contrast {
@@ -48,6 +52,7 @@ html, body, #root {
   height: 100%;
   overflow: hidden;
   font-family: var(--font-body);
+  font-size: 16px;
   font-weight: 500;
   line-height: 1.4;
   letter-spacing: 0.015em;
@@ -123,13 +128,13 @@ h3 {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 8px 14px;
+  padding: 9px 14px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: #33251a;
   color: var(--text-main);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 15px;
   letter-spacing: 0.015em;
   cursor: pointer;
   transition: transform 0.08s ease, background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
@@ -178,7 +183,7 @@ h3 {
   border-radius: 8px;
   color: var(--text-main);
   padding: 8px 10px;
-  font-size: 13px;
+  font-size: 15px;
   outline: none;
 }
 .input:focus {
@@ -190,9 +195,9 @@ h3 {
 .game-shell {
   display: grid;
   grid-template-rows: 1fr;
-  grid-template-columns: 316px 1fr 440px;
+  grid-template-columns: 1fr 440px;
   grid-template-areas:
-    "sidebar board dock";
+    "board dock";
   width: 100%;
   height: 100%;
   gap: 0;
@@ -200,18 +205,27 @@ h3 {
 }
 
 .game-left-sidebar {
-  grid-area: sidebar;
-  position: relative;
+  position: absolute;
+  top: var(--left-hud-gap);
+  left: var(--left-hud-gap);
+  bottom: var(--left-hud-gap);
+  width: var(--left-hud-width);
   display: flex;
   flex-direction: column;
+  gap: 10px;
   min-height: 0;
   overflow: visible;
-  border-radius: 0;
-  border-top: none;
-  border-left: none;
-  border-bottom: none;
-  border-right: 2px solid rgba(212, 168, 92, 0.3);
-  z-index: 30;
+  pointer-events: none;
+  z-index: 45;
+}
+
+.board-safe-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: var(--left-hud-inset);
+  pointer-events: none;
 }
 
 .game-board-area {
@@ -237,14 +251,20 @@ h3 {
 }
 
 @media (max-width: 1360px) {
+  :root {
+    --left-hud-width: 264px;
+  }
   .game-shell {
-    grid-template-columns: 290px 1fr 400px;
+    grid-template-columns: 1fr 400px;
   }
 }
 
 @media (max-width: 1120px) {
+  :root {
+    --left-hud-width: 248px;
+  }
   .game-shell {
-    grid-template-columns: 268px 1fr 348px;
+    grid-template-columns: 1fr 352px;
   }
 }
 
@@ -303,7 +323,7 @@ h3 {
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.24);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
 }
 

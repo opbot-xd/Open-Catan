@@ -53,12 +53,12 @@ export const GameDock: React.FC<GameDockProps> = ({
             borderBottom: '1px solid rgba(212, 168, 92, 0.2)',
           }}
         >
-          <span style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--parchment)' }}>
+          <span style={{ fontWeight: 700, fontSize: 16, color: 'var(--parchment)' }}>
             Your Hand &amp; Actions
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             {rttMs !== null && (
-              <span style={{ fontSize: 10.5, color: rttMs < 80 ? '#4ade80' : '#facc15' }}>
+              <span style={{ fontSize: 12.5, color: rttMs < 80 ? '#4ade80' : '#facc15' }}>
                 {rttMs}ms
               </span>
             )}
@@ -126,7 +126,7 @@ export const GameDock: React.FC<GameDockProps> = ({
                 role="tab"
                 aria-selected={isActive}
                 className={`btn ${isActive ? 'btn-primary' : ''}`}
-                style={{ flex: 1, padding: '7px 10px', fontSize: 13, textTransform: 'capitalize' }}
+                style={{ flex: 1, padding: '7px 10px', fontSize: 15, textTransform: 'capitalize' }}
                 disabled={!enabled}
                 title={
                   enabled
@@ -145,8 +145,8 @@ export const GameDock: React.FC<GameDockProps> = ({
                       background: '#ef4444',
                       color: '#fff',
                       borderRadius: 4,
-                      fontSize: 10.5,
-                      padding: '0 5px',
+                      fontSize: 12.5,
+                      padding: '0 6px',
                     }}
                   >
                     {incomingOfferCount}

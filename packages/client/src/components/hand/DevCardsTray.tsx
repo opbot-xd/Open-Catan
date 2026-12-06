@@ -1,7 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'framer-motion';
-import { Clock, Crown, Lock, ScrollText, Sparkles, Star } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { motion } from 'framer-motion';
+import { ScrollText, Star } from 'lucide-react';
 import type {
   ClientGameState,
   DevCardInstance,
@@ -12,7 +11,6 @@ import { assetManager } from '../../assets/assetManager.js';
 import {
   DEV_CARD_META,
   getDevCardAssetKey,
-  getDevCardDescription,
   getDevCardLabel,
   getDevCardShortTitle,
 } from '../../utils/devCards.js';
@@ -33,15 +31,8 @@ interface GroupedDevCard {
   playable: boolean;
 }
 
-interface HoverPreviewState {
-  group: GroupedDevCard;
-  rect: DOMRect;
-}
-
 export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
   ({ gameState, self, canPlayDevPhase, onPlayDev }) => {
-    const [hovered, setHovered] = useState<HoverPreviewState | null>(null);
-
     const groups = useMemo<GroupedDevCard[]>(() => {
       const map = new Map<string, GroupedDevCard>();
       for (const c of self.devCards) {
@@ -78,21 +69,6 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
 
     if (self.devCards.length === 0) return null;
 
-    const previewPos = (() => {
-      if (!hovered || typeof window === 'undefined') return null;
-      const previewWidth = 200;
-      const previewHeight = 355;
-      const left = Math.max(
-        12,
-        Math.min(hovered.rect.left - previewWidth - 16, window.innerWidth - previewWidth - 12),
-      );
-      const top = Math.max(
-        12,
-        Math.min(hovered.rect.top - 80, window.innerHeight - previewHeight - 12),
-      );
-      return { left, top, width: previewWidth };
-    })();
-
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <div
@@ -106,7 +82,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
         >
           <span
             style={{
-              fontSize: 12,
+              fontSize: 14,
               fontWeight: 700,
               color: 'var(--parchment)',
               display: 'inline-flex',
@@ -114,18 +90,20 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
               gap: 5,
             }}
           >
-            <ScrollText size={13} color="var(--gold)" aria-hidden="true" />
+            <ScrollText size={14} color="var(--gold)" aria-hidden="true" />
             <span>Dev Cards ({self.devCards.length})</span>
           </span>
-          <span
-            style={{
-              fontSize: 11,
-              fontWeight: 600,
-              color: anyPlayable ? '#fde047' : 'var(--text-muted)',
-            }}
-          >
-            {anyPlayable ? 'Click highlighted card to play' : 'Hover to inspect'}
-          </span>
+          {anyPlayable && (
+            <span
+              style={{
+                fontSize: 13,
+                fontWeight: 600,
+                color: '#fde047',
+              }}
+            >
+              Click highlighted card to play
+            </span>
+          )}
         </div>
 
         <div
@@ -156,7 +134,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
             return (
               <div
                 key={group.key}
-                style={{ position: 'relative', flexShrink: 0, width: 78, height: 112 }}
+                style={{ position: 'relative', flexShrink: 0, width: 84, height: 120 }}
               >
                 {count > 1 && (
                   <div
@@ -179,22 +157,14 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                   aria-disabled={!playable}
                   aria-label={`${fullLabel}${count > 1 ? `, ${count} held` : ''}, ${statusText}`}
                   onClick={() => playable && onPlayDev(card.type)}
-                  onMouseEnter={(e) => {
-                    setHovered({ group, rect: e.currentTarget.getBoundingClientRect() });
-                  }}
-                  onMouseLeave={() => setHovered(null)}
-                  onFocus={(e) => {
-                    setHovered({ group, rect: e.currentTarget.getBoundingClientRect() });
-                  }}
-                  onBlur={() => setHovered(null)}
                   whileHover={{ y: -5 }}
                   whileTap={playable ? { y: -1 } : undefined}
                   transition={{ duration: 0.14, ease: 'easeOut' }}
                   className={playable ? 'dev-card-playable' : undefined}
                   style={{
                     position: 'relative',
-                    width: 78,
-                    height: 112,
+                    width: 84,
+                    height: 120,
                     padding: 0,
                     background: '#1b120c',
                     border: playable
@@ -229,7 +199,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                         left: 4,
                         background: 'linear-gradient(180deg, #fde047 0%, #eab308 100%)',
                         color: '#1c1308',
-                        fontSize: 9,
+                        fontSize: 11,
                         fontWeight: 900,
                         letterSpacing: 0.4,
                         padding: '1.5px 5px',
@@ -249,7 +219,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                         background: '#991b1b',
                         color: '#fecaca',
                         border: '1px solid rgba(248, 113, 113, 0.6)',
-                        fontSize: 9,
+                        fontSize: 11,
                         fontWeight: 800,
                         letterSpacing: 0.3,
                         padding: '1.5px 5px',
@@ -269,7 +239,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                         background: 'rgba(28, 19, 8, 0.9)',
                         color: '#fde047',
                         border: '1px solid rgba(250, 204, 21, 0.7)',
-                        fontSize: 8.5,
+                        fontSize: 10.5,
                         fontWeight: 800,
                         padding: '1.5px 5px',
                         borderRadius: 4,
@@ -279,7 +249,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                         gap: 2,
                       }}
                     >
-                      <Star size={8} fill="#fde047" color="#fde047" aria-hidden="true" />
+                      <Star size={9} fill="#fde047" color="#fde047" aria-hidden="true" />
                       <span>+1 VP</span>
                     </span>
                   )}
@@ -291,14 +261,14 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                         position: 'absolute',
                         top: 4,
                         right: 4,
-                        minWidth: 20,
-                        height: 18,
+                        minWidth: 22,
+                        height: 20,
                         padding: '0 5px',
                         borderRadius: 999,
                         background: 'rgba(15, 11, 8, 0.92)',
                         border: `1.5px solid ${meta.accent}`,
                         color: '#fef08a',
-                        fontSize: 10.5,
+                        fontSize: 12,
                         fontWeight: 900,
                         display: 'flex',
                         alignItems: 'center',
@@ -329,7 +299,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                     <DevCardIcon type={card.type} size={11} color={meta.accent} />
                     <span
                       style={{
-                        fontSize: 10.5,
+                        fontSize: 12,
                         fontWeight: 800,
                         color: '#f8fafc',
                         whiteSpace: 'nowrap',
@@ -346,165 +316,6 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
             );
           })}
         </div>
-
-        {typeof document !== 'undefined' &&
-          createPortal(
-            <AnimatePresence>
-              {hovered && previewPos && (
-                <motion.div
-                  key={hovered.group.key}
-                  initial={{ opacity: 0, x: 8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 6 }}
-                  transition={{ duration: 0.18, ease: 'easeOut' }}
-                  style={{
-                    position: 'fixed',
-                    left: previewPos.left,
-                    top: previewPos.top,
-                    width: previewPos.width,
-                    zIndex: 9100,
-                    pointerEvents: 'none',
-                    padding: 10,
-                    borderRadius: 12,
-                    background: '#19120c',
-                    border: `2px solid ${DEV_CARD_META[hovered.group.card.type].accent}`,
-                    boxShadow: '0 18px 42px rgba(0,0,0,0.78)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                >
-                  <div
-                    style={{
-                      position: 'relative',
-                      width: 172,
-                      height: 232,
-                      borderRadius: 8,
-                      overflow: 'hidden',
-                      border: '1px solid rgba(255,255,255,0.2)',
-                      boxShadow: '0 8px 20px rgba(0,0,0,0.6)',
-                    }}
-                  >
-                    <img
-                      src={assetManager.getUrl(getDevCardAssetKey(hovered.group.card))}
-                      alt={getDevCardLabel(hovered.group.card)}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                    />
-                    {hovered.group.count > 1 && (
-                      <span
-                        style={{
-                          position: 'absolute',
-                          top: 8,
-                          right: 8,
-                          padding: '2px 8px',
-                          borderRadius: 999,
-                          background: 'rgba(12,9,7,0.92)',
-                          border: `1.5px solid ${DEV_CARD_META[hovered.group.card.type].accent}`,
-                          color: '#fde047',
-                          fontSize: 12,
-                          fontWeight: 900,
-                        }}
-                      >
-                        ×{hovered.group.count} held
-                      </span>
-                    )}
-                  </div>
-
-                  <div style={{ width: '100%', textAlign: 'center' }}>
-                    <div
-                      style={{
-                        fontSize: 14.5,
-                        fontWeight: 800,
-                        color: 'var(--parchment)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 5,
-                      }}
-                    >
-                      <DevCardIcon
-                        type={hovered.group.card.type}
-                        size={14}
-                        color={DEV_CARD_META[hovered.group.card.type].accent}
-                      />
-                      <span>{getDevCardLabel(hovered.group.card)}</span>
-                    </div>
-                    <p
-                      style={{
-                        margin: '4px 0 6px',
-                        fontSize: 11.5,
-                        lineHeight: 1.35,
-                        color: 'var(--text-muted)',
-                      }}
-                    >
-                      {getDevCardDescription(hovered.group.card.type)}
-                    </p>
-                    <div
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 800,
-                        padding: '4px 8px',
-                        borderRadius: 6,
-                        background: hovered.group.playable
-                          ? 'rgba(250, 204, 21, 0.2)'
-                          : hovered.group.card.type === 'vp'
-                            ? 'rgba(250, 204, 21, 0.14)'
-                            : hovered.group.isNew
-                              ? 'rgba(153, 27, 27, 0.38)'
-                              : 'rgba(255,255,255,0.08)',
-                        color: hovered.group.playable
-                          ? '#fde047'
-                          : hovered.group.card.type === 'vp'
-                            ? '#fef08a'
-                            : hovered.group.isNew
-                              ? '#fecaca'
-                              : '#cbd5e1',
-                        border: `1px solid ${
-                          hovered.group.playable
-                            ? 'rgba(250, 204, 21, 0.55)'
-                            : 'rgba(255,255,255,0.12)'
-                        }`,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 5,
-                        width: '100%',
-                      }}
-                    >
-                      {hovered.group.card.type === 'vp' ? (
-                        <>
-                          <Crown size={12} aria-hidden="true" />
-                          <span>Passive Victory Point</span>
-                        </>
-                      ) : hovered.group.isNew ? (
-                        <>
-                          <Clock size={12} aria-hidden="true" />
-                          <span>Playable next turn</span>
-                        </>
-                      ) : hovered.group.playable ? (
-                        <>
-                          <Sparkles size={12} aria-hidden="true" />
-                          <span>Click to play now</span>
-                        </>
-                      ) : self.playedDevThisTurn ? (
-                        <>
-                          <Lock size={12} aria-hidden="true" />
-                          <span>1 dev card per turn limit</span>
-                        </>
-                      ) : (
-                        <>
-                          <Lock size={12} aria-hidden="true" />
-                          <span>Wait for your turn</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>,
-            document.body,
-          )}
       </div>
     );
   },

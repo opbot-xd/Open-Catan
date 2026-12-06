@@ -170,12 +170,12 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
                   position: 'absolute',
                   top: -4,
                   right: -4,
-                  minWidth: 20,
-                  height: 20,
+                  minWidth: 22,
+                  height: 22,
                   borderRadius: 999,
                   background: count > 0 ? '#eab308' : '#334155',
                   color: count > 0 ? '#1c1308' : '#e2e8f0',
-                  fontSize: 11,
+                  fontSize: 13,
                   fontWeight: 900,
                   display: 'flex',
                   alignItems: 'center',
@@ -205,7 +205,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
           type="button"
           aria-pressed={buildMode === 'road'}
           className={`btn ${buildMode === 'road' ? 'btn-primary' : ''}`}
-          style={{ padding: '7px 8px', fontSize: 12.5 }}
+          style={{ padding: '7px 8px', fontSize: 14.5 }}
           disabled={!!roadReason}
           title={roadReason || 'Build Road (1 Wood, 1 Brick)'}
           onClick={() => setBuildMode(buildMode === 'road' ? 'none' : 'road')}
@@ -217,7 +217,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
           type="button"
           aria-pressed={buildMode === 'settlement'}
           className={`btn ${buildMode === 'settlement' ? 'btn-primary' : ''}`}
-          style={{ padding: '7px 8px', fontSize: 12.5 }}
+          style={{ padding: '7px 8px', fontSize: 14.5 }}
           disabled={!!setReason}
           title={setReason || 'Build Settlement (1 Wood, 1 Brick, 1 Sheep, 1 Grain)'}
           onClick={() => setBuildMode(buildMode === 'settlement' ? 'none' : 'settlement')}
@@ -229,7 +229,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
           type="button"
           aria-pressed={buildMode === 'city'}
           className={`btn ${buildMode === 'city' ? 'btn-primary' : ''}`}
-          style={{ padding: '7px 8px', fontSize: 12.5 }}
+          style={{ padding: '7px 8px', fontSize: 14.5 }}
           disabled={!!cityReason}
           title={cityReason || 'Upgrade to City (3 Ore, 2 Grain)'}
           onClick={() => setBuildMode(buildMode === 'city' ? 'none' : 'city')}
@@ -240,7 +240,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
         <button
           type="button"
           className="btn"
-          style={{ padding: '7px 8px', fontSize: 12.5 }}
+          style={{ padding: '7px 8px', fontSize: 14.5 }}
           disabled={!!devReason}
           title={devReason || 'Buy Dev Card (1 Ore, 1 Sheep, 1 Grain) — Shortcut: D'}
           onClick={() => wsClient.sendAction({ type: 'buyDevCard' })}
@@ -257,7 +257,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
             <button
               type="button"
               className="btn btn-success"
-              style={{ flex: 1, padding: '8px 10px', fontSize: 13 }}
+              style={{ flex: 1, padding: '8px 10px', fontSize: 15 }}
               onClick={() => wsClient.sendAction({ type: 'endTurn' })}
               title="Shortcut: Space"
             >
@@ -269,7 +269,7 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
             <button
               type="button"
               className="btn btn-primary"
-              style={{ flex: 1, padding: '8px 10px', fontSize: 13 }}
+              style={{ flex: 1, padding: '8px 10px', fontSize: 15 }}
               onClick={() => wsClient.sendAction({ type: 'passSbp' })}
               title="Shortcut: Space"
             >

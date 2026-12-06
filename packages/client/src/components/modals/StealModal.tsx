@@ -20,6 +20,7 @@ export const StealModal: React.FC<StealModalProps> = ({ gameState }) => {
         transform: 'translateX(-50%)',
         padding: '12px 18px',
         zIndex: 40,
+        pointerEvents: 'auto',
         borderColor: '#ef4444',
         display: 'flex',
         flexDirection: 'column',
@@ -27,7 +28,7 @@ export const StealModal: React.FC<StealModalProps> = ({ gameState }) => {
         gap: 10,
       }}
     >
-      <div id="steal-modal-title" style={{ fontWeight: 700, fontSize: 14, color: '#fecaca' }}>
+      <div id="steal-modal-title" style={{ fontWeight: 700, fontSize: 16, color: '#fecaca' }}>
         Pick a player to steal 1 random card from:
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

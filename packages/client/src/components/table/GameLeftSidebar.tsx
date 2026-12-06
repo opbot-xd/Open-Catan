@@ -30,7 +30,6 @@ interface GameLeftSidebarProps {
   turnActions: Record<string, TurnPlayerActions>;
   canRoll: boolean;
   canPlayKnightPreRoll: boolean;
-  hasPendingClaims: boolean;
 }
 
 export const GameLeftSidebar: React.FC<GameLeftSidebarProps> = ({
@@ -49,10 +48,9 @@ export const GameLeftSidebar: React.FC<GameLeftSidebarProps> = ({
   turnActions,
   canRoll,
   canPlayKnightPreRoll,
-  hasPendingClaims,
 }) => (
   <aside
-    className="game-left-sidebar wood-panel"
+    className="game-left-sidebar"
     aria-label="Players, turn log, and dice"
   >
     <PlayersHud
@@ -79,7 +77,6 @@ export const GameLeftSidebar: React.FC<GameLeftSidebarProps> = ({
       <DiceTray3D
         canRoll={canRoll}
         canPlayKnightPreRoll={canPlayKnightPreRoll}
-        hasPendingClaims={hasPendingClaims}
       />
     </React.Suspense>
   </aside>

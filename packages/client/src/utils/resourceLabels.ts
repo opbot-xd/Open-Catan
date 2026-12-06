@@ -7,11 +7,3 @@ export const RESOURCE_LABEL: Record<Resource, string> = {
   grain: 'Grain',
   ore: 'Ore',
 };
-
-export const RESOURCE_SHORT: Record<Resource, string> = {
-  lumber: 'WOD',
-  brick: 'BRK',
-  wool: 'SHP',
-  grain: 'GRN',
-  ore: 'ORE',
-};

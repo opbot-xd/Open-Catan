@@ -41,7 +41,7 @@ export const ToastStack: React.FC<ToastStackProps> = ({ toasts }) => (
         className="wood-panel"
         style={{
           padding: '8px 14px',
-          fontSize: 13,
+          fontSize: 15,
           fontWeight: 600,
           display: 'flex',
           alignItems: 'center',

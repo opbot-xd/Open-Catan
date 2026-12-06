@@ -11,7 +11,7 @@ import {
 } from '../../utils/devCards.js';
 import { PlayerColorDot } from '../common/PlayerColorDot.js';
 
-export const PLAYED_DEV_META: Array<{ type: PlayableDevCardType; label: string; short: string }> = [
+const PLAYED_DEV_META: Array<{ type: PlayableDevCardType; label: string; short: string }> = [
   { type: 'knight', label: 'Knight', short: 'Knight' },
   { type: 'roadBuilding', label: 'Road Building', short: 'Road Bldg' },
   { type: 'yearOfPlenty', label: 'Year of Plenty', short: 'Yr Plenty' },
@@ -51,7 +51,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
         left: '100%',
         marginLeft: 10,
         width: 440,
-        maxWidth: 'calc(100vw - 340px)',
+        maxWidth: 'calc(100vw - 320px)',
         maxHeight: '78vh',
         overflowY: 'auto',
         padding: '12px 14px',
@@ -75,7 +75,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
         <div>
           <div
             style={{
-              fontSize: 14,
+              fontSize: 16,
               fontWeight: 800,
               color: 'var(--parchment)',
               display: 'flex',
@@ -83,17 +83,17 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
               gap: 6,
             }}
           >
-            <ScrollText size={15} color="var(--gold)" aria-hidden="true" />
+            <ScrollText size={16} color="var(--gold)" aria-hidden="true" />
             <span>Dev Cards Table Overview</span>
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>
             Held hands &amp; played cards across the table
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span
             style={{
-              fontSize: 11,
+              fontSize: 13,
               fontWeight: 800,
               padding: '3px 8px',
               borderRadius: 4,
@@ -183,7 +183,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 6,
-                  fontSize: 12.5,
+                  fontSize: 14.5,
                 }}
               >
                 <span
@@ -207,7 +207,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
                     {pId === selfId ? ' (You)' : ''}
                   </span>
                 </span>
-                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', flexShrink: 0 }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted)', flexShrink: 0 }}>
                   <strong style={{ color: p.devCardCount > 0 ? '#f8fafc' : 'var(--text-muted)' }}>
                     {p.devCardCount}
                   </strong>{' '}
@@ -222,7 +222,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
               {/* Held Cards */}
               {p.devCardCount > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                  <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: 0.4 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: 0.4 }}>
                     {pId === selfId
                       ? 'HELD IN YOUR HAND'
                       : `HIDDEN IN HAND (${p.devCardCount})`}
@@ -261,7 +261,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
                                   borderRadius: 3,
                                   background: '#991b1b',
                                   color: '#fecaca',
-                                  fontSize: 8,
+                                  fontSize: 10,
                                   fontWeight: 800,
                                 }}
                               >
@@ -278,7 +278,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
                                   borderRadius: 3,
                                   background: 'rgba(28,19,8,0.88)',
                                   color: '#fde047',
-                                  fontSize: 8,
+                                  fontSize: 10,
                                   fontWeight: 800,
                                 }}
                               >
@@ -296,7 +296,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
                                   background: 'rgba(12,9,7,0.9)',
                                   border: `1px solid ${meta.accent}`,
                                   color: '#fde047',
-                                  fontSize: 9.5,
+                                  fontSize: 11.5,
                                   fontWeight: 900,
                                 }}
                               >
@@ -312,7 +312,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
                                 padding: '10px 2px 3px',
                                 background:
                                   'linear-gradient(180deg, transparent 0%, rgba(12,9,7,0.94) 55%)',
-                                fontSize: 9.5,
+                                fontSize: 11,
                                 fontWeight: 800,
                                 color: '#f8fafc',
                                 textAlign: 'center',
@@ -366,7 +366,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
                             padding: '2px 7px',
                             borderRadius: 4,
                             background: 'rgba(255,255,255,0.1)',
-                            fontSize: 11,
+                            fontSize: 13,
                             fontWeight: 800,
                             color: 'var(--parchment)',
                           }}
@@ -382,7 +382,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
                             background: 'rgba(250, 204, 21, 0.2)',
                             border: '1px solid rgba(250, 204, 21, 0.6)',
                             color: '#fde047',
-                            fontSize: 11,
+                            fontSize: 13,
                             fontWeight: 800,
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -402,7 +402,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
 
               {/* Played Cards */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <div style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: 0.4 }}>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: 0.4 }}>
                   PLAYED CARDS
                 </div>
                 {pTotal > 0 ? (
@@ -440,7 +440,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
                               background: 'rgba(12,9,7,0.92)',
                               border: `1.5px solid ${meta.accent}`,
                               color: '#fde047',
-                              fontSize: 10,
+                              fontSize: 12,
                               fontWeight: 900,
                             }}
                           >
@@ -455,7 +455,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
                               padding: '10px 2px 3px',
                               background:
                                 'linear-gradient(180deg, transparent 0%, rgba(12,9,7,0.94) 55%)',
-                              fontSize: 9.5,
+                              fontSize: 11,
                               fontWeight: 800,
                               color: '#f8fafc',
                               textAlign: 'center',
@@ -471,7 +471,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
                     })}
                   </div>
                 ) : (
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>None played yet</div>
+                  <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>None played yet</div>
                 )}
               </div>
             </div>

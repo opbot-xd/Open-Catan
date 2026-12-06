@@ -5,7 +5,7 @@ const STORAGE_TOKEN_KEY = 'catan_player_token_v1';
 const STORAGE_ROOM_KEY = 'catan_room_code_v1';
 const STORAGE_NAME_KEY = 'catan_player_name_v1';
 
-export type ErrorSoundHook = () => void;
+type ErrorSoundHook = () => void;
 
 class WsClient {
   private ws: WebSocket | null = null;
@@ -144,7 +144,6 @@ class WsClient {
         store.applyWelcome({
           playerId: msg.playerId,
           state: msg.state,
-          chatHistory: msg.chatHistory,
         });
         return;
       }
@@ -174,7 +173,6 @@ class WsClient {
           return;
         }
         store.applyEvents({
-          stateVersion: msg.stateVersion,
           events: msg.events,
           patch: msg.patch,
           turnDeadline: msg.turnDeadline,
@@ -194,15 +192,9 @@ class WsClient {
         return;
       }
 
-      case 'chat': {
-        store.addChatMessage(msg.message);
+      case 'chat':
+      case 'emoji':
         return;
-      }
-
-      case 'emoji': {
-        store.addEmojiBurst(msg.playerId, msg.emoji);
-        return;
-      }
 
       case 'pong': {
         const rtt = Math.max(1, Math.round(performance.now() - msg.t));

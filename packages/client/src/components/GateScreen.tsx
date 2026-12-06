@@ -46,16 +46,16 @@ export const GateScreen: React.FC = () => {
             alt="Catan"
             style={{ maxHeight: 72, objectFit: 'contain', marginBottom: 8 }}
           />
-          <h1 style={{ margin: 0, fontSize: 22, color: 'var(--parchment)' }}>
+          <h1 style={{ margin: 0, fontSize: 25, color: 'var(--parchment)' }}>
             Private Catan (Up to 8 Players)
           </h1>
-          <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+          <p style={{ margin: '6px 0 0', fontSize: 15, color: 'var(--text-muted)' }}>
             Enter your group&apos;s room code to join the table.
           </p>
         </div>
 
         <form onSubmit={handleJoin} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 15 }}>
             <span>Room Code</span>
             <input
               className="input"
@@ -68,7 +68,7 @@ export const GateScreen: React.FC = () => {
               autoFocus
             />
           </label>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 }}>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 15 }}>
             <span>Your Name (editable anytime in lobby)</span>
             <input
               className="input"
@@ -87,7 +87,7 @@ export const GateScreen: React.FC = () => {
                 border: '1px solid #ef4444',
                 borderRadius: 8,
                 padding: '8px 12px',
-                fontSize: 13,
+                fontSize: 15,
                 color: '#fecaca',
               }}
             >
@@ -99,7 +99,7 @@ export const GateScreen: React.FC = () => {
             className="btn btn-primary"
             type="submit"
             disabled={!roomCode.trim() || wsStatus === 'connecting'}
-            style={{ padding: '10px 16px', fontSize: 14, marginTop: 4 }}
+            style={{ padding: '10px 16px', fontSize: 16, marginTop: 4 }}
           >
             {wsStatus === 'connecting' ? 'Connecting…' : 'Enter Table'}
           </button>
@@ -117,7 +117,7 @@ export const GateScreen: React.FC = () => {
               gap: 10,
             }}
           >
-            <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--gold-bright)' }}>
+            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--gold-bright)' }}>
               Lost your browser session? Reclaim a disconnected seat:
             </div>
             <div
@@ -148,7 +148,7 @@ export const GateScreen: React.FC = () => {
             </div>
             {claimSeatId && (
               <>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5 }}>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14.5 }}>
                   <span>Verify Seat Name</span>
                   <input
                     className="input"

@@ -59,7 +59,7 @@ export const App: React.FC = () => {
             left: '50%',
             transform: 'translateX(-50%)',
             padding: '6px 14px',
-            fontSize: 13,
+            fontSize: 15,
             fontWeight: 700,
             color: '#fde047',
             borderColor: '#eab308',

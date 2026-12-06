@@ -12,7 +12,6 @@ interface TradeDropZoneProps {
   title: string;
   subtitle: string;
   counts: ResourceCounts;
-  otherCounts: ResourceCounts;
   disabled: boolean;
   onRemoveOne: (r: Resource) => void;
   onClearZone: () => void;
@@ -120,7 +119,7 @@ export const TradeDropZone: React.FC<TradeDropZoneProps> = ({
         <div style={{ minWidth: 0 }}>
           <div
             style={{
-              fontSize: 12,
+              fontSize: 14,
               fontWeight: 800,
               color: isGive ? '#fca5a5' : '#86efac',
               letterSpacing: 0.35,
@@ -137,14 +136,14 @@ export const TradeDropZone: React.FC<TradeDropZoneProps> = ({
                   borderRadius: 4,
                   background: isGive ? 'rgba(217, 119, 6, 0.28)' : 'rgba(34, 197, 94, 0.22)',
                   color: '#fde047',
-                  fontSize: 10.5,
+                  fontSize: 12.5,
                 }}
               >
                 {totalCount}
               </span>
             )}
           </div>
-          <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{subtitle}</div>
+          <div style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>{subtitle}</div>
         </div>
 
         {totalCount > 0 && !disabled && (
@@ -157,9 +156,9 @@ export const TradeDropZone: React.FC<TradeDropZoneProps> = ({
               border: '1px solid rgba(255,255,255,0.16)',
               borderRadius: 5,
               color: 'var(--text-muted)',
-              fontSize: 10.5,
+              fontSize: 12.5,
               fontWeight: 700,
-              padding: '2px 6px',
+              padding: '2px 7px',
               cursor: 'pointer',
               flexShrink: 0,
             }}
@@ -194,7 +193,7 @@ export const TradeDropZone: React.FC<TradeDropZoneProps> = ({
                 : isHovered && isEligibleTarget
                   ? '#fde047'
                   : 'var(--text-muted)',
-              fontSize: 11.5,
+              fontSize: 13.5,
               fontWeight: 600,
               textAlign: 'center',
               opacity: isHovered ? 1 : 0.82,

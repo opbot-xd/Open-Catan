@@ -46,6 +46,7 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
             borderColor: isMe ? 'var(--gold)' : undefined,
             boxShadow: '0 8px 28px rgba(0,0,0,0.65)',
             zIndex: 35,
+            pointerEvents: 'auto',
             display: 'flex',
             flexDirection: 'column',
             gap: 8,
@@ -54,7 +55,7 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <span
               style={{
-                fontSize: 14,
+                fontSize: 16,
                 fontWeight: 800,
                 color: 'var(--parchment)',
                 display: 'inline-flex',
@@ -62,20 +63,20 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
                 gap: 6,
               }}
             >
-              <Dices size={15} color="var(--gold)" aria-hidden="true" />
+              <Dices size={16} color="var(--gold)" aria-hidden="true" />
               <span>
                 {orderRoll.round === 1
                   ? 'Roll for Turn Order'
                   : `Tie-Breaker Roll (Round ${orderRoll.round})`}
               </span>
             </span>
-            <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 600 }}>
+            <span style={{ fontSize: 13, color: 'var(--text-muted)', fontWeight: 600 }}>
               Highest goes 1st
             </span>
           </div>
 
           {orderRoll.lastTiedTotal !== null && (
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#fde047' }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#fde047' }}>
               Tied at {orderRoll.lastTiedTotal} — re-roll to break the tie!
             </div>
           )}
@@ -86,7 +87,7 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 10,
-              fontSize: 12.5,
+              fontSize: 14.5,
             }}
           >
             <span style={{ color: isMe ? '#fde047' : 'var(--text-main)', fontWeight: 700 }}>
@@ -98,7 +99,7 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
               <button
                 type="button"
                 className="btn btn-primary"
-                style={{ padding: '5px 12px', fontSize: 12.5 }}
+                style={{ padding: '5px 12px', fontSize: 14.5 }}
                 onClick={() => wsClient.sendAction({ type: 'rollDice' })}
               >
                 <Dices size={13} aria-hidden="true" />
@@ -126,7 +127,7 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
                     borderRadius: 6,
                     border: `1px solid ${isRoller ? '#fde047' : 'rgba(255,255,255,0.08)'}`,
                     background: isRoller ? 'rgba(234, 179, 8, 0.14)' : 'rgba(0,0,0,0.22)',
-                    fontSize: 12.5,
+                    fontSize: 14.5,
                   }}
                 >
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
@@ -153,7 +154,7 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
             })}
           </div>
 
-          <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
             Highest roll places first, then clockwise seat order.
           </div>
         </div>
@@ -171,10 +172,11 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
           left: '50%',
           transform: 'translateX(-50%)',
           padding: '8px 16px',
-          fontSize: 13.5,
+          fontSize: 15.5,
           fontWeight: 600,
           borderColor: isMe ? 'var(--gold)' : undefined,
           zIndex: 35,
+          pointerEvents: 'auto',
         }}
       >
         {isMe
@@ -194,17 +196,18 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
           left: '50%',
           transform: 'translateX(-50%)',
           padding: '10px 18px',
-          fontSize: 13,
+          fontSize: 15,
           fontWeight: 700,
           borderColor: '#eab308',
           display: 'flex',
           alignItems: 'center',
           gap: 12,
           zIndex: 35,
+          pointerEvents: 'auto',
         }}
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <Hammer size={14} color="var(--gold)" aria-hidden="true" />
+          <Hammer size={15} color="var(--gold)" aria-hidden="true" />
           <span>
             Special Building Phase:{' '}
             <strong style={{ color: '#fde047' }}>
@@ -214,7 +217,7 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
           </span>
         </span>
         {sbpNoBuildsNudge && (
-          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+          <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
             No builds possible — auto-skipping…
           </span>
         )}
@@ -222,7 +225,7 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
           <button
             type="button"
             className="btn btn-primary"
-            style={{ padding: '5px 12px', fontSize: 12 }}
+            style={{ padding: '5px 12px', fontSize: 14 }}
             onClick={() => wsClient.sendAction({ type: 'passSbp' })}
           >
             <span>Pass SBP</span>
@@ -243,10 +246,11 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
           left: '50%',
           transform: 'translateX(-50%)',
           padding: '8px 16px',
-          fontSize: 13,
+          fontSize: 15,
           fontWeight: 700,
           borderColor: '#ef4444',
           color: '#fecaca',
+          pointerEvents: 'auto',
         }}
       >
         {isMe
@@ -266,9 +270,10 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
           left: '50%',
           transform: 'translateX(-50%)',
           padding: '8px 16px',
-          fontSize: 13,
+          fontSize: 15,
           fontWeight: 700,
           borderColor: 'var(--gold)',
+          pointerEvents: 'auto',
         }}
       >
         {isMe

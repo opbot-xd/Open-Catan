@@ -40,7 +40,7 @@ export function requestAppFullscreen(): void {
   }
 }
 
-export function exitAppFullscreen(): void {
+function exitAppFullscreen(): void {
   if (!isInFullscreen()) return;
   const doc = document as WebkitDocument;
   try {

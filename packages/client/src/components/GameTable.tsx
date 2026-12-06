@@ -150,28 +150,27 @@ export const GameTable: React.FC = () => {
       <DevCardModals gameState={gameState} />
       <GameOverModal gameState={gameState} />
 
-      <GameLeftSidebar
-        gameState={gameState}
-        selfId={selfId}
-        activeId={activeId}
-        activePlayer={activePlayer}
-        isMe={isMe}
-        myTotalVP={myTotalVP}
-        remainingSec={remainingSec}
-        showTurnReveal={showTurnReveal}
-        orderRollWinner={orderRollWinner}
-        diceVisualSettled={diceVisualSettled}
-        bankTradeAnnouncement={bankTradeAnnouncement}
-        turnCollections={turnCollections}
-        turnActions={turnActions}
-        canRoll={canRoll}
-        canPlayKnightPreRoll={canPlayKnightPreRoll}
-        hasPendingClaims={(gameState.players[selfId]?.pendingClaimCount ?? 0) > 0}
-      />
-
       {/* Full-Height Interactive Board */}
       <section className="game-board-area" aria-label="Catan game board">
         <CatanBoard gameState={gameState} selfId={selfId} />
+
+        <GameLeftSidebar
+          gameState={gameState}
+          selfId={selfId}
+          activeId={activeId}
+          activePlayer={activePlayer}
+          isMe={isMe}
+          myTotalVP={myTotalVP}
+          remainingSec={remainingSec}
+          showTurnReveal={showTurnReveal}
+          orderRollWinner={orderRollWinner}
+          diceVisualSettled={diceVisualSettled}
+          bankTradeAnnouncement={bankTradeAnnouncement}
+          turnCollections={turnCollections}
+          turnActions={turnActions}
+          canRoll={canRoll}
+          canPlayKnightPreRoll={canPlayKnightPreRoll}
+        />
 
         <DisconnectBanner
           disconnectedPlayers={disconnectedPlayers}
@@ -180,32 +179,34 @@ export const GameTable: React.FC = () => {
           now={now}
         />
 
-        <PhaseBanners
-          gameState={gameState}
-          selfId={selfId}
-          activeId={activeId}
-          activePlayer={activePlayer}
-          isMe={isMe}
-          remainingSec={remainingSec}
-          sbpNoBuildsNudge={sbpNoBuildsNudge}
-        />
-
-        {gameState.phase === 'robber_steal' && isMe && <StealModal gameState={gameState} />}
-
-        {stealReveal && (
-          <StealRevealBanner
+        <div className="board-safe-overlay">
+          <PhaseBanners
             gameState={gameState}
             selfId={selfId}
-            stealReveal={stealReveal}
-            onDismiss={clearStealReveal}
+            activeId={activeId}
+            activePlayer={activePlayer}
+            isMe={isMe}
+            remainingSec={remainingSec}
+            sbpNoBuildsNudge={sbpNoBuildsNudge}
           />
-        )}
 
-        <TradeAnimationOverlay
-          gameState={gameState}
-          tradeExchangeAnim={tradeExchangeAnim}
-          tradeOfferBanner={tradeOfferBanner}
-        />
+          {gameState.phase === 'robber_steal' && isMe && <StealModal gameState={gameState} />}
+
+          {stealReveal && (
+            <StealRevealBanner
+              gameState={gameState}
+              selfId={selfId}
+              stealReveal={stealReveal}
+              onDismiss={clearStealReveal}
+            />
+          )}
+
+          <TradeAnimationOverlay
+            gameState={gameState}
+            tradeExchangeAnim={tradeExchangeAnim}
+            tradeOfferBanner={tradeOfferBanner}
+          />
+        </div>
 
         <FullscreenPromptOverlay
           isFullscreen={isFullscreen}

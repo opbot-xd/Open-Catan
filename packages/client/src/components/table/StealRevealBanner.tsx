@@ -37,6 +37,7 @@ export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
           left: '50%',
           transform: 'translateX(-50%)',
           zIndex: 70,
+          pointerEvents: 'auto',
           padding: '12px 16px',
           borderColor: isVictim ? '#ef4444' : '#eab308',
           boxShadow: '0 8px 28px rgba(0,0,0,0.65)',
@@ -66,7 +67,7 @@ export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
               right: -6,
               padding: '1px 6px',
               borderRadius: 4,
-              fontSize: 11,
+              fontSize: 13,
               fontWeight: 800,
               color: '#fff',
               background: isThief ? '#16a34a' : '#dc2626',
@@ -79,7 +80,7 @@ export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <div
             style={{
-              fontSize: 14,
+              fontSize: 16,
               fontWeight: 800,
               color: isThief ? '#fde047' : '#fca5a5',
             }}
@@ -90,7 +91,7 @@ export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
           </div>
           <div
             style={{
-              fontSize: 11.5,
+              fontSize: 13.5,
               color: 'var(--text-muted)',
               display: 'inline-flex',
               alignItems: 'center',
@@ -136,13 +137,14 @@ export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
         left: '50%',
         transform: 'translateX(-50%)',
         zIndex: 70,
+        pointerEvents: 'auto',
         padding: '8px 14px',
         borderColor: 'rgba(239, 68, 68, 0.55)',
         boxShadow: '0 6px 20px rgba(0,0,0,0.55)',
         display: 'flex',
         alignItems: 'center',
         gap: 10,
-        fontSize: 13,
+        fontSize: 15,
         fontWeight: 700,
       }}
     >

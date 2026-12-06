@@ -35,7 +35,7 @@ export const FullscreenPromptOverlay: React.FC<FullscreenPromptOverlayProps> = (
           right: 12,
           zIndex: 30,
           padding: '5px 10px',
-          fontSize: 12,
+          fontSize: 14,
         }}
         onClick={requestAppFullscreen}
         title="Enter Fullscreen"
@@ -78,7 +78,7 @@ export const FullscreenPromptOverlay: React.FC<FullscreenPromptOverlayProps> = (
         <div
           id="fullscreen-prompt-title"
           style={{
-            fontSize: 18,
+            fontSize: 20,
             fontWeight: 800,
             color: 'var(--parchment)',
             display: 'inline-flex',
@@ -86,17 +86,17 @@ export const FullscreenPromptOverlay: React.FC<FullscreenPromptOverlayProps> = (
             gap: 8,
           }}
         >
-          <Maximize2 size={18} color="var(--gold)" aria-hidden="true" />
+          <Maximize2 size={19} color="var(--gold)" aria-hidden="true" />
           <span>Play in Fullscreen</span>
         </div>
-        <div style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.45 }}>
+        <div style={{ fontSize: 15, color: 'var(--text-muted)', lineHeight: 1.45 }}>
           Fullscreen gives the Catan board, numbers, and ports maximum space.
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%', marginTop: 4 }}>
           <button
             type="button"
             className="btn btn-primary"
-            style={{ padding: '10px 16px', fontSize: 14, width: '100%' }}
+            style={{ padding: '10px 16px', fontSize: 16, width: '100%' }}
             onClick={() => {
               requestAppFullscreen();
               onDismiss();
@@ -107,7 +107,7 @@ export const FullscreenPromptOverlay: React.FC<FullscreenPromptOverlayProps> = (
           <button
             type="button"
             className="btn"
-            style={{ padding: '6px 12px', fontSize: 12 }}
+            style={{ padding: '6px 12px', fontSize: 14 }}
             onClick={onDismiss}
           >
             Continue Windowed

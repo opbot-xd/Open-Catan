@@ -38,13 +38,13 @@ export const TableSettingsPopover: React.FC<TableSettingsPopoverProps> = ({
         position: 'absolute',
         top: 44,
         right: 8,
-        width: 260,
-        padding: 12,
+        width: 290,
+        padding: 14,
         display: 'flex',
         flexDirection: 'column',
-        gap: 8,
+        gap: 9,
         zIndex: 90,
-        fontSize: 12,
+        fontSize: 14,
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -130,7 +130,7 @@ export const TableSettingsPopover: React.FC<TableSettingsPopoverProps> = ({
           style={{ flex: 1 }}
         />
       </label>
-      <div style={{ fontSize: 10.5, color: 'var(--text-muted)', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 6 }}>
+      <div style={{ fontSize: 12.5, color: 'var(--text-muted)', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 6 }}>
         Shortcuts: Space (Roll/End), B (Build), T (Trade), D (Dev), Esc (Cancel)
       </div>
       {isHost && (
@@ -139,7 +139,7 @@ export const TableSettingsPopover: React.FC<TableSettingsPopoverProps> = ({
             <button
               type="button"
               className="btn btn-danger"
-              style={{ width: '100%', fontSize: 12 }}
+              style={{ width: '100%', fontSize: 14 }}
               onClick={() => setConfirmReset(true)}
             >
               Reset Game to Lobby
@@ -149,7 +149,7 @@ export const TableSettingsPopover: React.FC<TableSettingsPopoverProps> = ({
               <button
                 type="button"
                 className="btn btn-danger"
-                style={{ flex: 1, fontSize: 11 }}
+                style={{ flex: 1, fontSize: 13 }}
                 onClick={() => {
                   wsClient.send({ type: 'resetToLobby' });
                   setConfirmReset(false);
@@ -161,7 +161,7 @@ export const TableSettingsPopover: React.FC<TableSettingsPopoverProps> = ({
               <button
                 type="button"
                 className="btn"
-                style={{ fontSize: 11 }}
+                style={{ fontSize: 13 }}
                 onClick={() => setConfirmReset(false)}
               >
                 Cancel

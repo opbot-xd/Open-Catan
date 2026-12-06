@@ -21,12 +21,12 @@ export const LobbyDevDeckPanel: React.FC = () => (
     style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}
   >
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-      <h3 style={{ margin: 0, fontSize: 15, color: 'var(--parchment)' }}>
+      <h3 style={{ margin: 0, fontSize: 17, color: 'var(--parchment)' }}>
         Development Deck
       </h3>
       <span
         style={{
-          fontSize: 11,
+          fontSize: 13,
           fontWeight: 700,
           padding: '2px 8px',
           borderRadius: 5,
@@ -51,7 +51,7 @@ export const LobbyDevDeckPanel: React.FC = () => (
             borderRadius: 7,
             background: 'rgba(0, 0, 0, 0.25)',
             border: '1px solid rgba(255, 255, 255, 0.08)',
-            fontSize: 12,
+            fontSize: 14,
           }}
         >
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>

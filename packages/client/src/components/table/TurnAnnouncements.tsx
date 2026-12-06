@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollText, Trophy } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { RESOURCES, type ClientGameState, type PublicPlayerState } from '@catan/shared';
 import type { BankTradeAnnouncement, TurnPlayerActions } from '../../store/types.js';
 import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
@@ -24,15 +24,15 @@ const PlayerSummaryRow: React.FC<{ player: PublicPlayerState; text: string }> = 
       display: 'flex',
       alignItems: 'flex-start',
       gap: 6,
-      padding: '4px 7px',
-      borderRadius: 5,
+      padding: '5px 8px',
+      borderRadius: 6,
       background: 'rgba(0, 0, 0, 0.28)',
       border: '1px solid rgba(255, 255, 255, 0.08)',
-      fontSize: 12,
+      fontSize: 13.5,
       lineHeight: 1.35,
     }}
   >
-    <span style={{ marginTop: 4, display: 'inline-flex', flexShrink: 0 }}>
+    <span style={{ marginTop: 5, display: 'inline-flex', flexShrink: 0 }}>
       <PlayerColorDot color={player.color} size={8} />
     </span>
     <span style={{ minWidth: 0 }}>
@@ -41,21 +41,6 @@ const PlayerSummaryRow: React.FC<{ player: PublicPlayerState; text: string }> = 
     </span>
   </div>
 );
-
-function getPhaseTag(gameState: ClientGameState): string {
-  switch (gameState.phase) {
-    case 'order_roll':
-      return 'Roll-Off';
-    case 'setup':
-      return gameState.setup ? `Setup R${gameState.setup.round}` : 'Setup';
-    case 'sbp':
-      return `Turn ${gameState.turnNumber} · SBP`;
-    case 'gameover':
-      return 'Final';
-    default:
-      return `Turn ${gameState.turnNumber}`;
-  }
-}
 
 export const TurnAnnouncements: React.FC<TurnAnnouncementsProps> = ({
   gameState,
@@ -109,152 +94,110 @@ export const TurnAnnouncements: React.FC<TurnAnnouncementsProps> = ({
         : 'Bank'
     : '';
 
-  const hasAnyAnnouncement =
+  const hasAny =
     showTurnReveal ||
     (!!bankTradeAnnouncement && !!trader) ||
     hasCollected ||
     actionEntries.length > 0;
 
   return (
-    <section
-      aria-label="Current turn announcements"
+    <div
       style={{
         flex: 1,
         minHeight: 0,
         display: 'flex',
         flexDirection: 'column',
-        overflow: 'hidden',
-        borderBottom: '1px solid rgba(212, 168, 92, 0.24)',
+        justifyContent: 'flex-start',
+        pointerEvents: 'none',
       }}
     >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
-          padding: '7px 11px',
-          borderBottom: '1px solid rgba(212, 168, 92, 0.16)',
-          background: 'rgba(0, 0, 0, 0.18)',
-          flexShrink: 0,
-        }}
-      >
-        <span
+      {hasAny && (
+        <section
+          className="wood-panel"
+          aria-label="Turn activity"
+          role="log"
+          aria-live="polite"
           style={{
-            fontSize: 12.5,
-            fontWeight: 700,
-            color: 'var(--parchment)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 5,
+            maxHeight: '100%',
+            overflowY: 'auto',
+            padding: '9px 11px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 7,
+            pointerEvents: 'auto',
+            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.52)',
           }}
         >
-          <ScrollText size={13} color="var(--gold)" aria-hidden="true" />
-          <span>Current Turn</span>
-        </span>
-        <span
-          style={{
-            fontSize: 10.5,
-            fontWeight: 700,
-            color: 'var(--gold-bright)',
-            padding: '1px 7px',
-            borderRadius: 4,
-            background: 'rgba(234, 179, 8, 0.14)',
-            border: '1px solid rgba(212, 168, 92, 0.28)',
-          }}
-        >
-          {getPhaseTag(gameState)}
-        </span>
-      </div>
+          {showTurnReveal && (
+            <div
+              style={{
+                padding: '7px 9px',
+                borderRadius: 7,
+                background: 'rgba(234, 179, 8, 0.14)',
+                border: '1px solid rgba(234, 179, 8, 0.5)',
+                fontSize: 13.5,
+                fontWeight: 700,
+                color: 'var(--parchment)',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 6,
+              }}
+            >
+              {orderRollWinner && (
+                <Trophy
+                  size={14}
+                  color="var(--gold-bright)"
+                  aria-hidden="true"
+                  style={{ flexShrink: 0, marginTop: 3 }}
+                />
+              )}
+              <span>
+                {orderRollWinner
+                  ? `${gameState.players[orderRollWinner.winnerId]?.name ?? 'Player'} won the roll-off (${orderRollWinner.total})! Order: ${gameState.turnOrder.map((id) => gameState.players[id]?.name).join(' → ')}`
+                  : `Turn Order: ${gameState.turnOrder.map((id) => gameState.players[id]?.name).join(' → ')}`}
+              </span>
+            </div>
+          )}
 
-      <div
-        role="log"
-        aria-live="polite"
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: 'auto',
-          padding: '8px 11px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
-        }}
-      >
-        {!hasAnyAnnouncement && (
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', padding: '2px 0' }}>
-            No turn announcements yet.
-          </div>
-        )}
-
-        {showTurnReveal && (
-          <div
-            style={{
-              padding: '7px 9px',
-              borderRadius: 6,
-              background: 'rgba(234, 179, 8, 0.14)',
-              border: '1px solid rgba(234, 179, 8, 0.5)',
-              fontSize: 12,
-              fontWeight: 700,
-              color: 'var(--parchment)',
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: 6,
-            }}
-          >
-            {orderRollWinner && (
-              <Trophy
-                size={14}
-                color="var(--gold-bright)"
-                aria-hidden="true"
-                style={{ flexShrink: 0, marginTop: 2 }}
+          {bankTradeAnnouncement && trader && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 800, color: '#fde047', letterSpacing: 0.4 }}>
+                BANK TRADE
+              </div>
+              <PlayerSummaryRow
+                player={trader}
+                text={`${bankTradeAnnouncement.giveAmount} ${RESOURCE_LABEL[bankTradeAnnouncement.giveResource]} → 1 ${RESOURCE_LABEL[bankTradeAnnouncement.getResource]} (${bankSource})`}
               />
-            )}
-            <span>
-              {orderRollWinner
-                ? `${gameState.players[orderRollWinner.winnerId]?.name ?? 'Player'} won the roll-off (${orderRollWinner.total})! Order: ${gameState.turnOrder.map((id) => gameState.players[id]?.name).join(' → ')}`
-                : `Turn Order: ${gameState.turnOrder.map((id) => gameState.players[id]?.name).join(' → ')}`}
-            </span>
-          </div>
-        )}
-
-        {bankTradeAnnouncement && trader && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 800, color: '#fde047', letterSpacing: 0.4 }}>
-              BANK TRADE
             </div>
-            <PlayerSummaryRow
-              player={trader}
-              text={`${bankTradeAnnouncement.giveAmount} ${RESOURCE_LABEL[bankTradeAnnouncement.giveResource]} → 1 ${RESOURCE_LABEL[bankTradeAnnouncement.getResource]} (${bankSource})`}
-            />
-          </div>
-        )}
+          )}
 
-        {hasCollected && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 800, color: '#86efac', letterSpacing: 0.4 }}>
-              COLLECTED
-            </div>
+          {hasCollected && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {collectedEntries.map(({ playerId, player, summary }) => (
-                <PlayerSummaryRow key={playerId} player={player} text={summary} />
-              ))}
+              <div style={{ fontSize: 11.5, fontWeight: 800, color: '#86efac', letterSpacing: 0.4 }}>
+                COLLECTED
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {collectedEntries.map(({ playerId, player, summary }) => (
+                  <PlayerSummaryRow key={playerId} player={player} text={summary} />
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {actionEntries.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <div style={{ fontSize: 10.5, fontWeight: 800, color: '#fde047', letterSpacing: 0.4 }}>
-              THIS TURN
-            </div>
+          {actionEntries.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {actionEntries.map(({ playerId, player, summary }) => (
-                <PlayerSummaryRow key={playerId} player={player} text={summary} />
-              ))}
+              <div style={{ fontSize: 11.5, fontWeight: 800, color: '#fde047', letterSpacing: 0.4 }}>
+                BUILT &amp; PLAYED
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {actionEntries.map(({ playerId, player, summary }) => (
+                  <PlayerSummaryRow key={playerId} player={player} text={summary} />
+                ))}
+              </div>
             </div>
-          </div>
-        )}
-      </div>
-    </section>
+          )}
+        </section>
+      )}
+    </div>
   );
 };

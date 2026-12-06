@@ -35,16 +35,16 @@ export const LobbyBoardPreview: React.FC<LobbyBoardPreviewProps> = ({
           flexWrap: 'wrap',
         }}
       >
-        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+        <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>
           Seed: <strong style={{ color: 'var(--parchment)' }}>{gameState.settings.boardSeed}</strong>
         </span>
         <button
           type="button"
           className="btn"
-          style={{ padding: '3px 8px', fontSize: 11 }}
+          style={{ padding: '3px 8px', fontSize: 13 }}
           onClick={onCopySeed}
         >
-          <Copy size={11} aria-hidden="true" />
+          <Copy size={12} aria-hidden="true" />
           <span>Copy</span>
         </button>
         {isHost && (
@@ -52,7 +52,7 @@ export const LobbyBoardPreview: React.FC<LobbyBoardPreviewProps> = ({
             <input
               className="input"
               aria-label="Custom board seed"
-              style={{ width: 96, padding: '3px 7px', fontSize: 11 }}
+              style={{ width: 108, padding: '3px 7px', fontSize: 13 }}
               placeholder="Custom seed"
               value={seedInput}
               onChange={(e) => setSeedInput(e.target.value)}
@@ -60,7 +60,7 @@ export const LobbyBoardPreview: React.FC<LobbyBoardPreviewProps> = ({
             <button
               type="button"
               className="btn btn-primary"
-              style={{ padding: '4px 10px', fontSize: 11 }}
+              style={{ padding: '4px 10px', fontSize: 13 }}
               onClick={() => {
                 wsClient.send({
                   type: 'rerollBoard',

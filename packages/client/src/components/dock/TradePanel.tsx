@@ -31,7 +31,7 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
   const [give, setGive] = useState<ResourceCounts>(() => emptyResourceCounts());
   const [get, setGet] = useState<ResourceCounts>(() => emptyResourceCounts());
   const [targetId, setTargetId] = useState<string>('all');
-  const { startDrag, registerDropHandler, justDraggedRef } = useTradeDrag();
+  const { startDrag, registerDropHandler } = useTradeDrag();
 
   const activeId = getActivePlayerId(gameState);
   const isMyMain = gameState.phase === 'main' && activeId === selfId;
@@ -130,18 +130,6 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
     setGet(emptyResourceCounts());
   };
 
-  const addGive = (r: Resource) => {
-    if (!isMyMain || get[r] > 0 || give[r] >= self.resources[r]) return;
-    soundEngine.play('cardSnap');
-    setGive((g) => ({ ...g, [r]: g[r] + 1 }));
-  };
-
-  const addGet = (r: Resource) => {
-    if (!isMyMain || give[r] > 0) return;
-    soundEngine.play('cardSnap');
-    setGet((g) => ({ ...g, [r]: g[r] + 1 }));
-  };
-
   const incomingOffers = getIncomingTradeOffers(gameState, selfId);
   const myOffers = gameState.tradeOffers.filter((o) => o.fromPlayerId === selfId);
 
@@ -170,18 +158,18 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <div style={{ fontWeight: 800, fontSize: 15, color: 'var(--parchment)' }}>
+          <div style={{ fontWeight: 800, fontSize: 17, color: 'var(--parchment)' }}>
             Propose Player Trade
           </div>
           {isMyMain && (
-            <span style={{ fontSize: 10.5, color: 'var(--text-muted)', fontWeight: 600 }}>
-              Drag cards or tap chips
+            <span style={{ fontSize: 12.5, color: 'var(--text-muted)', fontWeight: 600 }}>
+              Drag cards into Give or Want
             </span>
           )}
         </div>
 
         {!isMyMain && (
-          <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+          <div style={{ fontSize: 14.5, color: 'var(--text-muted)', lineHeight: 1.4 }}>
             {gameState.phase === 'sbp'
               ? 'Player trading is disabled during Special Building Phase — use the Bank tab for Bank / Harbor trades.'
               : 'Only the active player in their main phase can propose trades.'}
@@ -208,9 +196,9 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
               display: 'inline-flex',
               alignItems: 'center',
               gap: 5,
-              padding: '4px 9px',
+              padding: '5px 10px',
               borderRadius: 6,
-              fontSize: 11.5,
+              fontSize: 13.5,
               fontWeight: 700,
               cursor: isMyMain ? 'pointer' : 'not-allowed',
               background: targetId === 'all' ? 'rgba(234, 179, 8, 0.24)' : 'rgba(0,0,0,0.32)',
@@ -244,9 +232,9 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 5,
-                    padding: '4px 9px',
+                    padding: '5px 10px',
                     borderRadius: 6,
-                    fontSize: 11.5,
+                    fontSize: 13.5,
                     fontWeight: 700,
                     cursor: isMyMain ? 'pointer' : 'not-allowed',
                     background: selected ? `${cHex}33` : 'rgba(0,0,0,0.32)',
@@ -260,7 +248,7 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                   <span>{p.name}</span>
                   <span
                     style={{
-                      fontSize: 10.5,
+                      fontSize: 12.5,
                       color: 'var(--text-muted)',
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -292,7 +280,6 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
             title="YOU GIVE"
             subtitle="From your hand"
             counts={give}
-            otherCounts={get}
             disabled={!isMyMain}
             onRemoveOne={(r) => {
               soundEngine.play('cardWhoosh');
@@ -368,7 +355,6 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
             title="YOU WANT"
             subtitle="From partner"
             counts={get}
-            otherCounts={give}
             disabled={!isMyMain}
             onRemoveOne={(r) => {
               soundEngine.play('cardWhoosh');
@@ -389,12 +375,12 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
           />
         </div>
 
-        {/* Interactive 5-Card Resource Deck Bar */}
+        {/* Interactive 5-Card Resource Deck Bar (Drag-and-Drop) */}
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(5, 1fr)',
-            gap: 6,
+            gap: 7,
             opacity: isMyMain ? 1 : 0.45,
           }}
         >
@@ -405,167 +391,111 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
             const canDragCard = isMyMain && (canGive || canWant);
 
             return (
-              <div
+              <motion.button
                 key={r}
+                type="button"
+                disabled={!canDragCard}
+                whileHover={canDragCard ? { y: -3 } : undefined}
+                transition={{ duration: 0.14, ease: 'easeOut' }}
+                onPointerDown={(e) => {
+                  if (!canDragCard) return;
+                  startDrag(e, {
+                    resource: r,
+                    source: 'palette',
+                    canDropGive: canGive,
+                    canDropGet: canWant,
+                  });
+                }}
+                aria-label={
+                  !isMyMain
+                    ? RESOURCE_LABEL[r]
+                    : canGive && canWant
+                      ? `Drag ${RESOURCE_LABEL[r]} to Give or Want (${remaining} left in hand)`
+                      : canGive
+                        ? `Drag ${RESOURCE_LABEL[r]} to Give (${remaining} left in hand)`
+                        : `Drag ${RESOURCE_LABEL[r]} to Want`
+                }
+                title={
+                  !isMyMain
+                    ? RESOURCE_LABEL[r]
+                    : canGive && canWant
+                      ? `Drag ${RESOURCE_LABEL[r]} to Give or Want`
+                      : canWant
+                        ? `Drag ${RESOURCE_LABEL[r]} to Want (0 remaining in hand)`
+                        : `Drag ${RESOURCE_LABEL[r]} to Give`
+                }
+                className="trade-card-interactive"
                 style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: 4,
+                  position: 'relative',
+                  width: '100%',
+                  padding: 0,
+                  background: '#1a120b',
+                  aspectRatio: '54 / 76',
+                  borderRadius: 7,
+                  overflow: 'hidden',
+                  border: `1.5px solid ${
+                    give[r] > 0
+                      ? '#f59e0b'
+                      : get[r] > 0
+                        ? '#22c55e'
+                        : `${RESOURCE_COLOR[r]}aa`
+                  }`,
+                  boxShadow: '0 4px 10px rgba(0,0,0,0.45)',
+                  cursor: canDragCard ? 'grab' : 'default',
+                  touchAction: canDragCard ? 'none' : undefined,
+                  userSelect: 'none',
                 }}
               >
-                <motion.button
-                  type="button"
-                  disabled={!canDragCard}
-                  whileHover={canDragCard ? { y: -3 } : undefined}
-                  transition={{ duration: 0.14, ease: 'easeOut' }}
-                  onPointerDown={(e) => {
-                    if (!canDragCard) return;
-                    startDrag(e, {
-                      resource: r,
-                      source: 'palette',
-                      canDropGive: canGive,
-                      canDropGet: canWant,
-                    });
-                  }}
-                  onClick={() => {
-                    if (!isMyMain || justDraggedRef.current) return;
-                    if (canWant && !canGive) addGet(r);
-                    else if (canGive) addGive(r);
-                  }}
-                  aria-label={
-                    !isMyMain
-                      ? RESOURCE_LABEL[r]
-                      : canGive
-                        ? `Offer ${RESOURCE_LABEL[r]} (${remaining} left in hand)`
-                        : `Request ${RESOURCE_LABEL[r]}`
-                  }
-                  title={
-                    !isMyMain
-                      ? RESOURCE_LABEL[r]
-                      : canGive && canWant
-                        ? `Drag ${RESOURCE_LABEL[r]} to Give or Want (or click to offer)`
-                        : canWant
-                          ? `Drag ${RESOURCE_LABEL[r]} to Want (0 remaining in hand)`
-                          : `Drag ${RESOURCE_LABEL[r]} to Give`
-                  }
-                  className="trade-card-interactive"
+                <img
+                  src={assetManager.getUrl(`card_${r}`)}
+                  alt={RESOURCE_LABEL[r]}
+                  draggable={false}
                   style={{
-                    position: 'relative',
                     width: '100%',
-                    padding: 0,
-                    background: '#1a120b',
-                    aspectRatio: '54 / 76',
-                    borderRadius: 7,
-                    overflow: 'hidden',
-                    border: `1.5px solid ${
-                      give[r] > 0
-                        ? '#f59e0b'
-                        : get[r] > 0
-                          ? '#22c55e'
-                          : `${RESOURCE_COLOR[r]}aa`
-                    }`,
-                    boxShadow: '0 4px 10px rgba(0,0,0,0.45)',
-                    cursor: canDragCard ? 'grab' : 'default',
-                    touchAction: canDragCard ? 'none' : undefined,
-                    userSelect: 'none',
+                    height: '100%',
+                    objectFit: 'cover',
+                    display: 'block',
+                    opacity: remaining > 0 ? 1 : 0.72,
+                  }}
+                />
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: 3,
+                    right: 3,
+                    minWidth: 20,
+                    height: 20,
+                    padding: '0 4px',
+                    borderRadius: 999,
+                    background: remaining > 0 ? '#eab308' : '#334155',
+                    color: remaining > 0 ? '#1c1308' : '#cbd5e1',
+                    fontSize: 12.5,
+                    fontWeight: 900,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 2px 4px rgba(0,0,0,0.6)',
                   }}
                 >
-                  <img
-                    src={assetManager.getUrl(`card_${r}`)}
-                    alt={RESOURCE_LABEL[r]}
-                    draggable={false}
-                    style={{
-                      width: '100%',
-                      height: '100%',
-                      objectFit: 'cover',
-                      display: 'block',
-                      opacity: remaining > 0 ? 1 : 0.72,
-                    }}
-                  />
-                  <span
-                    style={{
-                      position: 'absolute',
-                      top: 3,
-                      right: 3,
-                      minWidth: 17,
-                      height: 17,
-                      padding: '0 4px',
-                      borderRadius: 999,
-                      background: remaining > 0 ? '#eab308' : '#334155',
-                      color: remaining > 0 ? '#1c1308' : '#cbd5e1',
-                      fontSize: 10.5,
-                      fontWeight: 900,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      boxShadow: '0 2px 4px rgba(0,0,0,0.6)',
-                    }}
-                  >
-                    {remaining}
-                  </span>
-                  <div
-                    style={{
-                      position: 'absolute',
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      padding: '8px 2px 2px',
-                      background: 'linear-gradient(180deg, transparent 0%, rgba(12,9,7,0.92) 55%)',
-                      fontSize: 10.5,
-                      fontWeight: 800,
-                      color: '#f8fafc',
-                      textAlign: 'center',
-                    }}
-                  >
-                    {RESOURCE_LABEL[r]}
-                  </div>
-                </motion.button>
-
-                {/* Rapid Click Micro-Action Buttons */}
-                <div style={{ display: 'flex', width: '100%', gap: 3 }}>
-                  <button
-                    type="button"
-                    disabled={!canGive}
-                    onClick={() => addGive(r)}
-                    title={`Offer 1 ${RESOURCE_LABEL[r]}`}
-                    style={{
-                      flex: 1,
-                      padding: '3px 0',
-                      borderRadius: 4,
-                      border: '1px solid rgba(248, 113, 113, 0.35)',
-                      background: canGive ? 'rgba(153, 27, 27, 0.45)' : 'rgba(255,255,255,0.04)',
-                      color: canGive ? '#fecaca' : 'var(--text-muted)',
-                      fontSize: 10.5,
-                      fontWeight: 800,
-                      cursor: canGive ? 'pointer' : 'not-allowed',
-                      opacity: canGive ? 1 : 0.4,
-                    }}
-                  >
-                    ← Give
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!canWant}
-                    onClick={() => addGet(r)}
-                    title={`Request 1 ${RESOURCE_LABEL[r]}`}
-                    style={{
-                      flex: 1,
-                      padding: '3px 0',
-                      borderRadius: 4,
-                      border: '1px solid rgba(74, 222, 128, 0.35)',
-                      background: canWant ? 'rgba(20, 83, 45, 0.55)' : 'rgba(255,255,255,0.04)',
-                      color: canWant ? '#bbf7d0' : 'var(--text-muted)',
-                      fontSize: 10.5,
-                      fontWeight: 800,
-                      cursor: canWant ? 'pointer' : 'not-allowed',
-                      opacity: canWant ? 1 : 0.4,
-                    }}
-                  >
-                    Want →
-                  </button>
+                  {remaining}
+                </span>
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    padding: '8px 2px 3px',
+                    background: 'linear-gradient(180deg, transparent 0%, rgba(12,9,7,0.92) 55%)',
+                    fontSize: 12.5,
+                    fontWeight: 800,
+                    color: '#f8fafc',
+                    textAlign: 'center',
+                  }}
+                >
+                  {RESOURCE_LABEL[r]}
                 </div>
-              </div>
+              </motion.button>
             );
           })}
         </div>
@@ -573,11 +503,11 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
         {/* Validation Hint */}
         {isMyMain &&
           (hasSameResourceOverlap ? (
-            <div role="alert" style={{ fontSize: 12, color: '#fca5a5', lineHeight: 1.35 }}>
+            <div role="alert" style={{ fontSize: 14, color: '#fca5a5', lineHeight: 1.35 }}>
               You cannot trade the same resource on both sides.
             </div>
           ) : (giveSum > 0 && getSum === 0) || (getSum > 0 && giveSum === 0) ? (
-            <div role="alert" style={{ fontSize: 12, color: '#fca5a5', lineHeight: 1.35 }}>
+            <div role="alert" style={{ fontSize: 14, color: '#fca5a5', lineHeight: 1.35 }}>
               Select at least 1 card on both sides — free trades / gifting are not allowed.
             </div>
           ) : null)}
@@ -589,7 +519,7 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
               type="button"
               className="btn"
               onClick={clearAll}
-              style={{ padding: '9px 11px', fontSize: 12.5 }}
+              style={{ padding: '9px 11px', fontSize: 14.5 }}
               title="Reset staged trade"
             >
               <RotateCcw size={14} aria-hidden="true" />
@@ -603,7 +533,7 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
             onClick={sendOffer}
             style={{
               flex: 1,
-              fontSize: 14,
+              fontSize: 16,
               padding: '10px 16px',
               boxShadow: canSendOffer ? '0 4px 14px rgba(234, 179, 8, 0.32)' : undefined,
             }}

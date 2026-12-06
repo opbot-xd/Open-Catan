@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, ArrowLeftRight, Check, Globe, Lock, ThumbsUp, X } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, Check, Globe, Lock, X } from 'lucide-react';
 import {
   hasResources,
   RESOURCES,
@@ -108,7 +108,7 @@ const MiniCardFan: React.FC<{
             padding: '1px 6px',
             borderRadius: 4,
             background: 'rgba(255,255,255,0.1)',
-            fontSize: 10.5,
+            fontSize: 12.5,
             fontWeight: 800,
             color: 'var(--parchment)',
           }}
@@ -138,7 +138,7 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
   <>
     {incomingOffers.length > 0 && (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ fontWeight: 800, fontSize: 14.5, color: '#fde047' }}>
+        <div style={{ fontWeight: 800, fontSize: 16.5, color: '#fde047' }}>
           Incoming Trade Offers
         </div>
         <AnimatePresence mode="popLayout">
@@ -175,13 +175,13 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
                     gap: 6,
                   }}
                 >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 13.5 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 800, fontSize: 15.5 }}>
                     {fromP && <PlayerColorDot color={fromP.color} size={10} />}
                     <span>{fromP?.name ?? 'Player'} offers</span>
                   </span>
                   <span
                     style={{
-                      fontSize: 10.5,
+                      fontSize: 12.5,
                       fontWeight: 800,
                       padding: '2px 7px',
                       borderRadius: 4,
@@ -215,14 +215,14 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
                   }}
                 >
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontSize: 10.5, fontWeight: 800, color: '#86efac', letterSpacing: 0.4 }}>
+                    <span style={{ fontSize: 12.5, fontWeight: 800, color: '#86efac', letterSpacing: 0.4 }}>
                       YOU RECEIVE
                     </span>
                     <MiniCardFan bundle={o.give} />
                   </div>
                   <ArrowLeftRight size={16} color="#fde047" aria-hidden="true" />
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <span style={{ fontSize: 10.5, fontWeight: 800, color: '#fca5a5', letterSpacing: 0.4 }}>
+                    <span style={{ fontSize: 12.5, fontWeight: 800, color: '#fca5a5', letterSpacing: 0.4 }}>
                       YOU GIVE
                     </span>
                     <MiniCardFan bundle={o.get} handCheck={self.resources} />
@@ -230,23 +230,23 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
                 </div>
 
                 {(o.interestedBy.length > 0 || o.declinedBy.length > 0) && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, fontSize: 11 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, fontSize: 13 }}>
                     {o.interestedBy.map((id) => (
                       <span
                         key={`int-${id}`}
                         style={{
                           padding: '1px 7px',
                           borderRadius: 4,
-                          background: 'rgba(34, 197, 94, 0.18)',
-                          border: '1px solid rgba(74, 222, 128, 0.45)',
-                          color: '#86efac',
+                          background: 'rgba(245, 158, 11, 0.18)',
+                          border: '1px solid rgba(251, 191, 36, 0.45)',
+                          color: '#fde68a',
                           fontWeight: 700,
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: 4,
                         }}
                       >
-                        <ThumbsUp size={10} aria-hidden="true" />
+                        <span aria-hidden="true">🤡</span>
                         <span>{gameState.players[id]?.name ?? 'Player'}</span>
                       </span>
                     ))}
@@ -277,16 +277,16 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
                     type="button"
                     className="btn btn-success"
                     disabled={!canAfford}
-                    style={{ flex: 1, padding: '7px 14px', fontSize: 13 }}
+                    style={{ flex: 1, padding: '7px 14px', fontSize: 15 }}
                     onClick={() => wsClient.sendAction({ type: 'acceptTrade', offerId: o.id })}
                   >
-                    <Check size={14} strokeWidth={2.75} aria-hidden="true" />
+                    <Check size={15} strokeWidth={2.75} aria-hidden="true" />
                     <span>Accept</span>
                   </button>
                   <button
                     type="button"
                     className="btn btn-danger"
-                    style={{ padding: '7px 14px', fontSize: 13 }}
+                    style={{ padding: '7px 14px', fontSize: 15 }}
                     onClick={() => wsClient.sendAction({ type: 'declineTrade', offerId: o.id })}
                   >
                     Decline
@@ -294,13 +294,13 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
                   <button
                     type="button"
                     className="btn"
-                    style={{ padding: '7px 12px', fontSize: 13 }}
+                    style={{ padding: '7px 12px', fontSize: 16, lineHeight: 1 }}
                     disabled={isInterested}
-                    aria-label={isInterested ? 'Interest sent' : 'Signal interest in trade'}
+                    aria-label={isInterested ? 'Clown reaction sent' : 'React with clown emoji'}
                     onClick={() => wsClient.sendAction({ type: 'markTradeInterested', offerId: o.id })}
                   >
-                    <ThumbsUp size={13} aria-hidden="true" />
-                    {isInterested && <span>Sent</span>}
+                    <span aria-hidden="true">🤡</span>
+                    {isInterested && <span style={{ fontSize: 14 }}>Sent</span>}
                   </button>
                 </div>
               </motion.div>
@@ -312,7 +312,7 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
 
     {myOffers.length > 0 && (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-        <div style={{ fontWeight: 800, fontSize: 14.5, color: 'var(--parchment)' }}>
+        <div style={{ fontWeight: 800, fontSize: 16.5, color: 'var(--parchment)' }}>
           Your Active Offers
         </div>
         <AnimatePresence mode="popLayout">
@@ -339,13 +339,13 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-muted)' }}>
                     To: <strong style={{ color: 'var(--parchment)' }}>{targetLabel}</strong>
                   </span>
                   <button
                     type="button"
                     className="btn btn-danger"
-                    style={{ padding: '4px 10px', fontSize: 11.5 }}
+                    style={{ padding: '4px 10px', fontSize: 13.5 }}
                     onClick={() => wsClient.sendAction({ type: 'cancelTrade', offerId: o.id })}
                   >
                     Cancel
@@ -364,34 +364,34 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
                   }}
                 >
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                    <span style={{ fontSize: 10.5, fontWeight: 800, color: '#fca5a5' }}>GIVE</span>
+                    <span style={{ fontSize: 12.5, fontWeight: 800, color: '#fca5a5' }}>GIVE</span>
                     <MiniCardFan bundle={o.give} />
                   </div>
                   <ArrowLeftRight size={15} color="#fde047" aria-hidden="true" />
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                    <span style={{ fontSize: 10.5, fontWeight: 800, color: '#86efac' }}>GET</span>
+                    <span style={{ fontSize: 12.5, fontWeight: 800, color: '#86efac' }}>GET</span>
                     <MiniCardFan bundle={o.get} />
                   </div>
                 </div>
 
                 {(o.interestedBy.length > 0 || o.declinedBy.length > 0) && (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, fontSize: 11 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, fontSize: 13 }}>
                     {o.interestedBy.map((id) => (
                       <span
                         key={`int-${id}`}
                         style={{
                           padding: '1px 7px',
                           borderRadius: 4,
-                          background: 'rgba(34, 197, 94, 0.2)',
-                          border: '1px solid rgba(74, 222, 128, 0.5)',
-                          color: '#86efac',
+                          background: 'rgba(245, 158, 11, 0.18)',
+                          border: '1px solid rgba(251, 191, 36, 0.45)',
+                          color: '#fde68a',
                           fontWeight: 700,
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: 4,
                         }}
                       >
-                        <ThumbsUp size={10} aria-hidden="true" />
+                        <span aria-hidden="true">🤡</span>
                         <span>{gameState.players[id]?.name ?? 'Player'}</span>
                       </span>
                     ))}

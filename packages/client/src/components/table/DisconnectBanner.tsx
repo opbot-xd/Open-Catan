@@ -28,7 +28,7 @@ export const DisconnectBanner: React.FC<DisconnectBannerProps> = ({
         right: 12,
         padding: '8px 12px',
         borderColor: '#ef4444',
-        fontSize: 12,
+        fontSize: 14,
         display: 'flex',
         flexDirection: 'column',
         gap: 6,
@@ -56,7 +56,7 @@ export const DisconnectBanner: React.FC<DisconnectBannerProps> = ({
               <button
                 type="button"
                 className="btn btn-danger"
-                style={{ padding: '3px 8px', fontSize: 11 }}
+                style={{ padding: '4px 9px', fontSize: 13 }}
                 onClick={() => wsClient.send({ type: 'skipTurn' })}
               >
                 Skip their turn

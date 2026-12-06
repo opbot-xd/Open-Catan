@@ -11,7 +11,6 @@ import { emitDiceSound } from './diceSoundBus.js';
 interface DiceTray3DProps {
   canRoll: boolean;
   canPlayKnightPreRoll: boolean;
-  hasPendingClaims: boolean;
 }
 
 export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
@@ -181,12 +180,14 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
 
   return (
     <section
+      className="wood-panel"
       aria-label="Dice tray"
       style={{
         width: '100%',
         flexShrink: 0,
-        padding: '10px 11px',
-        background: 'rgba(14, 10, 7, 0.45)',
+        padding: 8,
+        pointerEvents: 'auto',
+        boxShadow: '0 10px 28px rgba(0, 0, 0, 0.52)',
       }}
     >
       <div
@@ -194,11 +195,11 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
         style={{
           position: 'relative',
           width: '100%',
-          padding: 9,
+          padding: 7,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: 8,
+          gap: 6,
           borderColor:
             flashTone === 'seven'
               ? '#ef4444'
@@ -239,7 +240,7 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
                   ? '#b91c1c'
                   : 'rgba(12, 9, 7, 0.85)',
             border: '1px solid rgba(253, 224, 71, 0.6)',
-            fontSize: 13,
+            fontSize: 15,
             fontWeight: 800,
             color: '#fef08a',
           }}
@@ -255,8 +256,8 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
           disabled={!canRoll}
           style={{
             flex: 1,
-            fontSize: 13,
-            padding: '8px 12px',
+            fontSize: 14.5,
+            padding: '7px 10px',
             boxShadow: canRoll ? '0 0 0 1px rgba(253, 224, 71, 0.7), 0 4px 12px rgba(0,0,0,0.45)' : undefined,
           }}
           onMouseDown={() => {
@@ -281,7 +282,7 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
           <button
             type="button"
             className="btn"
-            style={{ fontSize: 12, padding: '6px 10px', borderColor: '#f87171' }}
+            style={{ fontSize: 14, padding: '6px 10px', borderColor: '#f87171' }}
             onClick={() => wsClient.sendAction({ type: 'playKnight' })}
             title="Play a Knight before rolling"
           >

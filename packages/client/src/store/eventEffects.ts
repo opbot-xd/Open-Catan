@@ -1,21 +1,18 @@
 import type { ClientGameState, GameEvent } from '@catan/shared';
 import { RESOURCE_LABEL } from '../utils/resourceLabels.js';
-import { formatEventToText } from './eventFormat.js';
-import type { FlyingCardAnim, GameStore, LogEntry, TurnPlayerActions } from './types.js';
+import type { FlyingCardAnim, GameStore, TurnPlayerActions } from './types.js';
 
 export type SoundTriggerCallback = (event: GameEvent, selfId: string | null) => void;
 
 export function processGameEvents(
   prev: GameStore,
-  nextState: ClientGameState,
+  _nextState: ClientGameState,
   events: GameEvent[],
   soundHook: SoundTriggerCallback | null,
 ) {
-  const newLogs: LogEntry[] = [];
   let activeDiceAnim = prev.activeDiceAnim;
   let diceVisualSettled = prev.diceVisualSettled;
   let boardShakeTrigger = prev.boardShakeTrigger;
-  let robberAnimTrigger = prev.robberAnimTrigger;
   let longestRoadShimmerUntil = prev.longestRoadShimmerUntil;
   let turnOrderRevealUntil = prev.turnOrderRevealUntil;
   let orderRollWinner = prev.orderRollWinner;
@@ -38,15 +35,6 @@ export function processGameEvents(
 
   for (const ev of events) {
     soundHook?.(ev, prev.selfId);
-    const formatted = formatEventToText(ev, nextState);
-    if (formatted) {
-      newLogs.push({
-        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        ts: Date.now(),
-        text: formatted.text,
-        color: formatted.color,
-      });
-    }
 
     if (ev.type === 'orderDiceRolled') {
       activeDiceAnim = ev.roll;
@@ -68,7 +56,6 @@ export function processGameEvents(
       bankTradeAnnouncement = null;
       tradeOfferBanner = null;
     } else if (ev.type === 'robberMoved') {
-      robberAnimTrigger++;
       boardShakeTrigger++;
     } else if (ev.type === 'cardStolen') {
       const isParty = prev.selfId === ev.thiefId || prev.selfId === ev.victimId;
@@ -168,13 +155,11 @@ export function processGameEvents(
   }
 
   return {
-    newLogs,
     newFlying,
     patchFields: {
       activeDiceAnim,
       diceVisualSettled,
       boardShakeTrigger,
-      robberAnimTrigger,
       longestRoadShimmerUntil,
       turnOrderRevealUntil,
       orderRollWinner,

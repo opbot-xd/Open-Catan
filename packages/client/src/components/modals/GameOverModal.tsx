@@ -88,17 +88,17 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState }) => {
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 4 }}>
             <Trophy size={32} color="var(--gold-bright)" aria-hidden="true" />
           </div>
-          <h2 id="gameover-modal-title" style={{ margin: '4px 0', fontSize: 24, color: 'var(--gold-bright)' }}>
+          <h2 id="gameover-modal-title" style={{ margin: '4px 0', fontSize: 27, color: 'var(--gold-bright)' }}>
             {winner?.name ?? 'Winner'} Wins!
           </h2>
-          <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+          <div style={{ fontSize: 15, color: 'var(--text-muted)' }}>
             Turns played: {gameState.stats.totalTurns} · Player trades completed:{' '}
             {gameState.stats.tradesCompleted}
           </div>
         </div>
 
         <div style={{ overflowX: 'auto', marginBottom: 18 }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(212,168,92,0.3)', textAlign: 'left', color: 'var(--text-muted)' }}>
                 <th scope="col" style={{ padding: '6px 4px' }}>Player</th>
@@ -153,10 +153,10 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState }) => {
               marginBottom: 8,
             }}
           >
-            <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--parchment)' }}>
+            <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--parchment)' }}>
               Dice Roll Distribution
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11.5, color: 'var(--text-muted)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13.5, color: 'var(--text-muted)' }}>
               <span>
                 Total: <strong style={{ color: 'var(--text-main)' }}>{totalRolls}</strong>
               </span>
@@ -196,7 +196,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState }) => {
                   }}
                   title={`Rolled ${n}: ${count}× (${actualPct}% vs ${expPct}% expected)`}
                 >
-                  <div style={{ fontSize: 10.5, color: count > 0 ? 'var(--text-main)' : 'var(--text-muted)', fontWeight: 700 }}>
+                  <div style={{ fontSize: 12.5, color: count > 0 ? 'var(--text-main)' : 'var(--text-muted)', fontWeight: 700 }}>
                     {count}
                   </div>
                   <div
@@ -230,13 +230,13 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState }) => {
                       />
                     )}
                   </div>
-                  <div style={{ fontSize: 11.5, fontWeight: 700 }}>{n}</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 700 }}>{n}</div>
                 </div>
               );
             })}
           </div>
           {totalRolls > 0 && (
-            <div style={{ fontSize: 10.5, color: 'var(--text-muted)', marginTop: 6, textAlign: 'right' }}>
+            <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 6, textAlign: 'right' }}>
               — — Dashed line marks expected probability
             </div>
           )}
@@ -245,7 +245,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState }) => {
         <button
           type="button"
           className="btn btn-primary"
-          style={{ width: '100%', padding: '10px 16px', fontSize: 15 }}
+          style={{ width: '100%', padding: '10px 16px', fontSize: 17 }}
           onClick={() => wsClient.send({ type: 'rematch' })}
         >
           <RotateCcw size={16} aria-hidden="true" />

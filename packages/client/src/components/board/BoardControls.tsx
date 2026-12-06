@@ -70,7 +70,7 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
         style={{
           position: 'absolute',
           top: 12,
-          left: '50%',
+          left: 'calc(50% + var(--left-hud-inset, 0px) / 2)',
           transform: 'translateX(-50%)',
           padding: '8px 14px',
           display: 'flex',
@@ -79,7 +79,7 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
           zIndex: 30,
         }}
       >
-        <span style={{ fontSize: 13, fontWeight: 600 }}>
+        <span style={{ fontSize: 15, fontWeight: 600 }}>
           {confirmTarget.kind === 'city' ? 'Upgrade settlement to City?' : 'Place free road here?'}
         </span>
         <button

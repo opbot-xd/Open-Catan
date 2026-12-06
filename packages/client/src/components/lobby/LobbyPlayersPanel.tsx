@@ -38,8 +38,8 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
       style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h3 style={{ margin: 0, fontSize: 15, color: 'var(--parchment)' }}>Players</h3>
-        <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+        <h3 style={{ margin: 0, fontSize: 17, color: 'var(--parchment)' }}>Players</h3>
+        <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
           Min {minPlayers} to start
         </span>
       </div>
@@ -68,7 +68,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                     <input
                       className="input"
                       aria-label="Your player name"
-                      style={{ padding: '4px 8px', width: '100%', fontWeight: 700, fontSize: 12 }}
+                      style={{ padding: '4px 8px', width: '100%', fontWeight: 700, fontSize: 14 }}
                       defaultValue={player.name}
                       maxLength={24}
                       onBlur={(e) => {
@@ -85,7 +85,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                     <span
                       style={{
                         fontWeight: 700,
-                        fontSize: 13,
+                        fontSize: 15,
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
@@ -96,7 +96,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                   )}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, flexShrink: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, flexShrink: 0 }}>
                   {player.isHost && (
                     <span
                       style={{
@@ -105,7 +105,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                         padding: '2px 6px',
                         borderRadius: 5,
                         fontWeight: 700,
-                        fontSize: 10,
+                        fontSize: 12,
                       }}
                     >
                       HOST
@@ -126,7 +126,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                       }}
                     />
                     {!player.connected && (
-                      <span style={{ fontSize: 10, fontWeight: 700, color: '#fca5a5' }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: '#fca5a5' }}>
                         Offline
                       </span>
                     )}
@@ -198,7 +198,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                         if (!player.ready) requestAppFullscreen();
                         wsClient.send({ type: 'ready', ready: !player.ready });
                       }}
-                      style={{ padding: '4px 10px', fontSize: 11 }}
+                      style={{ padding: '4px 10px', fontSize: 13 }}
                     >
                       {player.ready && <Check size={12} strokeWidth={2.75} aria-hidden="true" />}
                       <span>Ready</span>
@@ -206,7 +206,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                   ) : (
                     <span
                       style={{
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: 700,
                         color: player.ready || player.isHost ? '#4ade80' : 'var(--text-muted)',
                         display: 'inline-flex',
@@ -229,7 +229,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                     <button
                       type="button"
                       className="btn btn-danger"
-                      style={{ padding: '3px 7px', fontSize: 11 }}
+                      style={{ padding: '3px 7px', fontSize: 13 }}
                       onClick={() => wsClient.send({ type: 'kickSeat', seatId: player.id })}
                     >
                       Free Seat
@@ -253,7 +253,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                 padding: '6px 8px',
                 textAlign: 'center',
                 color: 'var(--text-muted)',
-                fontSize: 11,
+                fontSize: 13,
               }}
             >
               Seat {seatIdx + 1} — Open

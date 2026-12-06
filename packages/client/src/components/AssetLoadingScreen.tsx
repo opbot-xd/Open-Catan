@@ -18,7 +18,7 @@ export const AssetLoadingScreen: React.FC<AssetLoadingScreenProps> = ({ progress
         gap: 12,
       }}
     >
-      <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: 'var(--parchment)' }}>
+      <h1 style={{ margin: 0, fontSize: 23, fontWeight: 700, color: 'var(--parchment)' }}>
         Preparing the Catan Table…
       </h1>
       <div
@@ -44,7 +44,7 @@ export const AssetLoadingScreen: React.FC<AssetLoadingScreenProps> = ({ progress
           }}
         />
       </div>
-      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+      <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>
         {progress.loaded} / {progress.total} assets
       </div>
     </main>

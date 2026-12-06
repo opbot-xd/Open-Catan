@@ -302,7 +302,7 @@ export const TradeDragProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                       borderRadius: 4,
                       background: badge.bg,
                       color: badge.fg,
-                      fontSize: 10.5,
+                      fontSize: 12.5,
                       fontWeight: 900,
                       letterSpacing: 0.4,
                       whiteSpace: 'nowrap',

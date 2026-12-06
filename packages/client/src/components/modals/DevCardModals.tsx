@@ -8,7 +8,6 @@ import { useGameStore } from '../../store/gameStore.js';
 import {
   DEV_CARD_META,
   getDevCardAssetKey,
-  getDevCardDescription,
   getDevCardLabel,
 } from '../../utils/devCards.js';
 import { RESOURCE_COLOR } from '../../utils/playerColors.js';
@@ -95,7 +94,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
               <Wheat size={18} color="#4ade80" aria-hidden="true" />
               <span>Year of Plenty</span>
             </h3>
-            <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-muted)' }}>
+            <p style={{ margin: '0 0 14px', fontSize: 14.5, color: 'var(--text-muted)' }}>
               Pick any 2 resources from the bank.
             </p>
 
@@ -109,7 +108,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
                 <div key={slot.label} role="group" aria-label={slot.label}>
                   <div
                     style={{
-                      fontSize: 11.5,
+                      fontSize: 13.5,
                       fontWeight: 800,
                       color: '#86efac',
                       marginBottom: 6,
@@ -165,7 +164,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
                               borderRadius: 999,
                               background: 'rgba(12,9,7,0.88)',
                               color: '#e2e8f0',
-                              fontSize: 9.5,
+                              fontSize: 11.5,
                               fontWeight: 800,
                             }}
                           >
@@ -180,7 +179,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
                               padding: '8px 2px 3px',
                               background:
                                 'linear-gradient(180deg, transparent 0%, rgba(12,9,7,0.92) 55%)',
-                              fontSize: 10.5,
+                              fontSize: 12.5,
                               fontWeight: 800,
                               color: isSelected ? '#fde047' : '#f8fafc',
                               textAlign: 'center',
@@ -258,7 +257,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
               <Coins size={18} color="#d97706" aria-hidden="true" />
               <span>Monopoly</span>
             </h3>
-            <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-muted)' }}>
+            <p style={{ margin: '0 0 14px', fontSize: 14.5, color: 'var(--text-muted)' }}>
               Claim all cards of one resource from every opponent!
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
@@ -299,7 +298,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
                       padding: '10px 2px 4px',
                       background:
                         'linear-gradient(180deg, transparent 0%, rgba(12,9,7,0.95) 55%)',
-                      fontSize: 10.5,
+                      fontSize: 12.5,
                       fontWeight: 800,
                       color: '#f5e9d0',
                       textAlign: 'center',
@@ -431,7 +430,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5, minWidth: 0, paddingRight: 14 }}>
                 <div
                   style={{
-                    fontSize: 11,
+                    fontSize: 13,
                     fontWeight: 800,
                     letterSpacing: 0.6,
                     color: 'var(--gold-bright)',
@@ -446,7 +445,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
                 </div>
                 <div
                   style={{
-                    fontSize: 17,
+                    fontSize: 19,
                     fontWeight: 800,
                     color: 'var(--parchment)',
                     display: 'flex',
@@ -456,18 +455,15 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
                 >
                   <DevCardIcon
                     type={boughtDevReveal.type}
-                    size={16}
+                    size={17}
                     color={DEV_CARD_META[boughtDevReveal.type].accent}
                   />
                   <span>{getDevCardLabel(boughtDevReveal)}</span>
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.35 }}>
-                  {getDevCardDescription(boughtDevReveal.type)}
-                </div>
                 <div
                   style={{
                     marginTop: 2,
-                    fontSize: 11,
+                    fontSize: 13.5,
                     fontWeight: 700,
                     color: boughtDevReveal.type === 'vp' ? '#fde047' : '#fca5a5',
                   }}
@@ -496,7 +492,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
             padding: '10px 18px',
             zIndex: 7500,
             borderColor: '#d97706',
-            fontSize: 14,
+            fontSize: 16,
             fontWeight: 800,
             display: 'flex',
             alignItems: 'center',

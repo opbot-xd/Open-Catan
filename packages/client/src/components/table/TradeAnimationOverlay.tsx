@@ -116,10 +116,10 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
                 >
                   <PlayerColorDot color={fromPlayer.color} size={14} />
                   <div>
-                    <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--parchment)' }}>
+                    <div style={{ fontSize: 15.5, fontWeight: 800, color: 'var(--parchment)' }}>
                       {fromPlayer.name}
                     </div>
-                    <div style={{ fontSize: 10.5, color: '#fca5a5', fontWeight: 700 }}>Sent Offer</div>
+                    <div style={{ fontSize: 12.5, color: '#fca5a5', fontWeight: 700 }}>Sent Offer</div>
                   </div>
                 </motion.div>
 
@@ -142,10 +142,10 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
                 >
                   <PlayerColorDot color={toPlayer.color} size={14} />
                   <div>
-                    <div style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--parchment)' }}>
+                    <div style={{ fontSize: 15.5, fontWeight: 800, color: 'var(--parchment)' }}>
                       {toPlayer.name}
                     </div>
-                    <div style={{ fontSize: 10.5, color: '#86efac', fontWeight: 700 }}>Accepted!</div>
+                    <div style={{ fontSize: 12.5, color: '#86efac', fontWeight: 700 }}>Accepted!</div>
                   </div>
                 </motion.div>
 
@@ -282,7 +282,7 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
                       background: 'rgba(20, 14, 8, 0.95)',
                       boxShadow: '0 10px 24px rgba(0,0,0,0.65)',
                       whiteSpace: 'nowrap',
-                      fontSize: 14,
+                      fontSize: 16,
                       fontWeight: 900,
                       color: '#fde047',
                       letterSpacing: 0.5,
@@ -313,7 +313,7 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: 10,
-                fontSize: 13,
+                fontSize: 15,
                 fontWeight: 700,
                 boxShadow: '0 10px 24px rgba(0,0,0,0.6)',
               }}
@@ -385,7 +385,7 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: 9,
-                fontSize: 12.5,
+                fontSize: 14.5,
                 fontWeight: 700,
                 boxShadow: '0 10px 24px rgba(0,0,0,0.6)',
                 whiteSpace: 'nowrap',

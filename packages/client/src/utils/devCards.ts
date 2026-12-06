@@ -29,7 +29,6 @@ export const DEV_CARD_META: Record<
   {
     title: string;
     shortLabel: string;
-    description: string;
     accent: string;
     badgeBg: string;
   }
@@ -37,37 +36,30 @@ export const DEV_CARD_META: Record<
   knight: {
     title: 'Knight',
     shortLabel: 'Knight',
-    description:
-      'Move the robber and steal 1 random resource from an adjacent player. Counts toward Largest Army.',
     accent: '#f59e0b',
     badgeBg: 'rgba(245, 158, 11, 0.22)',
   },
   vp: {
     title: 'Victory Point',
     shortLabel: 'Victory Pt',
-    description:
-      '+1 hidden Victory Point — automatically counted toward winning on your turn.',
     accent: '#facc15',
     badgeBg: 'rgba(250, 204, 21, 0.22)',
   },
   roadBuilding: {
     title: 'Road Building',
     shortLabel: 'Road Bldg',
-    description: 'Place 2 roads immediately at no resource cost.',
     accent: '#38bdf8',
     badgeBg: 'rgba(56, 189, 248, 0.22)',
   },
   yearOfPlenty: {
     title: 'Year of Plenty',
     shortLabel: 'Yr Plenty',
-    description: 'Take any 2 resource cards of your choice from the bank.',
     accent: '#4ade80',
     badgeBg: 'rgba(74, 222, 128, 0.22)',
   },
   monopoly: {
     title: 'Monopoly',
     shortLabel: 'Monopoly',
-    description: 'Name 1 resource — every opponent gives you all cards of that resource.',
     accent: '#d97706',
     badgeBg: 'rgba(217, 119, 6, 0.22)',
   },
@@ -79,10 +71,6 @@ export function getDevCardShortTitle(
   if (typeof card === 'string') return DEV_CARD_META[card].shortLabel;
   if (card.type !== 'vp') return DEV_CARD_META[card.type].shortLabel;
   return VP_VARIANTS[vpVariantIndex(card.id)].label;
-}
-
-export function getDevCardDescription(type: DevCardType): string {
-  return DEV_CARD_META[type].description;
 }
 
 export function getDevCardAssetKey(

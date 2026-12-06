@@ -29,7 +29,7 @@ export const LobbyActionFooter: React.FC<LobbyActionFooterProps> = ({
           requestAppFullscreen();
           wsClient.send({ type: 'startGame' });
         }}
-        style={{ width: '100%', padding: '11px 16px', fontSize: 14 }}
+        style={{ width: '100%', padding: '11px 16px', fontSize: 16 }}
       >
         {playerCount < minPlayers
           ? `Need at least ${minPlayers} players`
@@ -42,7 +42,7 @@ export const LobbyActionFooter: React.FC<LobbyActionFooterProps> = ({
         {self.ready && (
           <div
             style={{
-              fontSize: 12,
+              fontSize: 14,
               fontWeight: 700,
               color: '#86efac',
               textAlign: 'center',
@@ -64,7 +64,7 @@ export const LobbyActionFooter: React.FC<LobbyActionFooterProps> = ({
             if (!self.ready) requestAppFullscreen();
             wsClient.send({ type: 'ready', ready: !self.ready });
           }}
-          style={{ width: '100%', padding: '11px 16px', fontSize: 14 }}
+          style={{ width: '100%', padding: '11px 16px', fontSize: 16 }}
         >
           {self.ready ? 'Unready' : 'Ready'}
         </button>
