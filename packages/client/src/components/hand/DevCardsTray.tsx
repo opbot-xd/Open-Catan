@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Clock, Crown, Lock, ScrollText, Sparkles, Star } from 'lucide-react';
 import type {
   ClientGameState,
   DevCardInstance,
@@ -15,6 +16,7 @@ import {
   getDevCardLabel,
   getDevCardShortTitle,
 } from '../../utils/devCards.js';
+import { DevCardIcon } from '../common/DevCardIcon.js';
 
 interface DevCardsTrayProps {
   gameState: ClientGameState;
@@ -80,7 +82,10 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
       if (!hovered || typeof window === 'undefined') return null;
       const previewWidth = 200;
       const previewHeight = 355;
-      const left = Math.max(12, Math.min(hovered.rect.left - previewWidth - 16, window.innerWidth - previewWidth - 12));
+      const left = Math.max(
+        12,
+        Math.min(hovered.rect.left - previewWidth - 16, window.innerWidth - previewWidth - 12),
+      );
       const top = Math.max(
         12,
         Math.min(hovered.rect.top - 80, window.innerHeight - previewHeight - 12),
@@ -99,8 +104,18 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
             padding: '0 2px',
           }}
         >
-          <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--parchment)' }}>
-            📜 Dev Cards ({self.devCards.length})
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              color: 'var(--parchment)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+            }}
+          >
+            <ScrollText size={13} color="var(--gold)" aria-hidden="true" />
+            <span>Dev Cards ({self.devCards.length})</span>
           </span>
           <span
             style={{
@@ -109,7 +124,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
               color: anyPlayable ? '#fde047' : 'var(--text-muted)',
             }}
           >
-            {anyPlayable ? 'Click glowing card to play' : 'Hover to inspect'}
+            {anyPlayable ? 'Click highlighted card to play' : 'Hover to inspect'}
           </span>
         </div>
 
@@ -126,6 +141,17 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
             const { card, count, isNew, playable } = group;
             const meta = DEV_CARD_META[card.type];
             const shortTitle = getDevCardShortTitle(card);
+            const fullLabel = getDevCardLabel(card);
+            const statusText =
+              card.type === 'vp'
+                ? 'passive Victory Point'
+                : isNew
+                  ? 'bought this turn, playable next turn'
+                  : playable
+                    ? 'playable now, click to play'
+                    : self.playedDevThisTurn
+                      ? '1 dev card per turn limit reached'
+                      : 'wait for your turn';
 
             return (
               <div
@@ -134,7 +160,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
               >
                 {count > 1 && (
                   <div
-                    aria-hidden
+                    aria-hidden="true"
                     style={{
                       position: 'absolute',
                       inset: 0,
@@ -151,6 +177,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                 <motion.button
                   type="button"
                   aria-disabled={!playable}
+                  aria-label={`${fullLabel}${count > 1 ? `, ${count} held` : ''}, ${statusText}`}
                   onClick={() => playable && onPlayDev(card.type)}
                   onMouseEnter={(e) => {
                     setHovered({ group, rect: e.currentTarget.getBoundingClientRect() });
@@ -160,10 +187,10 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                     setHovered({ group, rect: e.currentTarget.getBoundingClientRect() });
                   }}
                   onBlur={() => setHovered(null)}
-                  whileHover={{ y: -7, scale: 1.06 }}
-                  whileTap={playable ? { scale: 0.96 } : undefined}
-                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                  className={playable ? 'dev-card-playable-glow' : undefined}
+                  whileHover={{ y: -5 }}
+                  whileTap={playable ? { y: -1 } : undefined}
+                  transition={{ duration: 0.14, ease: 'easeOut' }}
+                  className={playable ? 'dev-card-playable' : undefined}
                   style={{
                     position: 'relative',
                     width: 78,
@@ -171,19 +198,19 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                     padding: 0,
                     background: '#1b120c',
                     border: playable
-                      ? '2px solid #fde047'
+                      ? undefined
                       : `1.5px solid ${card.type === 'vp' ? 'rgba(250, 204, 21, 0.55)' : 'rgba(255, 255, 255, 0.22)'}`,
                     borderRadius: 8,
                     cursor: playable ? 'pointer' : 'default',
                     overflow: 'hidden',
                     display: 'block',
-                    boxShadow: '0 6px 14px rgba(0,0,0,0.55)',
-                    opacity: !playable && card.type !== 'vp' && !isNew ? 0.85 : 1,
+                    boxShadow: playable ? undefined : '0 6px 14px rgba(0,0,0,0.55)',
+                    opacity: playable || card.type === 'vp' ? 1 : 0.78,
                   }}
                 >
                   <img
                     src={assetManager.getUrl(getDevCardAssetKey(card))}
-                    alt={getDevCardLabel(card)}
+                    alt={fullLabel}
                     draggable={false}
                     style={{
                       width: '100%',
@@ -239,7 +266,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                         position: 'absolute',
                         top: 4,
                         left: 4,
-                        background: 'rgba(28, 19, 8, 0.88)',
+                        background: 'rgba(28, 19, 8, 0.9)',
                         color: '#fde047',
                         border: '1px solid rgba(250, 204, 21, 0.7)',
                         fontSize: 8.5,
@@ -247,9 +274,13 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                         padding: '1.5px 5px',
                         borderRadius: 4,
                         boxShadow: '0 2px 5px rgba(0,0,0,0.6)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 2,
                       }}
                     >
-                      ★+1 VP
+                      <Star size={8} fill="#fde047" color="#fde047" aria-hidden="true" />
+                      <span>+1 VP</span>
                     </span>
                   )}
 
@@ -295,7 +326,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                       gap: 3,
                     }}
                   >
-                    <span style={{ fontSize: 10.5, lineHeight: 1 }}>{meta.icon}</span>
+                    <DevCardIcon type={card.type} size={11} color={meta.accent} />
                     <span
                       style={{
                         fontSize: 10.5,
@@ -322,10 +353,10 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
               {hovered && previewPos && (
                 <motion.div
                   key={hovered.group.key}
-                  initial={{ opacity: 0, scale: 0.9, x: 10 }}
-                  animate={{ opacity: 1, scale: 1, x: 0 }}
-                  exit={{ opacity: 0, scale: 0.92, x: 8 }}
-                  transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+                  initial={{ opacity: 0, x: 8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 6 }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
                   style={{
                     position: 'fixed',
                     left: previewPos.left,
@@ -334,15 +365,14 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                     zIndex: 9100,
                     pointerEvents: 'none',
                     padding: 10,
-                    borderRadius: 14,
-                    background: 'rgba(18, 13, 9, 0.97)',
+                    borderRadius: 12,
+                    background: '#19120c',
                     border: `2px solid ${DEV_CARD_META[hovered.group.card.type].accent}`,
-                    boxShadow: `0 18px 42px rgba(0,0,0,0.75), 0 0 26px ${DEV_CARD_META[hovered.group.card.type].accent}44`,
+                    boxShadow: '0 18px 42px rgba(0,0,0,0.78)',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     gap: 8,
-                    backdropFilter: 'blur(10px)',
                   }}
                 >
                   <div
@@ -350,7 +380,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                       position: 'relative',
                       width: 172,
                       height: 232,
-                      borderRadius: 10,
+                      borderRadius: 8,
                       overflow: 'hidden',
                       border: '1px solid rgba(255,255,255,0.2)',
                       boxShadow: '0 8px 20px rgba(0,0,0,0.6)',
@@ -369,7 +399,7 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                           right: 8,
                           padding: '2px 8px',
                           borderRadius: 999,
-                          background: 'rgba(12,9,7,0.9)',
+                          background: 'rgba(12,9,7,0.92)',
                           border: `1.5px solid ${DEV_CARD_META[hovered.group.card.type].accent}`,
                           color: '#fde047',
                           fontSize: 12,
@@ -393,7 +423,11 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                         gap: 5,
                       }}
                     >
-                      <span>{DEV_CARD_META[hovered.group.card.type].icon}</span>
+                      <DevCardIcon
+                        type={hovered.group.card.type}
+                        size={14}
+                        color={DEV_CARD_META[hovered.group.card.type].accent}
+                      />
                       <span>{getDevCardLabel(hovered.group.card)}</span>
                     </div>
                     <p
@@ -431,17 +465,39 @@ export const DevCardsTray: React.FC<DevCardsTrayProps> = React.memo(
                             ? 'rgba(250, 204, 21, 0.55)'
                             : 'rgba(255,255,255,0.12)'
                         }`,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 5,
+                        width: '100%',
                       }}
                     >
-                      {hovered.group.card.type === 'vp'
-                        ? '👑 Passive Victory Point'
-                        : hovered.group.isNew
-                          ? '⏳ Playable next turn'
-                          : hovered.group.playable
-                            ? '✨ Click to play now'
-                            : self.playedDevThisTurn
-                              ? '🔒 1 dev card per turn limit'
-                              : '🔒 Wait for your turn'}
+                      {hovered.group.card.type === 'vp' ? (
+                        <>
+                          <Crown size={12} aria-hidden="true" />
+                          <span>Passive Victory Point</span>
+                        </>
+                      ) : hovered.group.isNew ? (
+                        <>
+                          <Clock size={12} aria-hidden="true" />
+                          <span>Playable next turn</span>
+                        </>
+                      ) : hovered.group.playable ? (
+                        <>
+                          <Sparkles size={12} aria-hidden="true" />
+                          <span>Click to play now</span>
+                        </>
+                      ) : self.playedDevThisTurn ? (
+                        <>
+                          <Lock size={12} aria-hidden="true" />
+                          <span>1 dev card per turn limit</span>
+                        </>
+                      ) : (
+                        <>
+                          <Lock size={12} aria-hidden="true" />
+                          <span>Wait for your turn</span>
+                        </>
+                      )}
                     </div>
                   </div>
                 </motion.div>

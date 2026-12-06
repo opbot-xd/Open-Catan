@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeftRight, RotateCcw, Send } from 'lucide-react';
+import { ArrowLeftRight, Check, Globe, Layers, RotateCcw, Send } from 'lucide-react';
 import {
   emptyResourceCounts,
   getActivePlayerId,
@@ -159,7 +159,7 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
       <div
         style={{
           padding: 12,
-          borderRadius: 12,
+          borderRadius: 10,
           background:
             'linear-gradient(180deg, rgba(28, 20, 14, 0.72) 0%, rgba(16, 11, 8, 0.84) 100%)',
           border: '1px solid rgba(212, 168, 92, 0.24)',
@@ -188,8 +188,10 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
           </div>
         )}
 
-        {/* Recipient Selector Chips */}
+        {/* Recipient Selector Buttons */}
         <div
+          role="group"
+          aria-label="Trade recipient"
           style={{
             display: 'flex',
             flexWrap: 'wrap',
@@ -200,13 +202,14 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
           <button
             type="button"
             disabled={!isMyMain}
+            aria-pressed={targetId === 'all'}
             onClick={() => setTargetId('all')}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: 5,
               padding: '4px 9px',
-              borderRadius: 999,
+              borderRadius: 6,
               fontSize: 11.5,
               fontWeight: 700,
               cursor: isMyMain ? 'pointer' : 'not-allowed',
@@ -216,10 +219,11 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                   ? '1.5px solid #fde047'
                   : '1px solid rgba(255,255,255,0.14)',
               color: targetId === 'all' ? '#fde047' : 'var(--text-main)',
-              boxShadow: targetId === 'all' ? '0 0 10px rgba(234, 179, 8, 0.32)' : 'none',
             }}
           >
-            🌐 Everyone
+            <Globe size={12} aria-hidden="true" />
+            <span>Everyone</span>
+            {targetId === 'all' && <Check size={11} strokeWidth={2.75} aria-hidden="true" />}
           </button>
 
           {gameState.turnOrder
@@ -234,13 +238,14 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                   key={id}
                   type="button"
                   disabled={!isMyMain}
+                  aria-pressed={selected}
                   onClick={() => setTargetId(id)}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: 5,
                     padding: '4px 9px',
-                    borderRadius: 999,
+                    borderRadius: 6,
                     fontSize: 11.5,
                     fontWeight: 700,
                     cursor: isMyMain ? 'pointer' : 'not-allowed',
@@ -249,20 +254,30 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                       ? `1.5px solid ${cHex}`
                       : '1px solid rgba(255,255,255,0.14)',
                     color: '#f8fafc',
-                    boxShadow: selected ? `0 0 12px ${cHex}66` : 'none',
                   }}
                 >
                   <PlayerColorDot color={p.color} size={8} />
                   <span>{p.name}</span>
-                  <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
-                    🃏{p.resourceCount}
+                  <span
+                    style={{
+                      fontSize: 10.5,
+                      color: 'var(--text-muted)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 2,
+                    }}
+                    title={`${p.resourceCount} resource cards`}
+                  >
+                    <Layers size={10} aria-hidden="true" />
+                    <span>{p.resourceCount}</span>
                   </span>
+                  {selected && <Check size={11} strokeWidth={2.75} aria-hidden="true" />}
                 </button>
               );
             })}
         </div>
 
-        {/* Twin Drop Zones + Animated Energy Conduit */}
+        {/* Twin Drop Zones + Brass Conduit */}
         <div
           style={{
             display: 'grid',
@@ -297,7 +312,7 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
             }
           />
 
-          {/* Center Energy Conduit */}
+          {/* Center Brass Conduit */}
           <div
             style={{
               position: 'relative',
@@ -311,6 +326,7 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
               height="100%"
               viewBox="0 0 30 120"
               preserveAspectRatio="none"
+              aria-hidden="true"
               style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
             >
               <line
@@ -318,22 +334,14 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                 y1="6"
                 x2="15"
                 y2="114"
-                stroke={canSendOffer ? '#fde047' : 'rgba(212, 168, 92, 0.3)'}
+                stroke={canSendOffer ? '#eab308' : 'rgba(212, 168, 92, 0.3)'}
                 strokeWidth="2"
-                className={canSendOffer ? 'trade-conduit-flow' : undefined}
+                strokeDasharray={canSendOffer ? undefined : '4 4'}
               />
             </svg>
             <motion.div
-              animate={
-                canSendOffer
-                  ? { rotate: [0, 180, 360], scale: [1, 1.16, 1] }
-                  : { rotate: 0, scale: 1 }
-              }
-              transition={
-                canSendOffer
-                  ? { duration: 2.8, repeat: Infinity, ease: 'easeInOut' }
-                  : { duration: 0.2 }
-              }
+              animate={{ rotate: canSendOffer ? 180 : 0 }}
+              transition={{ duration: 0.24, ease: 'easeOut' }}
               style={{
                 position: 'relative',
                 zIndex: 2,
@@ -348,12 +356,10 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: canSendOffer
-                  ? '0 0 18px rgba(250, 204, 21, 0.85)'
-                  : '0 2px 6px rgba(0,0,0,0.45)',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.5)',
               }}
             >
-              <ArrowLeftRight size={14} strokeWidth={2.5} />
+              <ArrowLeftRight size={14} strokeWidth={2.5} aria-hidden="true" />
             </motion.div>
           </div>
 
@@ -408,9 +414,11 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                   gap: 4,
                 }}
               >
-                <motion.div
-                  whileHover={canDragCard ? { y: -5, scale: 1.06 } : undefined}
-                  transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                <motion.button
+                  type="button"
+                  disabled={!canDragCard}
+                  whileHover={canDragCard ? { y: -3 } : undefined}
+                  transition={{ duration: 0.14, ease: 'easeOut' }}
                   onPointerDown={(e) => {
                     if (!canDragCard) return;
                     startDrag(e, {
@@ -425,6 +433,13 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                     if (canWant && !canGive) addGet(r);
                     else if (canGive) addGive(r);
                   }}
+                  aria-label={
+                    !isMyMain
+                      ? RESOURCE_LABEL[r]
+                      : canGive
+                        ? `Offer ${RESOURCE_LABEL[r]} (${remaining} left in hand)`
+                        : `Request ${RESOURCE_LABEL[r]}`
+                  }
                   title={
                     !isMyMain
                       ? RESOURCE_LABEL[r]
@@ -434,9 +449,12 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                           ? `Drag ${RESOURCE_LABEL[r]} to Want (0 remaining in hand)`
                           : `Drag ${RESOURCE_LABEL[r]} to Give`
                   }
+                  className="trade-card-interactive"
                   style={{
                     position: 'relative',
                     width: '100%',
+                    padding: 0,
+                    background: '#1a120b',
                     aspectRatio: '54 / 76',
                     borderRadius: 7,
                     overflow: 'hidden',
@@ -476,7 +494,7 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                       borderRadius: 999,
                       background: remaining > 0 ? '#eab308' : '#334155',
                       color: remaining > 0 ? '#1c1308' : '#cbd5e1',
-                      fontSize: 9.5,
+                      fontSize: 10.5,
                       fontWeight: 900,
                       display: 'flex',
                       alignItems: 'center',
@@ -494,7 +512,7 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                       bottom: 0,
                       padding: '8px 2px 2px',
                       background: 'linear-gradient(180deg, transparent 0%, rgba(12,9,7,0.92) 55%)',
-                      fontSize: 9.5,
+                      fontSize: 10.5,
                       fontWeight: 800,
                       color: '#f8fafc',
                       textAlign: 'center',
@@ -502,9 +520,9 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                   >
                     {RESOURCE_LABEL[r]}
                   </div>
-                </motion.div>
+                </motion.button>
 
-                {/* Rapid Click Micro-Action Pills */}
+                {/* Rapid Click Micro-Action Buttons */}
                 <div style={{ display: 'flex', width: '100%', gap: 3 }}>
                   <button
                     type="button"
@@ -513,12 +531,12 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                     title={`Offer 1 ${RESOURCE_LABEL[r]}`}
                     style={{
                       flex: 1,
-                      padding: '2px 0',
+                      padding: '3px 0',
                       borderRadius: 4,
                       border: '1px solid rgba(248, 113, 113, 0.35)',
                       background: canGive ? 'rgba(153, 27, 27, 0.45)' : 'rgba(255,255,255,0.04)',
                       color: canGive ? '#fecaca' : 'var(--text-muted)',
-                      fontSize: 9.5,
+                      fontSize: 10.5,
                       fontWeight: 800,
                       cursor: canGive ? 'pointer' : 'not-allowed',
                       opacity: canGive ? 1 : 0.4,
@@ -533,12 +551,12 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
                     title={`Request 1 ${RESOURCE_LABEL[r]}`}
                     style={{
                       flex: 1,
-                      padding: '2px 0',
+                      padding: '3px 0',
                       borderRadius: 4,
                       border: '1px solid rgba(74, 222, 128, 0.35)',
                       background: canWant ? 'rgba(20, 83, 45, 0.55)' : 'rgba(255,255,255,0.04)',
                       color: canWant ? '#bbf7d0' : 'var(--text-muted)',
-                      fontSize: 9.5,
+                      fontSize: 10.5,
                       fontWeight: 800,
                       cursor: canWant ? 'pointer' : 'not-allowed',
                       opacity: canWant ? 1 : 0.4,
@@ -555,16 +573,16 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
         {/* Validation Hint */}
         {isMyMain &&
           (hasSameResourceOverlap ? (
-            <div style={{ fontSize: 12, color: '#fca5a5', lineHeight: 1.35 }}>
+            <div role="alert" style={{ fontSize: 12, color: '#fca5a5', lineHeight: 1.35 }}>
               You cannot trade the same resource on both sides.
             </div>
           ) : (giveSum > 0 && getSum === 0) || (getSum > 0 && giveSum === 0) ? (
-            <div style={{ fontSize: 12, color: '#fca5a5', lineHeight: 1.35 }}>
+            <div role="alert" style={{ fontSize: 12, color: '#fca5a5', lineHeight: 1.35 }}>
               Select at least 1 card on both sides — free trades / gifting are not allowed.
             </div>
           ) : null)}
 
-        {/* Juicy Animated CTA Footer */}
+        {/* CTA Footer */}
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           {(giveSum > 0 || getSum > 0) && isMyMain && (
             <button
@@ -574,27 +592,25 @@ export const TradePanel: React.FC<TradePanelProps> = React.memo(({ gameState, se
               style={{ padding: '9px 11px', fontSize: 12.5 }}
               title="Reset staged trade"
             >
-              <RotateCcw size={14} />
+              <RotateCcw size={14} aria-hidden="true" />
               <span>Clear</span>
             </button>
           )}
-          <motion.button
+          <button
             type="button"
-            className={`btn btn-primary ${canSendOffer ? 'trade-sheen-btn' : ''}`}
+            className="btn btn-primary"
             disabled={!canSendOffer}
             onClick={sendOffer}
-            whileHover={canSendOffer ? { scale: 1.02 } : undefined}
-            whileTap={canSendOffer ? { scale: 0.97 } : undefined}
             style={{
               flex: 1,
               fontSize: 14,
               padding: '10px 16px',
-              boxShadow: canSendOffer ? '0 6px 20px rgba(234, 179, 8, 0.4)' : undefined,
+              boxShadow: canSendOffer ? '0 4px 14px rgba(234, 179, 8, 0.32)' : undefined,
             }}
           >
-            <Send size={15} />
+            <Send size={15} aria-hidden="true" />
             <span>Send Trade Offer</span>
-          </motion.button>
+          </button>
         </div>
       </div>
     </div>

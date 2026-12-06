@@ -32,7 +32,6 @@ export const DEV_CARD_META: Record<
     description: string;
     accent: string;
     badgeBg: string;
-    icon: string;
   }
 > = {
   knight: {
@@ -42,7 +41,6 @@ export const DEV_CARD_META: Record<
       'Move the robber and steal 1 random resource from an adjacent player. Counts toward Largest Army.',
     accent: '#f59e0b',
     badgeBg: 'rgba(245, 158, 11, 0.22)',
-    icon: '⚔️',
   },
   vp: {
     title: 'Victory Point',
@@ -51,7 +49,6 @@ export const DEV_CARD_META: Record<
       '+1 hidden Victory Point — automatically counted toward winning on your turn.',
     accent: '#facc15',
     badgeBg: 'rgba(250, 204, 21, 0.22)',
-    icon: '👑',
   },
   roadBuilding: {
     title: 'Road Building',
@@ -59,7 +56,6 @@ export const DEV_CARD_META: Record<
     description: 'Place 2 roads immediately at no resource cost.',
     accent: '#38bdf8',
     badgeBg: 'rgba(56, 189, 248, 0.22)',
-    icon: '🛣️',
   },
   yearOfPlenty: {
     title: 'Year of Plenty',
@@ -67,15 +63,13 @@ export const DEV_CARD_META: Record<
     description: 'Take any 2 resource cards of your choice from the bank.',
     accent: '#4ade80',
     badgeBg: 'rgba(74, 222, 128, 0.22)',
-    icon: '🌾',
   },
   monopoly: {
     title: 'Monopoly',
     shortLabel: 'Monopoly',
     description: 'Name 1 resource — every opponent gives you all cards of that resource.',
-    accent: '#c084fc',
-    badgeBg: 'rgba(192, 132, 252, 0.22)',
-    icon: '💰',
+    accent: '#d97706',
+    badgeBg: 'rgba(217, 119, 6, 0.22)',
   },
 };
 

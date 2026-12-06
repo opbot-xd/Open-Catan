@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion, useMotionValue, useSpring } from 'framer-motion';
+import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from 'framer-motion';
+import { Ban, Plus, X } from 'lucide-react';
 import type { Resource } from '@catan/shared';
 import { assetManager } from '../../assets/assetManager.js';
 import { RESOURCE_COLOR } from '../../utils/playerColors.js';
@@ -58,13 +59,14 @@ export function useTradeDrag(): TradeDragContextValue {
 
 const MAGNETIC_PAD = 14;
 const DRAG_THRESHOLD_PX = 6;
-const SPARK_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
+const SPARK_ANGLES = [0, 60, 120, 180, 240, 300];
 
 export const TradeDragProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [activeDrag, setActiveDrag] = useState<ActiveTradeDrag | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [hoveredZone, setHoveredZone] = useState<TradeDropZoneId | null>(null);
   const [impactBursts, setImpactBursts] = useState<ImpactBurst[]>([]);
+  const prefersReducedMotion = useReducedMotion();
 
   const dropZonesRef = useRef<Record<TradeDropZoneId, HTMLElement | null>>({
     give: null,
@@ -84,12 +86,7 @@ export const TradeDragProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const x = useMotionValue(0);
   const y = useMotionValue(0);
   const rawRotate = useMotionValue(0);
-  const rotate = useSpring(rawRotate, { stiffness: 320, damping: 22 });
-
-  const trail1X = useSpring(x, { stiffness: 210, damping: 22 });
-  const trail1Y = useSpring(y, { stiffness: 210, damping: 22 });
-  const trail2X = useSpring(x, { stiffness: 130, damping: 24 });
-  const trail2Y = useSpring(y, { stiffness: 130, damping: 24 });
+  const rotate = useSpring(rawRotate, { stiffness: 320, damping: 24 });
 
   const hitTestZone = useCallback((clientX: number, clientY: number): TradeDropZoneId | null => {
     for (const zone of ['give', 'get'] as const) {
@@ -108,13 +105,17 @@ export const TradeDragProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return null;
   }, []);
 
-  const spawnBurst = useCallback((bx: number, by: number, resource: Resource, kind: 'snap' | 'remove') => {
-    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    setImpactBursts((prev) => [...prev.slice(-6), { id, x: bx, y: by, resource, kind }]);
-    window.setTimeout(() => {
-      setImpactBursts((prev) => prev.filter((b) => b.id !== id));
-    }, 520);
-  }, []);
+  const spawnBurst = useCallback(
+    (bx: number, by: number, resource: Resource, kind: 'snap' | 'remove') => {
+      if (prefersReducedMotion) return;
+      const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      setImpactBursts((prev) => [...prev.slice(-6), { id, x: bx, y: by, resource, kind }]);
+      window.setTimeout(() => {
+        setImpactBursts((prev) => prev.filter((b) => b.id !== id));
+      }, 320);
+    },
+    [prefersReducedMotion],
+  );
 
   const registerDropZone = useCallback((zone: TradeDropZoneId, el: HTMLElement | null) => {
     dropZonesRef.current[zone] = el;
@@ -162,7 +163,7 @@ export const TradeDragProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       s.lastX = e.clientX;
       x.set(e.clientX);
       y.set(e.clientY);
-      rawRotate.set(Math.max(-22, Math.min(22, vx * 1.45)));
+      rawRotate.set(prefersReducedMotion ? 0 : Math.max(-18, Math.min(18, vx * 1.25)));
 
       setHoveredZone(hitTestZone(e.clientX, e.clientY));
     };
@@ -221,22 +222,22 @@ export const TradeDragProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerCancel);
     };
-  }, [hitTestZone, rawRotate, spawnBurst, x, y]);
+  }, [hitTestZone, prefersReducedMotion, rawRotate, spawnBurst, x, y]);
 
   const badge = (() => {
     if (!activeDrag) return null;
     if (hoveredZone === 'give') {
       return activeDrag.canDropGive
-        ? { text: '+ OFFER', bg: 'rgba(234, 179, 8, 0.95)', fg: '#1c1308' }
-        : { text: '🚫 LOCKED', bg: 'rgba(153, 27, 27, 0.95)', fg: '#fecaca' };
+        ? { kind: 'plus' as const, text: 'OFFER', bg: 'rgba(234, 179, 8, 0.96)', fg: '#1c1308' }
+        : { kind: 'ban' as const, text: 'LOCKED', bg: 'rgba(153, 27, 27, 0.96)', fg: '#fecaca' };
     }
     if (hoveredZone === 'get') {
       return activeDrag.canDropGet
-        ? { text: '+ WANT', bg: 'rgba(22, 163, 74, 0.95)', fg: '#f0fdf4' }
-        : { text: '🚫 LOCKED', bg: 'rgba(153, 27, 27, 0.95)', fg: '#fecaca' };
+        ? { kind: 'plus' as const, text: 'WANT', bg: 'rgba(22, 163, 74, 0.96)', fg: '#f0fdf4' }
+        : { kind: 'ban' as const, text: 'LOCKED', bg: 'rgba(153, 27, 27, 0.96)', fg: '#fecaca' };
     }
     if (activeDrag.source === 'give' || activeDrag.source === 'get') {
-      return { text: '✕ REMOVE', bg: 'rgba(220, 38, 38, 0.92)', fg: '#fff' };
+      return { kind: 'remove' as const, text: 'REMOVE', bg: 'rgba(185, 28, 28, 0.94)', fg: '#fff' };
     }
     return null;
   })();
@@ -267,128 +268,84 @@ export const TradeDragProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               overflow: 'hidden',
             }}
           >
-            {/* Comet Trail & Floating Card */}
+            {/* Physical Lifted Floating Card */}
             {isDragging && activeDrag && (
-              <>
-                <motion.div
-                  style={{
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    x: trail2X,
-                    y: trail2Y,
-                    translateX: '-50%',
-                    translateY: '-50%',
-                    width: 68,
-                    height: 96,
-                    borderRadius: 8,
-                    opacity: 0.22,
-                    scale: 0.86,
-                    overflow: 'hidden',
-                    filter: 'blur(1px)',
-                  }}
-                >
-                  <img
-                    src={assetManager.getUrl(`card_${activeDrag.resource}`)}
-                    alt=""
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                </motion.div>
-
-                <motion.div
-                  style={{
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    x: trail1X,
-                    y: trail1Y,
-                    translateX: '-50%',
-                    translateY: '-50%',
-                    width: 70,
-                    height: 99,
-                    borderRadius: 8,
-                    opacity: 0.4,
-                    scale: 0.93,
-                    overflow: 'hidden',
-                  }}
-                >
-                  <img
-                    src={assetManager.getUrl(`card_${activeDrag.resource}`)}
-                    alt=""
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                </motion.div>
-
-                <motion.div
-                  initial={{ scale: 0.85, opacity: 0.8 }}
-                  animate={{ scale: 1.08, opacity: 1 }}
-                  style={{
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    x,
-                    y,
-                    rotate,
-                    translateX: '-50%',
-                    translateY: '-50%',
-                    width: 72,
-                    height: 102,
-                    borderRadius: 10,
-                    border: `2px solid ${hoveredZone ? '#fde047' : accentColor}`,
-                    boxShadow: `0 18px 38px rgba(0,0,0,0.72), 0 0 24px ${accentColor}99`,
-                    overflow: 'visible',
-                  }}
-                >
-                  {badge && (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        top: -24,
-                        left: '50%',
-                        transform: 'translateX(-50%)',
-                        padding: '2px 8px',
-                        borderRadius: 999,
-                        background: badge.bg,
-                        color: badge.fg,
-                        fontSize: 10.5,
-                        fontWeight: 900,
-                        letterSpacing: 0.4,
-                        whiteSpace: 'nowrap',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.55)',
-                      }}
-                    >
-                      {badge.text}
-                    </div>
-                  )}
-
+              <motion.div
+                initial={{ opacity: 0.85 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.12 }}
+                style={{
+                  position: 'fixed',
+                  top: 0,
+                  left: 0,
+                  x,
+                  y,
+                  rotate,
+                  translateX: '-50%',
+                  translateY: '-50%',
+                  width: 72,
+                  height: 102,
+                  borderRadius: 9,
+                  border: `2px solid ${hoveredZone ? '#fde047' : accentColor}`,
+                  boxShadow: '0 16px 28px rgba(0,0,0,0.65)',
+                  overflow: 'visible',
+                }}
+              >
+                {badge && (
                   <div
                     style={{
-                      position: 'relative',
-                      width: '100%',
-                      height: '100%',
-                      borderRadius: 8,
-                      overflow: 'hidden',
+                      position: 'absolute',
+                      top: -24,
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      padding: '2px 8px',
+                      borderRadius: 4,
+                      background: badge.bg,
+                      color: badge.fg,
+                      fontSize: 10.5,
+                      fontWeight: 900,
+                      letterSpacing: 0.4,
+                      whiteSpace: 'nowrap',
+                      boxShadow: '0 4px 12px rgba(0,0,0,0.55)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
                     }}
                   >
-                    <img
-                      src={assetManager.getUrl(`card_${activeDrag.resource}`)}
-                      alt={RESOURCE_LABEL[activeDrag.resource]}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                    />
-                    <div
-                      style={{
-                        position: 'absolute',
-                        inset: 0,
-                        background:
-                          'linear-gradient(135deg, rgba(255,255,255,0.28) 0%, transparent 45%, rgba(0,0,0,0.2) 100%)',
-                      }}
-                    />
+                    {badge.kind === 'plus' && <Plus size={11} strokeWidth={3} aria-hidden="true" />}
+                    {badge.kind === 'ban' && <Ban size={11} strokeWidth={2.5} aria-hidden="true" />}
+                    {badge.kind === 'remove' && <X size={11} strokeWidth={3} aria-hidden="true" />}
+                    <span>{badge.text}</span>
                   </div>
-                </motion.div>
-              </>
+                )}
+
+                <div
+                  style={{
+                    position: 'relative',
+                    width: '100%',
+                    height: '100%',
+                    borderRadius: 7,
+                    overflow: 'hidden',
+                  }}
+                >
+                  <img
+                    src={assetManager.getUrl(`card_${activeDrag.resource}`)}
+                    alt={RESOURCE_LABEL[activeDrag.resource]}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      background:
+                        'linear-gradient(135deg, rgba(255,255,255,0.2) 0%, transparent 45%, rgba(0,0,0,0.2) 100%)',
+                    }}
+                  />
+                </div>
+              </motion.div>
             )}
 
-            {/* Drop-Impact Particle Bursts */}
+            {/* Snappy Drop-Impact Particle Bursts */}
             <AnimatePresence>
               {impactBursts.map((burst) => {
                 const color =
@@ -405,24 +362,23 @@ export const TradeDragProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                     }}
                   >
                     <motion.div
-                      initial={{ scale: 0.2, opacity: 0.9 }}
-                      animate={{ scale: 2.3, opacity: 0 }}
+                      initial={{ scale: 0.25, opacity: 0.85 }}
+                      animate={{ scale: 1.9, opacity: 0 }}
                       exit={{ opacity: 0 }}
-                      transition={{ duration: 0.42, ease: 'easeOut' }}
+                      transition={{ duration: 0.24, ease: 'easeOut' }}
                       style={{
                         position: 'absolute',
-                        width: 48,
-                        height: 48,
-                        marginLeft: -24,
-                        marginTop: -24,
+                        width: 44,
+                        height: 44,
+                        marginLeft: -22,
+                        marginTop: -22,
                         borderRadius: '50%',
-                        border: `2.5px solid ${color}`,
-                        boxShadow: `0 0 16px ${color}`,
+                        border: `2px solid ${color}`,
                       }}
                     />
                     {SPARK_ANGLES.map((deg) => {
                       const rad = (deg * Math.PI) / 180;
-                      const dist = 46;
+                      const dist = 34;
                       return (
                         <motion.div
                           key={deg}
@@ -430,20 +386,19 @@ export const TradeDragProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                           animate={{
                             x: Math.cos(rad) * dist,
                             y: Math.sin(rad) * dist,
-                            scale: 0.2,
+                            scale: 0.25,
                             opacity: 0,
                             rotate: 45,
                           }}
-                          transition={{ duration: 0.44, ease: 'easeOut' }}
+                          transition={{ duration: 0.24, ease: 'easeOut' }}
                           style={{
                             position: 'absolute',
-                            width: 8,
-                            height: 8,
-                            marginLeft: -4,
-                            marginTop: -4,
+                            width: 6,
+                            height: 6,
+                            marginLeft: -3,
+                            marginTop: -3,
                             background: burst.kind === 'remove' ? '#fca5a5' : '#fde047',
-                            borderRadius: 1.5,
-                            boxShadow: `0 0 8px ${color}`,
+                            borderRadius: 1,
                           }}
                         />
                       );

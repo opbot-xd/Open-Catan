@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import { Layers, ScrollText, Shield, Star, Trophy } from 'lucide-react';
 import type { ClientGameState, DevCardType, PublicPlayerState } from '@catan/shared';
 import { assetManager } from '../../assets/assetManager.js';
 import { wsClient } from '../../net/wsClient.js';
 import { DEV_CARD_META } from '../../utils/devCards.js';
+import { DevCardIcon } from '../common/DevCardIcon.js';
 import { PlayerColorDot } from '../common/PlayerColorDot.js';
 import { PLAYED_DEV_META, UsedDevCardsPopover } from './UsedDevCardsPopover.js';
 
@@ -144,6 +146,7 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
                   {pId === selfId && editingName ? (
                     <input
                       className="input"
+                      aria-label="Edit player name"
                       style={{ padding: '1px 4px', width: 100, fontSize: 12 }}
                       defaultValue={p.name}
                       autoFocus
@@ -157,30 +160,70 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
                         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
                       }}
                     />
-                  ) : (
-                    <span
+                  ) : pId === selfId ? (
+                    <button
+                      type="button"
+                      onClick={() => setEditingName(true)}
+                      title="Click to rename"
                       style={{
-                        fontWeight: isAct || pId === selfId ? 700 : 600,
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        color: 'inherit',
+                        font: 'inherit',
+                        fontWeight: 700,
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
-                        cursor: pId === selfId ? 'pointer' : undefined,
+                        cursor: 'pointer',
+                        textAlign: 'left',
                       }}
-                      onClick={() => pId === selfId && setEditingName(true)}
-                      title={pId === selfId ? 'Click to rename' : undefined}
                     >
-                      {p.name}{pId === selfId ? ' (You)' : ''}
+                      {p.name} (You)
+                    </button>
+                  ) : (
+                    <span
+                      style={{
+                        fontWeight: isAct ? 700 : 600,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {p.name}
                     </span>
                   )}
                   <span
+                    aria-label={p.connected ? 'Online' : 'Offline'}
+                    title={p.connected ? 'Online' : 'Offline'}
                     style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: '50%',
-                      background: p.connected ? '#22c55e' : '#ef4444',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 3,
                       flexShrink: 0,
                     }}
-                  />
+                  >
+                    <span
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: '50%',
+                        background: p.connected ? '#22c55e' : '#ef4444',
+                        display: 'inline-block',
+                      }}
+                    />
+                    {!p.connected && (
+                      <span
+                        style={{
+                          fontSize: 9.5,
+                          fontWeight: 700,
+                          color: '#fca5a5',
+                        }}
+                      >
+                        Offline
+                      </span>
+                    )}
+                  </span>
                 </div>
 
                 <div
@@ -197,27 +240,56 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
                       color: '#cbd5e1',
                       fontWeight: 700,
                       padding: '1px 5px',
-                      borderRadius: 5,
+                      borderRadius: 4,
                       background: 'rgba(255,255,255,0.06)',
                       border: '1px solid rgba(255,255,255,0.1)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 3,
                     }}
                     title={`Resource cards in hand: ${p.resourceCount}`}
                   >
-                    🃏{p.resourceCount}
+                    <Layers size={11} aria-hidden="true" />
+                    <span>{p.resourceCount}</span>
                   </span>
                   <span
-                    style={{ color: '#fde047', fontWeight: 800 }}
+                    style={{
+                      color: '#fde047',
+                      fontWeight: 800,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 2,
+                    }}
                     title={
                       pId === selfId && myHiddenVP > 0
                         ? `Public VP: ${publicVP} (+${myHiddenVP} hidden VP cards)`
                         : 'Public Victory Points (excludes hidden dev card VPs)'
                     }
                   >
-                    ★{publicVP}
-                    {pId === selfId && myHiddenVP > 0 ? `+${myHiddenVP}` : ''}
+                    <Star size={11} fill="#fde047" color="#fde047" aria-hidden="true" />
+                    <span>
+                      {publicVP}
+                      {pId === selfId && myHiddenVP > 0 ? `+${myHiddenVP}` : ''}
+                    </span>
                   </span>
-                  {gameState.longestRoadHolder === pId && <span title="Longest Road">🏆LR</span>}
-                  {gameState.largestArmyHolder === pId && <span title="Largest Army">🛡️LA</span>}
+                  {gameState.longestRoadHolder === pId && (
+                    <span
+                      title="Longest Road"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 2, color: '#fde047', fontWeight: 700 }}
+                    >
+                      <Trophy size={11} aria-hidden="true" />
+                      <span>LR</span>
+                    </span>
+                  )}
+                  {gameState.largestArmyHolder === pId && (
+                    <span
+                      title="Largest Army"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 2, color: '#fde047', fontWeight: 700 }}
+                    >
+                      <Shield size={11} aria-hidden="true" />
+                      <span>LA</span>
+                    </span>
+                  )}
                   {isAct && remainingSec !== null && (
                     <span
                       style={{
@@ -237,6 +309,8 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowUsedDevs((v) => !v)}
+                  aria-expanded={showUsedDevs}
+                  aria-label={`Inspect ${p.name}'s development cards (${p.devCardCount} held)`}
                   title="Click to inspect all held & played Development Cards"
                   style={{
                     display: 'flex',
@@ -275,7 +349,7 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
                               fontWeight: 700,
                             }}
                           >
-                            <span>{meta.icon}</span>
+                            <DevCardIcon type={type} size={10} color={meta.accent} />
                             <span>{meta.shortLabel}</span>
                             {cnt > 1 && <strong style={{ color: '#fde047' }}>×{cnt}</strong>}
                           </span>
@@ -309,7 +383,7 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
                             <img
                               key={idx}
                               src={assetManager.getUrl('dev_back')}
-                              alt="Hidden Dev Card"
+                              alt="Hidden Development Card"
                               style={{
                                 position: 'absolute',
                                 left: idx * 6,
@@ -362,7 +436,7 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
                         }}
                         title={`Played ${m.label}: ${count}`}
                       >
-                        <span>{meta.icon}</span>
+                        <DevCardIcon type={m.type} size={10} color={meta.accent} />
                         <span>{m.short}</span>
                         <strong style={{ color: meta.accent }}>×{count}</strong>
                       </span>
@@ -388,7 +462,18 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-          <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>🛡️ Largest Army</span>
+          <span
+            style={{
+              color: 'var(--text-muted)',
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+            }}
+          >
+            <Shield size={13} color="var(--gold)" aria-hidden="true" />
+            <span>Largest Army</span>
+          </span>
           {largestArmyHolderPlayer ? (
             <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700, color: '#fde047' }}>
               <PlayerColorDot color={largestArmyHolderPlayer.color} size={8} />
@@ -401,7 +486,18 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
           )}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-          <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>🏆 Longest Road</span>
+          <span
+            style={{
+              color: 'var(--text-muted)',
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+            }}
+          >
+            <Trophy size={13} color="var(--gold)" aria-hidden="true" />
+            <span>Longest Road</span>
+          </span>
           {longestRoadHolderPlayer ? (
             <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontWeight: 700, color: '#fde047' }}>
               <PlayerColorDot color={longestRoadHolderPlayer.color} size={8} />
@@ -415,6 +511,7 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
         </div>
         <button
           type="button"
+          aria-expanded={showUsedDevs}
           className={`btn ${showUsedDevs ? 'btn-primary' : ''}`}
           style={{
             marginTop: 4,
@@ -428,7 +525,10 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
           onClick={() => setShowUsedDevs((v) => !v)}
           title="View all held & played Development Cards per player (opponent held cards stay face-down)"
         >
-          <span>📜 Dev Cards Overview</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+            <ScrollText size={13} aria-hidden="true" />
+            <span>Dev Cards Overview</span>
+          </span>
           <span style={{ fontWeight: 800 }}>
             {totalHeldDevsAcrossTable} held · {totalUsedDevsAcrossTable} played{' '}
             {showUsedDevs ? '◂' : '▸'}

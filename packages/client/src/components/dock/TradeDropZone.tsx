@@ -59,30 +59,29 @@ export const TradeDropZone: React.FC<TradeDropZoneProps> = ({
   const isHovered = isDragging && hoveredZone === zone;
   const isBlockedHover = isHovered && !isEligibleTarget;
 
-  const baseAccent = isGive ? '#f59e0b' : '#22c55e';
+  const baseAccent = isGive ? '#d97706' : '#2b5e44';
   const borderColor = isBlockedHover
     ? '#ef4444'
     : isHovered && isEligibleTarget
       ? '#fde047'
       : isEligibleTarget
-        ? baseAccent
+        ? '#eab308'
         : totalCount > 0
           ? isGive
-            ? 'rgba(245, 158, 11, 0.55)'
-            : 'rgba(34, 197, 94, 0.55)'
-          : 'rgba(255, 255, 255, 0.14)';
+            ? 'rgba(217, 119, 6, 0.6)'
+            : 'rgba(43, 94, 68, 0.85)'
+          : 'rgba(212, 168, 92, 0.24)';
 
   const bgGradient = isBlockedHover
-    ? 'radial-gradient(circle at 50% 50%, rgba(239, 68, 68, 0.25) 0%, rgba(24, 12, 12, 0.7) 100%)'
+    ? 'linear-gradient(180deg, rgba(127, 29, 29, 0.36) 0%, rgba(24, 12, 12, 0.72) 100%)'
     : isHovered && isEligibleTarget
       ? isGive
-        ? 'radial-gradient(circle at 50% 50%, rgba(245, 158, 11, 0.34) 0%, rgba(28, 18, 10, 0.72) 100%)'
-        : 'radial-gradient(circle at 50% 50%, rgba(34, 197, 94, 0.34) 0%, rgba(12, 28, 20, 0.72) 100%)'
+        ? 'linear-gradient(180deg, rgba(146, 64, 14, 0.36) 0%, rgba(30, 19, 11, 0.72) 100%)'
+        : 'linear-gradient(180deg, rgba(30, 77, 55, 0.45) 0%, rgba(16, 32, 24, 0.72) 100%)'
       : isGive
-        ? 'linear-gradient(180deg, rgba(127, 29, 29, 0.16) 0%, rgba(15, 10, 7, 0.45) 100%)'
-        : 'linear-gradient(180deg, rgba(20, 83, 45, 0.18) 0%, rgba(10, 16, 12, 0.45) 100%)';
+        ? 'linear-gradient(180deg, rgba(92, 34, 20, 0.24) 0%, rgba(22, 15, 10, 0.52) 100%)'
+        : 'linear-gradient(180deg, rgba(22, 59, 42, 0.34) 0%, rgba(14, 24, 18, 0.52) 100%)';
 
-  // Overlap spacing tightens automatically when > 6 cards
   const cardWidth = 46;
   const cardStep = totalCount <= 1 ? 0 : totalCount <= 4 ? 26 : totalCount <= 6 ? 20 : 13;
   const fanWidth = totalCount > 0 ? cardWidth + (totalCount - 1) * cardStep : 0;
@@ -92,24 +91,23 @@ export const TradeDropZone: React.FC<TradeDropZoneProps> = ({
       ref={containerRef}
       animate={
         isBlockedHover
-          ? { x: [0, -4, 4, -2, 0], scale: 0.99 }
+          ? { x: [0, -4, 4, -2, 0], y: 0 }
           : isHovered && isEligibleTarget
-            ? { x: 0, scale: 1.03 }
-            : { x: 0, scale: 1 }
+            ? { x: 0, y: -1 }
+            : { x: 0, y: 0 }
       }
-      transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-      className={isEligibleTarget && !isHovered ? 'trade-zone-active-pulse' : undefined}
+      transition={{ duration: 0.16, ease: 'easeOut' }}
       style={{
         position: 'relative',
         minHeight: 132,
         padding: '8px 9px',
-        borderRadius: 12,
+        borderRadius: 10,
         border: `2px ${totalCount === 0 || isEligibleTarget ? 'dashed' : 'solid'} ${borderColor}`,
         background: bgGradient,
         boxShadow:
           isHovered && isEligibleTarget
-            ? `0 0 24px ${baseAccent}55, inset 0 0 18px ${baseAccent}33`
-            : 'inset 0 2px 10px rgba(0,0,0,0.4)',
+            ? `0 6px 18px rgba(0,0,0,0.48), inset 0 0 0 1px ${baseAccent}88`
+            : 'inset 0 2px 10px rgba(0,0,0,0.45)',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
@@ -136,8 +134,8 @@ export const TradeDropZone: React.FC<TradeDropZoneProps> = ({
               <span
                 style={{
                   padding: '0 6px',
-                  borderRadius: 999,
-                  background: isGive ? 'rgba(245, 158, 11, 0.25)' : 'rgba(34, 197, 94, 0.25)',
+                  borderRadius: 4,
+                  background: isGive ? 'rgba(217, 119, 6, 0.28)' : 'rgba(34, 197, 94, 0.22)',
                   color: '#fde047',
                   fontSize: 10.5,
                 }}
@@ -146,19 +144,20 @@ export const TradeDropZone: React.FC<TradeDropZoneProps> = ({
               </span>
             )}
           </div>
-          <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{subtitle}</div>
+          <div style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>{subtitle}</div>
         </div>
 
         {totalCount > 0 && !disabled && (
           <button
             type="button"
             onClick={onClearZone}
+            aria-label={`Clear ${title.toLowerCase()} cards`}
             style={{
               background: 'rgba(0,0,0,0.4)',
               border: '1px solid rgba(255,255,255,0.16)',
               borderRadius: 5,
               color: 'var(--text-muted)',
-              fontSize: 10,
+              fontSize: 10.5,
               fontWeight: 700,
               padding: '2px 6px',
               cursor: 'pointer',
@@ -198,10 +197,14 @@ export const TradeDropZone: React.FC<TradeDropZoneProps> = ({
               fontSize: 11.5,
               fontWeight: 600,
               textAlign: 'center',
-              opacity: isHovered ? 1 : 0.78,
+              opacity: isHovered ? 1 : 0.82,
             }}
           >
-            {isGive ? <ArrowUpRight size={18} /> : <Sparkles size={18} />}
+            {isGive ? (
+              <ArrowUpRight size={18} aria-hidden="true" />
+            ) : (
+              <Sparkles size={18} aria-hidden="true" />
+            )}
             <span>{isBlockedHover ? 'Cannot place here' : 'Drop cards here'}</span>
           </div>
         ) : (
@@ -226,15 +229,20 @@ export const TradeDropZone: React.FC<TradeDropZoneProps> = ({
                     key={tok.key}
                     type="button"
                     layout
-                    initial={{ scale: 1.3, y: -20, opacity: 0, rotate: fanAngle * 1.4 }}
-                    animate={{ scale: 1, y: arcLift, opacity: 1, rotate: fanAngle }}
-                    exit={{ scale: 0.55, y: 16, opacity: 0 }}
+                    aria-label={
+                      disabled
+                        ? RESOURCE_LABEL[tok.resource]
+                        : `Remove 1 ${RESOURCE_LABEL[tok.resource]} from ${title.toLowerCase()}`
+                    }
+                    initial={{ y: -14, opacity: 0, rotate: fanAngle * 1.2 }}
+                    animate={{ y: arcLift, opacity: 1, rotate: fanAngle }}
+                    exit={{ y: 12, opacity: 0 }}
                     whileHover={
                       disabled
                         ? undefined
-                        : { y: -10, scale: 1.14, rotate: 0, zIndex: 30 }
+                        : { y: -8, rotate: 0, zIndex: 30 }
                     }
-                    transition={{ type: 'spring', stiffness: 430, damping: 24 }}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
                     onPointerDown={(e) => {
                       if (disabled) return;
                       onStartStagedDrag(e, tok.resource);

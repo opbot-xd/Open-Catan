@@ -120,8 +120,8 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
           return (
             <motion.div
               key={r}
-              whileHover={canDragTrade ? { y: -4, scale: 1.05 } : undefined}
-              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+              whileHover={canDragTrade ? { y: -3 } : undefined}
+              transition={{ duration: 0.14, ease: 'easeOut' }}
               onPointerDown={(e) => {
                 if (!canDragTrade) return;
                 startDrag(e, {

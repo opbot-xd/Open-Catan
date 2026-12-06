@@ -71,6 +71,15 @@ button, input, select, textarea {
   font-family: inherit;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 2px;
+}
+
 h1, h2 {
   font-family: var(--font-royal);
   font-weight: 400;
@@ -429,60 +438,20 @@ h3 {
   animation: fly-card-to-hand 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-@keyframes devPlayableGlow {
-  0%, 100% {
-    box-shadow: 0 0 0 1px rgba(253, 224, 71, 0.75), 0 0 12px rgba(250, 204, 21, 0.45);
-  }
-  50% {
-    box-shadow: 0 0 0 2px rgba(253, 224, 71, 1), 0 0 22px rgba(250, 204, 21, 0.85);
-  }
+.dev-card-playable {
+  border: 2px solid var(--gold-bright);
+  box-shadow: 0 0 0 1px rgba(212, 168, 92, 0.45), 0 6px 14px rgba(0, 0, 0, 0.55);
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
 }
-.dev-card-playable-glow {
-  animation: devPlayableGlow 1.7s ease-in-out infinite;
+.dev-card-playable:hover {
+  box-shadow: 0 0 0 2px var(--gold-bright), 0 10px 20px rgba(0, 0, 0, 0.65);
 }
 
-@keyframes tradeSheenSweep {
-  0% { transform: translateX(-140%) skewX(-22deg); }
-  55%, 100% { transform: translateX(240%) skewX(-22deg); }
+.trade-card-interactive {
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
 }
-.trade-sheen-btn {
-  position: relative;
-  overflow: hidden;
-}
-.trade-sheen-btn::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 45%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.38) 50%,
-    transparent 100%
-  );
-  pointer-events: none;
-  animation: tradeSheenSweep 2.6s ease-in-out infinite;
-}
-
-@keyframes tradeZonePulse {
-  0%, 100% {
-    box-shadow: inset 0 0 16px rgba(250, 204, 21, 0.14), 0 0 0 0 rgba(250, 204, 21, 0.35);
-  }
-  50% {
-    box-shadow: inset 0 0 24px rgba(250, 204, 21, 0.32), 0 0 18px 2px rgba(250, 204, 21, 0.48);
-  }
-}
-.trade-zone-active-pulse {
-  animation: tradeZonePulse 1.1s ease-in-out infinite;
-}
-
-@keyframes tradeConduitFlow {
-  0% { stroke-dashoffset: 28; }
-  100% { stroke-dashoffset: 0; }
-}
-.trade-conduit-flow {
-  stroke-dasharray: 7 7;
-  animation: tradeConduitFlow 0.85s linear infinite;
+.trade-card-interactive:hover {
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.6);
 }
 
 @media (prefers-reduced-motion: reduce) {
