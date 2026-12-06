@@ -1,9 +1,18 @@
 import React from 'react';
 import { RESOURCES, type ClientGameState, type PublicPlayerState } from '@catan/shared';
 import type { BankTradeAnnouncement, TurnPlayerActions } from '../../store/types.js';
-import { DiceTray2D } from '../dice/DiceTray2D.js';
 import { PlayersHud } from './PlayersHud.js';
 import { TurnAnnouncements } from './TurnAnnouncements.js';
+
+const DiceTray3D = React.lazy(() =>
+  import('../dice/DiceTray3D.js').catch((err) => {
+    if (!sessionStorage.getItem('catan_chunk_reload')) {
+      sessionStorage.setItem('catan_chunk_reload', '1');
+      window.location.reload();
+    }
+    throw err;
+  }),
+);
 
 interface GameLeftSidebarProps {
   gameState: ClientGameState;
@@ -66,10 +75,12 @@ export const GameLeftSidebar: React.FC<GameLeftSidebarProps> = ({
       turnActions={turnActions}
     />
 
-    <DiceTray2D
-      canRoll={canRoll}
-      canPlayKnightPreRoll={canPlayKnightPreRoll}
-      hasPendingClaims={hasPendingClaims}
-    />
+    <React.Suspense fallback={<div style={{ height: 196, flexShrink: 0 }} />}>
+      <DiceTray3D
+        canRoll={canRoll}
+        canPlayKnightPreRoll={canPlayKnightPreRoll}
+        hasPendingClaims={hasPendingClaims}
+      />
+    </React.Suspense>
   </aside>
 );

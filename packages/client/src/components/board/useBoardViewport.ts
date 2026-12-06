@@ -10,7 +10,7 @@ interface UseBoardViewportParams {
   legalEdges: Set<string>;
 }
 
-const DEFAULT_GAME_ZOOM = 1.06 * 1.06;
+const DEFAULT_GAME_ZOOM = 1.06;
 
 export function useBoardViewport({
   board,
@@ -42,10 +42,9 @@ export function useBoardViewport({
   }, [board]);
 
   const defaultZoom = previewOnly ? 1 : DEFAULT_GAME_ZOOM;
-  const defaultPanX = previewOnly ? 0 : -Math.round((bounds.w / DEFAULT_GAME_ZOOM) * 0.05);
 
   const [zoom, setZoom] = useState(defaultZoom);
-  const [pan, setPan] = useState(() => ({ x: defaultPanX, y: 0 }));
+  const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{
     active: boolean;
     startX: number;
@@ -67,8 +66,8 @@ export function useBoardViewport({
 
   const recenter = useCallback(() => {
     setZoom(defaultZoom);
-    setPan({ x: defaultPanX, y: 0 });
-  }, [defaultZoom, defaultPanX]);
+    setPan({ x: 0, y: 0 });
+  }, [defaultZoom]);
 
   const clientToSvgCoords = useCallback(
     (clientX: number, clientY: number) => {

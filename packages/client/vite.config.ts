@@ -5,6 +5,13 @@ export default defineConfig({
   plugins: [react()],
   build: {
     chunkSizeWarningLimit: 800,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          three: ['three', 'cannon-es'],
+        },
+      },
+    },
   },
   server: {
     port: 5173,
