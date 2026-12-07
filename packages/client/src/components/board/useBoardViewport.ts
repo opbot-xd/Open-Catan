@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import type { BoardData } from '@catan/shared';
 
@@ -10,6 +10,8 @@ interface UseBoardViewportParams {
   legalEdges: Set<string>;
 }
 
+const DEFAULT_GAME_ZOOM = 1.06;
+
 export function useBoardViewport({
   board,
   previewOnly,
@@ -18,26 +20,6 @@ export function useBoardViewport({
   legalEdges,
 }: UseBoardViewportParams) {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
-  const dragRef = useRef<{
-    active: boolean;
-    startX: number;
-    startY: number;
-    panX: number;
-    panY: number;
-    moved: boolean;
-  }>({
-    active: false,
-    startX: 0,
-    startY: 0,
-    panX: 0,
-    panY: 0,
-    moved: false,
-  });
-  const pinchDistRef = useRef<number | null>(null);
-  const [hoverVertex, setHoverVertex] = useState<string | null>(null);
-  const [hoverEdge, setHoverEdge] = useState<string | null>(null);
 
   const bounds = useMemo(() => {
     let minX = Infinity;
@@ -59,10 +41,63 @@ export function useBoardViewport({
     };
   }, [board]);
 
+  const fallbackPanX = previewOnly ? 0 : Math.round((bounds.w / DEFAULT_GAME_ZOOM) * 0.08);
+
+  const computeDefaultView = useCallback(() => {
+    if (previewOnly) {
+      return { zoom: 1, pan: { x: 0, y: 0 } };
+    }
+    const svg = svgRef.current;
+    if (!svg || typeof window === 'undefined') {
+      return { zoom: DEFAULT_GAME_ZOOM, pan: { x: fallbackPanX, y: 0 } };
+    }
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      return { zoom: DEFAULT_GAME_ZOOM, pan: { x: fallbackPanX, y: 0 } };
+    }
+    const leftInsetPx =
+      window.innerWidth > 1360 ? 292 : window.innerWidth > 1120 ? 276 : 260;
+    const availW = Math.max(240, rect.width - leftInsetPx);
+    const fullScale = Math.min(rect.width / bounds.w, rect.height / bounds.h);
+    const fitScale = Math.min(availW / bounds.w, rect.height / bounds.h);
+    const z = DEFAULT_GAME_ZOOM * (fitScale / fullScale);
+    const effectiveScale = fullScale * z;
+    const panX = Math.round(leftInsetPx / 2 / effectiveScale - (bounds.w / z) * 0.02);
+    return { zoom: z, pan: { x: panX, y: 0 } };
+  }, [bounds.w, bounds.h, fallbackPanX, previewOnly]);
+
+  const [zoom, setZoom] = useState(() => (previewOnly ? 1 : DEFAULT_GAME_ZOOM));
+  const [pan, setPan] = useState(() => ({ x: fallbackPanX, y: 0 }));
+
+  useLayoutEffect(() => {
+    const next = computeDefaultView();
+    setZoom(next.zoom);
+    setPan(next.pan);
+  }, [computeDefaultView]);
+  const dragRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    panX: number;
+    panY: number;
+    moved: boolean;
+  }>({
+    active: false,
+    startX: 0,
+    startY: 0,
+    panX: 0,
+    panY: 0,
+    moved: false,
+  });
+  const pinchDistRef = useRef<number | null>(null);
+  const [hoverVertex, setHoverVertex] = useState<string | null>(null);
+  const [hoverEdge, setHoverEdge] = useState<string | null>(null);
+
   const recenter = useCallback(() => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-  }, []);
+    const next = computeDefaultView();
+    setZoom(next.zoom);
+    setPan(next.pan);
+  }, [computeDefaultView]);
 
   const clientToSvgCoords = useCallback(
     (clientX: number, clientY: number) => {

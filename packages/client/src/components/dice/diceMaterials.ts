@@ -22,7 +22,7 @@ const PIP_LAYOUTS: Record<number, Array<[number, number]>> = {
   6: [[36, 32], [92, 32], [36, 64], [92, 64], [36, 96], [92, 96]],
 };
 
-export function getDieFaceTexture(val: number): THREE.CanvasTexture {
+function getDieFaceTexture(val: number): THREE.CanvasTexture {
   const cached = faceTextureCache.get(val);
   if (cached) return cached;
 
@@ -64,7 +64,7 @@ export function findTopFaceIndex(qArr: [number, number, number, number]): number
   return bestIdx;
 }
 
-export function getDieFaceMaterial(val: number): THREE.MeshStandardMaterial {
+function getDieFaceMaterial(val: number): THREE.MeshStandardMaterial {
   const cached = faceMaterialCache.get(val);
   if (cached) return cached;
   const mat = new THREE.MeshStandardMaterial({

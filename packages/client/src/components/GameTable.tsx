@@ -17,12 +17,10 @@ import { StealModal } from './modals/StealModal.js';
 import { DisconnectBanner } from './table/DisconnectBanner.js';
 import { FullscreenPromptOverlay } from './table/FullscreenPromptOverlay.js';
 import { GameDock } from './table/GameDock.js';
+import { GameLeftSidebar } from './table/GameLeftSidebar.js';
 import { PhaseBanners } from './table/PhaseBanners.js';
-import { PlayersHud } from './table/PlayersHud.js';
 import { StealRevealBanner } from './table/StealRevealBanner.js';
-import { TurnAnnouncements } from './table/TurnAnnouncements.js';
-
-const DiceTray3D = React.lazy(() => import('./dice/DiceTray3D.js'));
+import { TradeAnimationOverlay } from './table/TradeAnimationOverlay.js';
 
 export const GameTable: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
@@ -40,7 +38,10 @@ export const GameTable: React.FC = () => {
   const turnCollections = useGameStore((s) => s.turnCollections);
   const turnActions = useGameStore((s) => s.turnActions);
   const bankTradeAnnouncement = useGameStore((s) => s.bankTradeAnnouncement);
-  const clearBankTradeAnnouncement = useGameStore((s) => s.clearBankTradeAnnouncement);
+  const tradeExchangeAnim = useGameStore((s) => s.tradeExchangeAnim);
+  const clearTradeExchangeAnim = useGameStore((s) => s.clearTradeExchangeAnim);
+  const tradeOfferBanner = useGameStore((s) => s.tradeOfferBanner);
+  const clearTradeOfferBanner = useGameStore((s) => s.clearTradeOfferBanner);
   const stealReveal = useGameStore((s) => s.stealReveal);
   const clearStealReveal = useGameStore((s) => s.clearStealReveal);
 
@@ -79,10 +80,16 @@ export const GameTable: React.FC = () => {
   }, [stealReveal, selfId, clearStealReveal]);
 
   useEffect(() => {
-    if (!bankTradeAnnouncement) return;
-    const t = window.setTimeout(() => clearBankTradeAnnouncement(), 4500);
+    if (!tradeExchangeAnim) return;
+    const t = window.setTimeout(() => clearTradeExchangeAnim(), 2900);
     return () => window.clearTimeout(t);
-  }, [bankTradeAnnouncement, clearBankTradeAnnouncement]);
+  }, [tradeExchangeAnim, clearTradeExchangeAnim]);
+
+  useEffect(() => {
+    if (!tradeOfferBanner) return;
+    const t = window.setTimeout(() => clearTradeOfferBanner(), 2600);
+    return () => window.clearTimeout(t);
+  }, [tradeOfferBanner, clearTradeOfferBanner]);
 
   const activeId = gameState ? getActivePlayerId(gameState) : null;
   const isMe = !!selfId && activeId === selfId;
@@ -138,14 +145,32 @@ export const GameTable: React.FC = () => {
   }
 
   return (
-    <div className="game-shell">
+    <main className="game-shell">
       <FlyingCardsLayer />
       <DevCardModals gameState={gameState} />
       <GameOverModal gameState={gameState} />
 
       {/* Full-Height Interactive Board */}
-      <div className="game-board-area">
+      <section className="game-board-area" aria-label="Catan game board">
         <CatanBoard gameState={gameState} selfId={selfId} />
+
+        <GameLeftSidebar
+          gameState={gameState}
+          selfId={selfId}
+          activeId={activeId}
+          activePlayer={activePlayer}
+          isMe={isMe}
+          myTotalVP={myTotalVP}
+          remainingSec={remainingSec}
+          showTurnReveal={showTurnReveal}
+          orderRollWinner={orderRollWinner}
+          diceVisualSettled={diceVisualSettled}
+          bankTradeAnnouncement={bankTradeAnnouncement}
+          turnCollections={turnCollections}
+          turnActions={turnActions}
+          canRoll={canRoll}
+          canPlayKnightPreRoll={canPlayKnightPreRoll}
+        />
 
         <DisconnectBanner
           disconnectedPlayers={disconnectedPlayers}
@@ -154,62 +179,41 @@ export const GameTable: React.FC = () => {
           now={now}
         />
 
-        <PlayersHud
-          gameState={gameState}
-          selfId={selfId}
-          activeId={activeId}
-          activePlayer={activePlayer}
-          isMe={isMe}
-          myTotalVP={myTotalVP}
-          remainingSec={remainingSec}
-        />
-
-        <PhaseBanners
-          gameState={gameState}
-          selfId={selfId}
-          activeId={activeId}
-          activePlayer={activePlayer}
-          isMe={isMe}
-          remainingSec={remainingSec}
-          sbpNoBuildsNudge={sbpNoBuildsNudge}
-        />
-
-        {gameState.phase === 'robber_steal' && isMe && <StealModal gameState={gameState} />}
-
-        {stealReveal && (
-          <StealRevealBanner
+        <div className="board-safe-overlay">
+          <PhaseBanners
             gameState={gameState}
             selfId={selfId}
-            stealReveal={stealReveal}
-            onDismiss={clearStealReveal}
+            activeId={activeId}
+            activePlayer={activePlayer}
+            isMe={isMe}
+            remainingSec={remainingSec}
+            sbpNoBuildsNudge={sbpNoBuildsNudge}
           />
-        )}
 
-        <TurnAnnouncements
-          gameState={gameState}
-          showTurnReveal={showTurnReveal}
-          orderRollWinner={orderRollWinner}
-          diceVisualSettled={diceVisualSettled}
-          bankTradeAnnouncement={bankTradeAnnouncement}
-          turnCollections={turnCollections}
-          turnActions={turnActions}
-        />
+          {gameState.phase === 'robber_steal' && isMe && <StealModal gameState={gameState} />}
 
-        {/* Left-bottom 3D Dice Tray (lazy-loaded) */}
-        <React.Suspense fallback={null}>
-          <DiceTray3D
-            canRoll={canRoll}
-            canPlayKnightPreRoll={canPlayKnightPreRoll}
-            hasPendingClaims={(gameState.players[selfId]?.pendingClaimCount ?? 0) > 0}
+          {stealReveal && (
+            <StealRevealBanner
+              gameState={gameState}
+              selfId={selfId}
+              stealReveal={stealReveal}
+              onDismiss={clearStealReveal}
+            />
+          )}
+
+          <TradeAnimationOverlay
+            gameState={gameState}
+            tradeExchangeAnim={tradeExchangeAnim}
+            tradeOfferBanner={tradeOfferBanner}
           />
-        </React.Suspense>
+        </div>
 
         <FullscreenPromptOverlay
           isFullscreen={isFullscreen}
           fsPromptHandled={fsPromptHandled}
           onDismiss={() => setFsPromptHandled(true)}
         />
-      </div>
+      </section>
 
       <GameDock
         gameState={gameState}
@@ -228,6 +232,6 @@ export const GameTable: React.FC = () => {
       {myDiscardRequired > 0 && self && (
         <DiscardModal required={myDiscardRequired} hand={self.resources} />
       )}
-    </div>
+    </main>
   );
 };

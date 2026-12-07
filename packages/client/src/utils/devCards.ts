@@ -24,6 +24,55 @@ function vpVariantIndex(cardId: string): number {
   return (hash >>> 0) % VP_VARIANTS.length;
 }
 
+export const DEV_CARD_META: Record<
+  DevCardType,
+  {
+    title: string;
+    shortLabel: string;
+    accent: string;
+    badgeBg: string;
+  }
+> = {
+  knight: {
+    title: 'Knight',
+    shortLabel: 'Knight',
+    accent: '#f59e0b',
+    badgeBg: 'rgba(245, 158, 11, 0.22)',
+  },
+  vp: {
+    title: 'Victory Point',
+    shortLabel: 'Victory Pt',
+    accent: '#facc15',
+    badgeBg: 'rgba(250, 204, 21, 0.22)',
+  },
+  roadBuilding: {
+    title: 'Road Building',
+    shortLabel: 'Road Bldg',
+    accent: '#38bdf8',
+    badgeBg: 'rgba(56, 189, 248, 0.22)',
+  },
+  yearOfPlenty: {
+    title: 'Year of Plenty',
+    shortLabel: 'Yr Plenty',
+    accent: '#4ade80',
+    badgeBg: 'rgba(74, 222, 128, 0.22)',
+  },
+  monopoly: {
+    title: 'Monopoly',
+    shortLabel: 'Monopoly',
+    accent: '#d97706',
+    badgeBg: 'rgba(217, 119, 6, 0.22)',
+  },
+};
+
+export function getDevCardShortTitle(
+  card: Pick<DevCardInstance, 'id' | 'type'> | DevCardType,
+): string {
+  if (typeof card === 'string') return DEV_CARD_META[card].shortLabel;
+  if (card.type !== 'vp') return DEV_CARD_META[card.type].shortLabel;
+  return VP_VARIANTS[vpVariantIndex(card.id)].label;
+}
+
 export function getDevCardAssetKey(
   card: Pick<DevCardInstance, 'id' | 'type'> | DevCardType,
 ): string {

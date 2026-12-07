@@ -8,7 +8,7 @@ interface AssetLoadingScreenProps {
 export const AssetLoadingScreen: React.FC<AssetLoadingScreenProps> = ({ progress }) => {
   const pct = Math.round((progress.loaded / Math.max(1, progress.total)) * 100);
   return (
-    <div
+    <main
       style={{
         height: '100%',
         display: 'flex',
@@ -18,10 +18,15 @@ export const AssetLoadingScreen: React.FC<AssetLoadingScreenProps> = ({ progress
         gap: 12,
       }}
     >
-      <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--parchment)' }}>
+      <h1 style={{ margin: 0, fontSize: 23, fontWeight: 700, color: 'var(--parchment)' }}>
         Preparing the Catan Table…
-      </div>
+      </h1>
       <div
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label="Loading Catan table assets"
         style={{
           width: 260,
           height: 10,
@@ -39,9 +44,9 @@ export const AssetLoadingScreen: React.FC<AssetLoadingScreenProps> = ({ progress
           }}
         />
       </div>
-      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+      <div style={{ fontSize: 14, color: 'var(--text-muted)' }}>
         {progress.loaded} / {progress.total} assets
       </div>
-    </div>
+    </main>
   );
 };

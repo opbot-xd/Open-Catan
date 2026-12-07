@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Dices, Swords } from 'lucide-react';
 import * as THREE from 'three';
 import type { DiceRollInfo } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
@@ -10,7 +11,6 @@ import { emitDiceSound } from './diceSoundBus.js';
 interface DiceTray3DProps {
   canRoll: boolean;
   canPlayKnightPreRoll: boolean;
-  hasPendingClaims: boolean;
 }
 
 export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
@@ -45,7 +45,10 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    el.innerHTML = '';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
+    el.replaceChildren();
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -176,36 +179,51 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
   };
 
   return (
-    <div
-      className="felt-panel"
+    <section
+      className="wood-panel"
+      aria-label="Dice tray"
       style={{
-        position: 'absolute',
-        left: 12,
-        bottom: 12,
-        padding: 10,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 8,
-        zIndex: 25,
-        borderColor:
-          flashTone === 'seven'
-            ? '#ef4444'
-            : flashTone === 'red'
-              ? '#f97316'
-              : undefined,
-        boxShadow:
-          flashTone === 'seven'
-            ? '0 0 24px rgba(239, 68, 68, 0.7)'
-            : flashTone === 'red'
-              ? '0 0 20px rgba(249, 115, 22, 0.55)'
-              : undefined,
+        width: '100%',
+        flexShrink: 0,
+        padding: 8,
+        pointerEvents: 'auto',
+        boxShadow: '0 10px 28px rgba(0, 0, 0, 0.52)',
       }}
     >
       <div
-        ref={containerRef}
-        style={{ width: 224, height: 126, borderRadius: 8, overflow: 'hidden', position: 'relative' }}
-      />
+        className="felt-panel"
+        style={{
+          position: 'relative',
+          width: '100%',
+          padding: 7,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: 6,
+          borderColor:
+            flashTone === 'seven'
+              ? '#ef4444'
+              : flashTone === 'red'
+                ? '#f97316'
+                : undefined,
+          boxShadow:
+            flashTone === 'seven'
+              ? '0 0 24px rgba(239, 68, 68, 0.7)'
+              : flashTone === 'red'
+                ? '0 0 20px rgba(249, 115, 22, 0.55)'
+                : undefined,
+        }}
+      >
+        <div
+          ref={containerRef}
+          style={{
+            width: '100%',
+            aspectRatio: '224 / 126',
+            borderRadius: 8,
+            overflow: 'hidden',
+            position: 'relative',
+          }}
+        />
 
       {activeDiceAnim && diceVisualSettled && (
         <div
@@ -214,7 +232,7 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
             top: 8,
             right: 8,
             padding: '2px 8px',
-            borderRadius: 999,
+            borderRadius: 6,
             background:
               activeDiceAnim.total === 7
                 ? '#991b1b'
@@ -222,7 +240,7 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
                   ? '#b91c1c'
                   : 'rgba(12, 9, 7, 0.85)',
             border: '1px solid rgba(253, 224, 71, 0.6)',
-            fontSize: 13,
+            fontSize: 15,
             fontWeight: 800,
             color: '#fef08a',
           }}
@@ -233,9 +251,15 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
 
       <div style={{ display: 'flex', gap: 6, width: '100%' }}>
         <button
-          className={`btn btn-primary ${canRoll ? 'pulse-glow' : ''}`}
+          type="button"
+          className={`btn ${canRoll ? 'btn-primary' : ''}`}
           disabled={!canRoll}
-          style={{ flex: 1, fontSize: 13, padding: '8px 12px' }}
+          style={{
+            flex: 1,
+            fontSize: 14.5,
+            padding: '7px 10px',
+            boxShadow: canRoll ? '0 0 0 1px rgba(253, 224, 71, 0.7), 0 4px 12px rgba(0,0,0,0.45)' : undefined,
+          }}
           onMouseDown={() => {
             if (canRoll && uiSettings.holdToShakeDice) setHolding(true);
           }}
@@ -250,21 +274,25 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
           }}
           title="Shortcut: Space"
         >
-          {canRoll ? (holding ? 'Release to Throw!' : '🎲 Roll Dice') : 'Dice Tray'}
+          <Dices size={15} aria-hidden="true" />
+          <span>{canRoll ? (holding ? 'Release to Throw!' : 'Roll Dice') : 'Dice Tray'}</span>
         </button>
 
         {canPlayKnightPreRoll && (
           <button
+            type="button"
             className="btn"
-            style={{ fontSize: 12, padding: '6px 10px', borderColor: '#f87171' }}
+            style={{ fontSize: 14, padding: '6px 10px', borderColor: '#f87171' }}
             onClick={() => wsClient.sendAction({ type: 'playKnight' })}
             title="Play a Knight before rolling"
           >
-            ⚔️ Knight
+            <Swords size={13} color="#fca5a5" aria-hidden="true" />
+            <span>Knight</span>
           </button>
         )}
       </div>
-    </div>
+      </div>
+    </section>
   );
 });
 

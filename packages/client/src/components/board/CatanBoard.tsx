@@ -11,8 +11,6 @@ import { PlacementGhostsLayer } from './PlacementGhostsLayer.js';
 import { useBoardViewport } from './useBoardViewport.js';
 import { useLegalPlacements } from './useLegalPlacements.js';
 
-export { COLOR_HEX } from '../../utils/playerColors.js';
-
 interface CatanBoardProps {
   gameState: ClientGameState;
   selfId: string | null;

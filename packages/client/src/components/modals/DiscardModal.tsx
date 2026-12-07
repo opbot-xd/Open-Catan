@@ -133,6 +133,9 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="discard-modal-title"
         className="wood-panel"
         style={{
           width: 'min(540px, 96vw)',
@@ -148,14 +151,14 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
         {/* Header & Progress */}
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <h3 style={{ margin: 0, color: '#fecaca', fontSize: 18 }}>
+            <h3 id="discard-modal-title" style={{ margin: 0, color: '#fecaca', fontSize: 20 }}>
               Robber Rolled a 7 — Discard {required} Cards
             </h3>
             <span
               style={{
                 padding: '3px 10px',
-                borderRadius: 999,
-                fontSize: 12.5,
+                borderRadius: 5,
+                fontSize: 14.5,
                 fontWeight: 800,
                 background: isReady ? 'rgba(34, 197, 94, 0.22)' : 'rgba(239, 68, 68, 0.22)',
                 color: isReady ? '#86efac' : '#fecaca',
@@ -166,13 +169,18 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
               {totalSelected} / {required}
             </span>
           </div>
-          <p style={{ margin: '6px 0 10px', fontSize: 13, color: 'var(--text-muted)' }}>
+          <p style={{ margin: '6px 0 10px', fontSize: 15, color: 'var(--text-muted)' }}>
             Drag cards into the discard pile below, or tap any card to move it.
           </p>
           <div
+            role="progressbar"
+            aria-valuenow={totalSelected}
+            aria-valuemin={0}
+            aria-valuemax={required}
+            aria-label="Discard progress"
             style={{
               height: 6,
-              borderRadius: 999,
+              borderRadius: 5,
               background: 'rgba(0,0,0,0.45)',
               overflow: 'hidden',
             }}
@@ -228,7 +236,7 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--parchment)', letterSpacing: 0.4 }}>
+            <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--parchment)', letterSpacing: 0.4 }}>
               DISCARD PILE (click or drag back to return)
             </span>
             <div style={{ display: 'flex', gap: 6 }}>
@@ -237,7 +245,7 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                 className="btn"
                 disabled={totalSelected === 0}
                 onClick={clearAll}
-                style={{ padding: '3px 9px', fontSize: 11.5 }}
+                style={{ padding: '4px 10px', fontSize: 13.5 }}
               >
                 Clear
               </button>
@@ -246,7 +254,7 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                 className="btn"
                 disabled={isReady}
                 onClick={fillRandom}
-                style={{ padding: '3px 9px', fontSize: 11.5 }}
+                style={{ padding: '4px 10px', fontSize: 13.5 }}
               >
                 Auto-Pick
               </button>
@@ -262,7 +270,7 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: 'var(--text-muted)',
-                fontSize: 13,
+                fontSize: 15,
                 fontStyle: 'italic',
               }}
             >
@@ -335,7 +343,7 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
             transition: 'background 0.15s ease, border-color 0.15s ease',
           }}
         >
-          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 10 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 10 }}>
             YOUR HAND (drag or tap to discard)
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
@@ -354,7 +362,10 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                     opacity: hand[r] === 0 ? 0.35 : 1,
                   }}
                 >
-                  <div
+                  <button
+                    key={`card-btn-${r}`}
+                    type="button"
+                    disabled={!canAdd}
                     draggable={canAdd}
                     onDragStart={(e) => {
                       if (canAdd) handleDragStart(e, r, 'hand');
@@ -363,6 +374,7 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                     onClick={() => {
                       if (canAdd) adjust(r, 1);
                     }}
+                    aria-label={`Discard 1 ${RESOURCE_LABEL[r]} (${remaining} remaining)`}
                     title={
                       canAdd
                         ? `Drag or tap to discard 1 ${RESOURCE_LABEL[r]}`
@@ -374,13 +386,16 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                       maxWidth: 74,
                       aspectRatio: '54 / 76',
                       borderRadius: 8,
+                      padding: 0,
+                      border: 'none',
+                      background: 'transparent',
                       cursor: canAdd ? 'grab' : 'default',
                       opacity: remaining > 0 ? 1 : 0.38,
                       transform:
                         dragInfo?.from === 'hand' && dragInfo.resource === r
                           ? 'scale(0.95)'
                           : 'scale(1)',
-                      transition: 'transform 0.12s ease, opacity 0.15s ease',
+                      transition: 'transform 0.12s ease, opacity 0.14s ease',
                     }}
                   >
                     <img
@@ -403,12 +418,12 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                         position: 'absolute',
                         top: -5,
                         right: -5,
-                        minWidth: 22,
-                        height: 22,
+                        minWidth: 23,
+                        height: 23,
                         borderRadius: 999,
                         background: remaining > 0 ? '#eab308' : '#334155',
                         color: remaining > 0 ? '#1c1308' : '#e2e8f0',
-                        fontSize: 11.5,
+                        fontSize: 13.5,
                         fontWeight: 900,
                         display: 'flex',
                         alignItems: 'center',
@@ -419,9 +434,9 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                     >
                       {remaining}
                     </span>
-                  </div>
+                  </button>
 
-                  <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--parchment)' }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--parchment)' }}>
                     {RESOURCE_LABEL[r]}
                   </span>
 
@@ -432,7 +447,7 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                       disabled={!canRemove}
                       onClick={() => adjust(r, -1)}
                       aria-label={`Return 1 ${RESOURCE_LABEL[r]}`}
-                      style={{ padding: '2px 8px', fontSize: 12 }}
+                      style={{ padding: '2px 9px', fontSize: 14 }}
                     >
                       −
                     </button>
@@ -442,7 +457,7 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                       disabled={!canAdd}
                       onClick={() => adjust(r, 1)}
                       aria-label={`Discard 1 ${RESOURCE_LABEL[r]}`}
-                      style={{ padding: '2px 8px', fontSize: 12 }}
+                      style={{ padding: '2px 9px', fontSize: 14 }}
                     >
                       +
                     </button>
@@ -458,7 +473,7 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
           type="button"
           className="btn btn-primary"
           disabled={!isReady}
-          style={{ width: '100%', padding: '11px 14px', fontSize: 14.5, fontWeight: 700 }}
+          style={{ width: '100%', padding: '11px 14px', fontSize: 16.5, fontWeight: 700 }}
           onClick={() => wsClient.sendAction({ type: 'discardCards', resources: selected })}
         >
           Confirm Discard ({totalSelected} / {required})

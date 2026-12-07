@@ -36,7 +36,7 @@ export const LobbyScreen: React.FC = () => {
   };
 
   return (
-    <div className="lobby-shell">
+    <main className="lobby-shell">
       <LobbyHeader
         playerCount={playersBySeat.length}
         readyCount={readyOrHostCount}
@@ -45,7 +45,7 @@ export const LobbyScreen: React.FC = () => {
       />
 
       <div className="lobby-main">
-        <div className="lobby-sidebar">
+        <aside className="lobby-sidebar" aria-label="Lobby setup">
           <div className="lobby-scroll">
             <LobbyPlayersPanel
               playersBySeat={playersBySeat}
@@ -67,7 +67,7 @@ export const LobbyScreen: React.FC = () => {
             minPlayers={gameState.settings.minPlayers}
             canStart={canStart}
           />
-        </div>
+        </aside>
 
         <LobbyBoardPreview
           gameState={gameState}
@@ -76,6 +76,6 @@ export const LobbyScreen: React.FC = () => {
           onCopySeed={copySeed}
         />
       </div>
-    </div>
+    </main>
   );
 };

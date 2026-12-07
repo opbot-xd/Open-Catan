@@ -1,4 +1,6 @@
 import React from 'react';
+import { motion } from 'framer-motion';
+import { ArrowRight, Castle, Home, Route, ScrollText } from 'lucide-react';
 import {
   BUILDING_COSTS,
   clientStateToRuleState,
@@ -15,26 +17,21 @@ import {
 import { assetManager } from '../../assets/assetManager.js';
 import { wsClient } from '../../net/wsClient.js';
 import { useGameStore } from '../../store/gameStore.js';
-import { getDevCardAssetKey, getDevCardLabel } from '../../utils/devCards.js';
 import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
+import { useTradeDrag } from '../dock/TradeDragContext.js';
+import { DevCardsTray } from './DevCardsTray.js';
 
 interface HandAndBuildBarProps {
   gameState: ClientGameState;
   selfId: string;
 }
 
-const DEV_LABELS: Record<DevCardType, string> = {
-  knight: 'Knight',
-  vp: 'Victory Pt',
-  roadBuilding: 'Road Bldg',
-  yearOfPlenty: 'Year Plenty',
-  monopoly: 'Monopoly',
-};
-
 export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gameState, selfId }) => {
   const buildMode = useGameStore((s) => s.buildMode);
   const setBuildMode = useGameStore((s) => s.setBuildMode);
   const setDevModal = useGameStore((s) => s.setDevModal);
+  const dockTab = useGameStore((s) => s.dockTab);
+  const { startDrag } = useTradeDrag();
 
   const self = gameState.self;
   if (!self) return null;
@@ -120,28 +117,52 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
         {RESOURCES.map((r) => {
           const count = self.resources[r];
+          const canDragTrade = dockTab === 'trade' && isMyMain && count > 0;
           return (
-            <div
+            <motion.div
               key={r}
+              whileHover={canDragTrade ? { y: -3 } : undefined}
+              transition={{ duration: 0.14, ease: 'easeOut' }}
+              onPointerDown={(e) => {
+                if (!canDragTrade) return;
+                startDrag(e, {
+                  resource: r,
+                  source: 'hand',
+                  canDropGive: true,
+                  canDropGet: false,
+                });
+              }}
               style={{
                 position: 'relative',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 opacity: count > 0 ? 1 : 0.38,
+                cursor: canDragTrade ? 'grab' : 'default',
+                touchAction: canDragTrade ? 'none' : undefined,
+                userSelect: 'none',
               }}
-              title={`${RESOURCE_LABEL[r]}: ${count}`}
+              title={
+                canDragTrade
+                  ? `${RESOURCE_LABEL[r]}: ${count} — Drag into "You Give" to trade`
+                  : `${RESOURCE_LABEL[r]}: ${count}`
+              }
             >
               <img
                 src={assetManager.getUrl(`card_${r}`)}
                 alt={RESOURCE_LABEL[r]}
+                draggable={false}
                 style={{
                   width: '100%',
                   maxWidth: 64,
                   aspectRatio: '54 / 76',
                   objectFit: 'cover',
                   borderRadius: 6,
-                  border: count > 0 ? '1px solid rgba(253, 224, 71, 0.5)' : '1px solid rgba(255,255,255,0.12)',
+                  border: canDragTrade
+                    ? '1.5px solid rgba(253, 224, 71, 0.72)'
+                    : count > 0
+                      ? '1px solid rgba(253, 224, 71, 0.5)'
+                      : '1px solid rgba(255,255,255,0.12)',
                 }}
               />
               <span
@@ -149,12 +170,12 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
                   position: 'absolute',
                   top: -4,
                   right: -4,
-                  minWidth: 20,
-                  height: 20,
+                  minWidth: 22,
+                  height: 22,
                   borderRadius: 999,
                   background: count > 0 ? '#eab308' : '#334155',
                   color: count > 0 ? '#1c1308' : '#e2e8f0',
-                  fontSize: 11,
+                  fontSize: 13,
                   fontWeight: 900,
                   display: 'flex',
                   alignItems: 'center',
@@ -165,108 +186,67 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
               >
                 {count}
               </span>
-            </div>
+            </motion.div>
           );
         })}
       </div>
 
-      {/* Dev Cards Strip */}
-      {self.devCards.length > 0 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
-          {self.devCards.map((c) => {
-            const isNew = c.boughtTurn >= gameState.turnNumber;
-            const playable = c.type !== 'vp' && !isNew && canPlayDevPhase;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                disabled={!playable}
-                onClick={() => playable && playDev(c.type)}
-                style={{
-                  position: 'relative',
-                  padding: 0,
-                  background: 'none',
-                  border: playable ? '2px solid #fde047' : '1px solid rgba(255,255,255,0.2)',
-                  borderRadius: 5,
-                  cursor: playable ? 'pointer' : 'default',
-                  flexShrink: 0,
-                }}
-                title={
-                  c.type === 'vp'
-                    ? `${getDevCardLabel(c)} — counted automatically`
-                    : isNew
-                      ? 'Bought this turn — playable next turn'
-                      : playable
-                        ? `Click to play ${DEV_LABELS[c.type]}`
-                        : DEV_LABELS[c.type]
-                }
-              >
-                <img
-                  src={assetManager.getUrl(getDevCardAssetKey(c))}
-                  alt={getDevCardLabel(c)}
-                  style={{ width: 34, height: 48, objectFit: 'cover', borderRadius: 4, display: 'block' }}
-                />
-                {isNew && (
-                  <span
-                    style={{
-                      position: 'absolute',
-                      bottom: 1,
-                      left: '50%',
-                      transform: 'translateX(-50%)',
-                      background: '#991b1b',
-                      color: '#fff',
-                      fontSize: 8,
-                      fontWeight: 800,
-                      padding: '1px 3px',
-                      borderRadius: 3,
-                    }}
-                  >
-                    NEW
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {/* Dev Cards Tray */}
+      <DevCardsTray
+        gameState={gameState}
+        self={self}
+        canPlayDevPhase={canPlayDevPhase}
+        onPlayDev={playDev}
+      />
 
       {/* Build Buttons */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
         <button
+          type="button"
+          aria-pressed={buildMode === 'road'}
           className={`btn ${buildMode === 'road' ? 'btn-primary' : ''}`}
-          style={{ padding: '7px 8px', fontSize: 12.5 }}
+          style={{ padding: '7px 8px', fontSize: 14.5 }}
           disabled={!!roadReason}
           title={roadReason || 'Build Road (1 Wood, 1 Brick)'}
           onClick={() => setBuildMode(buildMode === 'road' ? 'none' : 'road')}
         >
-          🛣️ Road ({remRoads})
+          <Route size={13} aria-hidden="true" />
+          <span>Road ({remRoads})</span>
         </button>
         <button
+          type="button"
+          aria-pressed={buildMode === 'settlement'}
           className={`btn ${buildMode === 'settlement' ? 'btn-primary' : ''}`}
-          style={{ padding: '7px 8px', fontSize: 12.5 }}
+          style={{ padding: '7px 8px', fontSize: 14.5 }}
           disabled={!!setReason}
           title={setReason || 'Build Settlement (1 Wood, 1 Brick, 1 Sheep, 1 Grain)'}
           onClick={() => setBuildMode(buildMode === 'settlement' ? 'none' : 'settlement')}
         >
-          🏠 Settle ({remSets})
+          <Home size={13} aria-hidden="true" />
+          <span>Settle ({remSets})</span>
         </button>
         <button
+          type="button"
+          aria-pressed={buildMode === 'city'}
           className={`btn ${buildMode === 'city' ? 'btn-primary' : ''}`}
-          style={{ padding: '7px 8px', fontSize: 12.5 }}
+          style={{ padding: '7px 8px', fontSize: 14.5 }}
           disabled={!!cityReason}
           title={cityReason || 'Upgrade to City (3 Ore, 2 Grain)'}
           onClick={() => setBuildMode(buildMode === 'city' ? 'none' : 'city')}
         >
-          🏰 City ({remCities})
+          <Castle size={13} aria-hidden="true" />
+          <span>City ({remCities})</span>
         </button>
         <button
+          type="button"
           className="btn"
-          style={{ padding: '7px 8px', fontSize: 12.5 }}
+          style={{ padding: '7px 8px', fontSize: 14.5 }}
           disabled={!!devReason}
           title={devReason || 'Buy Dev Card (1 Ore, 1 Sheep, 1 Grain) — Shortcut: D'}
           onClick={() => wsClient.sendAction({ type: 'buyDevCard' })}
         >
-          📜 Dev Card
+          <ScrollText size={13} aria-hidden="true" />
+          <span>Dev Card</span>
         </button>
       </div>
 
@@ -275,22 +255,26 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
         <div style={{ display: 'flex', gap: 6 }}>
           {isMyMain && (
             <button
+              type="button"
               className="btn btn-success"
-              style={{ flex: 1, padding: '8px 10px', fontSize: 13 }}
+              style={{ flex: 1, padding: '8px 10px', fontSize: 15 }}
               onClick={() => wsClient.sendAction({ type: 'endTurn' })}
               title="Shortcut: Space"
             >
-              End Turn →
+              <span>End Turn</span>
+              <ArrowRight size={14} aria-hidden="true" />
             </button>
           )}
           {isMySbp && (
             <button
+              type="button"
               className="btn btn-primary"
-              style={{ flex: 1, padding: '8px 10px', fontSize: 13 }}
+              style={{ flex: 1, padding: '8px 10px', fontSize: 15 }}
               onClick={() => wsClient.sendAction({ type: 'passSbp' })}
               title="Shortcut: Space"
             >
-              Pass SBP →
+              <span>Pass SBP</span>
+              <ArrowRight size={14} aria-hidden="true" />
             </button>
           )}
         </div>

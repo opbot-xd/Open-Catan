@@ -7,9 +7,11 @@ type SoundKey =
   | 'diceThrow'
   | 'diceBounce'
   | 'diceSettle'
+  | 'diceHot'
   | 'robberSting'
   | 'pieceThunk'
   | 'cardWhoosh'
+  | 'cardSnap'
   | 'buildChime'
   | 'tradeOffer'
   | 'tradeAccept'
@@ -81,6 +83,16 @@ function createSounds(): Record<SoundKey, Howl> {
       synthTone(0.08, (t) => Math.sin(2 * Math.PI * 520 * t) * Math.exp(-t * 35) * 0.3),
       0.3,
     ),
+    diceHot: make(
+      synthTone(
+        0.22,
+        (t) =>
+          (Math.sin(2 * Math.PI * 587.33 * t) + 0.65 * Math.sin(2 * Math.PI * 880 * t)) *
+          Math.exp(-t * 11) *
+          0.26,
+      ),
+      0.38,
+    ),
     robberSting: make(
       synthTone(
         0.45,
@@ -98,6 +110,15 @@ function createSounds(): Record<SoundKey, Howl> {
     cardWhoosh: make(
       synthTone(0.14, (t) => (Math.random() * 2 - 1) * Math.sin((Math.PI * t) / 0.14) * 0.25),
       0.4,
+    ),
+    cardSnap: make(
+      synthTone(
+        0.08,
+        (t) =>
+          (Math.sin(2 * Math.PI * (420 - t * 1800) * t) * 0.45 + (Math.random() * 2 - 1) * 0.15) *
+          Math.exp(-t * 42),
+      ),
+      0.42,
     ),
     buildChime: make(
       synthTone(
@@ -162,6 +183,7 @@ class SoundEngine {
       else if (cue === 'bounce') this.play('diceBounce');
       else if (cue === 'settle') this.play('diceSettle');
       else if (cue === 'seven') this.play('robberSting');
+      else if (cue === 'red') this.play('diceHot');
     });
 
     wsClient.setErrorSoundHook(() => this.play('error'));

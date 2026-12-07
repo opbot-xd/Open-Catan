@@ -1,21 +1,18 @@
 import type { ClientGameState, GameEvent } from '@catan/shared';
 import { RESOURCE_LABEL } from '../utils/resourceLabels.js';
-import { formatEventToText } from './eventFormat.js';
-import type { FlyingCardAnim, GameStore, LogEntry, TurnPlayerActions } from './types.js';
+import type { FlyingCardAnim, GameStore, TurnPlayerActions } from './types.js';
 
 export type SoundTriggerCallback = (event: GameEvent, selfId: string | null) => void;
 
 export function processGameEvents(
   prev: GameStore,
-  nextState: ClientGameState,
+  _nextState: ClientGameState,
   events: GameEvent[],
   soundHook: SoundTriggerCallback | null,
 ) {
-  const newLogs: LogEntry[] = [];
   let activeDiceAnim = prev.activeDiceAnim;
   let diceVisualSettled = prev.diceVisualSettled;
   let boardShakeTrigger = prev.boardShakeTrigger;
-  let robberAnimTrigger = prev.robberAnimTrigger;
   let longestRoadShimmerUntil = prev.longestRoadShimmerUntil;
   let turnOrderRevealUntil = prev.turnOrderRevealUntil;
   let orderRollWinner = prev.orderRollWinner;
@@ -25,6 +22,8 @@ export function processGameEvents(
   let turnCollections = { ...prev.turnCollections };
   let turnActions = { ...prev.turnActions };
   let bankTradeAnnouncement = prev.bankTradeAnnouncement;
+  let tradeExchangeAnim = prev.tradeExchangeAnim;
+  let tradeOfferBanner = prev.tradeOfferBanner;
   const newFlying: FlyingCardAnim[] = [];
 
   const getAct = (pId: string): TurnPlayerActions => {
@@ -36,15 +35,6 @@ export function processGameEvents(
 
   for (const ev of events) {
     soundHook?.(ev, prev.selfId);
-    const formatted = formatEventToText(ev, nextState);
-    if (formatted) {
-      newLogs.push({
-        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        ts: Date.now(),
-        text: formatted.text,
-        color: formatted.color,
-      });
-    }
 
     if (ev.type === 'orderDiceRolled') {
       activeDiceAnim = ev.roll;
@@ -64,8 +54,8 @@ export function processGameEvents(
       turnCollections = {};
       turnActions = {};
       bankTradeAnnouncement = null;
+      tradeOfferBanner = null;
     } else if (ev.type === 'robberMoved') {
-      robberAnimTrigger++;
       boardShakeTrigger++;
     } else if (ev.type === 'cardStolen') {
       const isParty = prev.selfId === ev.thiefId || prev.selfId === ev.victimId;
@@ -122,6 +112,24 @@ export function processGameEvents(
         giveAmount: ev.giveAmount,
         getResource: ev.getResource,
       };
+    } else if (ev.type === 'tradeOffered') {
+      tradeOfferBanner = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        fromPlayerId: ev.offer.fromPlayerId,
+        toPlayerIds: ev.offer.toPlayerIds,
+        give: ev.offer.give,
+        get: ev.offer.get,
+      };
+    } else if (ev.type === 'tradeAccepted') {
+      const matched = prev.gameState?.tradeOffers.find((o) => o.id === ev.offerId);
+      tradeExchangeAnim = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        fromPlayerId: ev.fromPlayerId,
+        toPlayerId: ev.toPlayerId,
+        give: matched?.give ?? {},
+        get: matched?.get ?? {},
+      };
+      tradeOfferBanner = null;
     } else if (ev.type === 'devCardBought') {
       const act = getAct(ev.playerId);
       act.devBought++;
@@ -147,13 +155,11 @@ export function processGameEvents(
   }
 
   return {
-    newLogs,
     newFlying,
     patchFields: {
       activeDiceAnim,
       diceVisualSettled,
       boardShakeTrigger,
-      robberAnimTrigger,
       longestRoadShimmerUntil,
       turnOrderRevealUntil,
       orderRollWinner,
@@ -163,6 +169,8 @@ export function processGameEvents(
       turnCollections,
       turnActions,
       bankTradeAnnouncement,
+      tradeExchangeAnim,
+      tradeOfferBanner,
     },
   };
 }

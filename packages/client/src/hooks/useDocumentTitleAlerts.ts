@@ -21,11 +21,11 @@ export function useDocumentTitleAlerts(
     const hasOffer = getIncomingTradeOffers(gameState, selfId).length > 0;
 
     if (discardReq > 0) {
-      document.title = `⚠️ Discard ${discardReq} Cards! — Catan`;
+      document.title = `[Discard ${discardReq}] — Catan`;
     } else if (activeId === selfId && gameState.phase !== 'gameover') {
-      document.title = '🔔 Your Turn! — Catan';
+      document.title = '[Your Turn] — Catan';
     } else if (hasOffer) {
-      document.title = '🤝 Trade Offer! — Catan';
+      document.title = '[Trade Offer] — Catan';
     } else {
       document.title = DEFAULT_TITLE;
     }

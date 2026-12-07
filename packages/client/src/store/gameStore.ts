@@ -24,9 +24,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
 
   activeDiceAnim: null,
   diceVisualSettled: true,
-  diceShakeTrigger: 0,
   boardShakeTrigger: 0,
-  robberAnimTrigger: 0,
   longestRoadShimmerUntil: 0,
   turnOrderRevealUntil: 0,
   orderRollWinner: null,
@@ -34,6 +32,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   turnCollections: {},
   turnActions: {},
   bankTradeAnnouncement: null,
+  tradeExchangeAnim: null,
+  tradeOfferBanner: null,
   monopolyBanner: null,
   boughtDevReveal: null,
   stealReveal: null,
@@ -42,22 +42,17 @@ export const useGameStore = create<GameStore>((set, get) => ({
   confirmTarget: null,
   dockTab: 'trade',
   devModal: 'none',
-  tradeCounterTarget: null,
   toasts: [],
-  eventFeed: [],
-  chatMessages: [],
-  emojiBursts: [],
   uiSettings: loadSavedSettings(),
 
   setWsStatus: (wsStatus) => set({ wsStatus }),
   setRttMs: (rttMs) => set({ rttMs }),
   setAuthError: (authError, disconnectedSeats = []) => set({ authError, disconnectedSeats }),
 
-  applyWelcome: ({ playerId, state, chatHistory }) =>
+  applyWelcome: ({ playerId, state }) =>
     set({
       selfId: playerId,
       gameState: state,
-      chatMessages: chatHistory,
       authError: null,
       disconnectedSeats: [],
       buildMode: 'none',
@@ -66,6 +61,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       turnCollections: {},
       turnActions: {},
       bankTradeAnnouncement: null,
+      tradeExchangeAnim: null,
+      tradeOfferBanner: null,
       stealReveal: null,
       orderRollWinner: null,
     }),
@@ -89,6 +86,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         turnCollections: resetTurnCol ? {} : prev.turnCollections,
         turnActions: resetTurnCol ? {} : prev.turnActions,
         bankTradeAnnouncement: resetTurnCol ? null : prev.bankTradeAnnouncement,
+        tradeExchangeAnim: resetTurnCol ? null : prev.tradeExchangeAnim,
+        tradeOfferBanner: resetTurnCol ? null : prev.tradeOfferBanner,
         orderRollWinner: resetOrderWinner ? null : prev.orderRollWinner,
         turnOrderRevealUntil: wasLobby && nowSetup ? Date.now() + 3500 : prev.turnOrderRevealUntil,
       };
@@ -98,7 +97,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     const prev = get();
     if (!prev.gameState) return;
     const nextState = applyClientPatch(prev.gameState, patch);
-    const { newLogs, newFlying, patchFields } = processGameEvents(
+    const { newFlying, patchFields } = processGameEvents(
       prev,
       nextState,
       events,
@@ -119,7 +118,6 @@ export const useGameStore = create<GameStore>((set, get) => ({
       sbpDeadline,
       ...patchFields,
       flyingCards: [...prev.flyingCards, ...newFlying],
-      eventFeed: [...prev.eventFeed, ...newLogs].slice(-120),
       buildMode: 'none',
       confirmTarget: null,
     });
@@ -140,21 +138,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }, 3600);
   },
 
-  removeToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
-
-  addChatMessage: (msg) =>
-    set((s) => ({ chatMessages: [...s.chatMessages.slice(-99), msg] })),
-
-  addEmojiBurst: (playerId, emoji) => {
-    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    set((s) => ({ emojiBursts: [...s.emojiBursts, { id, playerId, emoji }] }));
-    setTimeout(() => {
-      set((s) => ({ emojiBursts: s.emojiBursts.filter((e) => e.id !== id) }));
-    }, 2200);
-  },
-
   markDiceSettled: () => set({ diceVisualSettled: true }),
-  triggerDiceShake: () => set((s) => ({ diceShakeTrigger: s.diceShakeTrigger + 1 })),
   setBuildMode: (buildMode) => set({ buildMode, confirmTarget: null }),
   setConfirmTarget: (confirmTarget) => set({ confirmTarget }),
   setDockTab: (dockTab) => set({ dockTab }),
@@ -162,7 +146,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   clearBoughtDevReveal: () => set({ boughtDevReveal: null }),
   clearMonopolyBanner: () => set({ monopolyBanner: null }),
   clearStealReveal: () => set({ stealReveal: null }),
-  clearBankTradeAnnouncement: () => set({ bankTradeAnnouncement: null }),
+  clearTradeExchangeAnim: () => set({ tradeExchangeAnim: null }),
+  clearTradeOfferBanner: () => set({ tradeOfferBanner: null }),
 
   updateUiSettings: (partial) =>
     set((s) => {
@@ -181,6 +166,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       turnCollections: {},
       turnActions: {},
       bankTradeAnnouncement: null,
+      tradeExchangeAnim: null,
+      tradeOfferBanner: null,
       stealReveal: null,
       orderRollWinner: null,
     }),

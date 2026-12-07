@@ -22,18 +22,18 @@ export const LobbyRulesPanel: React.FC<LobbyRulesPanelProps> = ({
       style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h3 style={{ margin: 0, fontSize: 15, color: 'var(--parchment)' }}>Game Rules</h3>
+        <h3 style={{ margin: 0, fontSize: 17, color: 'var(--parchment)' }}>Game Rules</h3>
         {!isHost && (
-          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>Host controls settings</span>
+          <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>Host controls settings</span>
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 14 }}>
         <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
           <span>Target VP</span>
           <select
             className="input"
-            style={{ padding: '5px 8px', fontSize: 12 }}
+            style={{ padding: '5px 8px', fontSize: 14 }}
             disabled={!isHost}
             value={settings.targetVP}
             onChange={(e) =>
@@ -55,7 +55,7 @@ export const LobbyRulesPanel: React.FC<LobbyRulesPanelProps> = ({
           <span>Turn Timer</span>
           <select
             className="input"
-            style={{ padding: '5px 8px', fontSize: 12 }}
+            style={{ padding: '5px 8px', fontSize: 14 }}
             disabled={!isHost}
             value={settings.turnTimerSec}
             onChange={(e) =>
@@ -114,14 +114,14 @@ export const LobbyRulesPanel: React.FC<LobbyRulesPanelProps> = ({
             display: 'flex',
             flexDirection: 'column',
             gap: 8,
-            fontSize: 12,
+            fontSize: 14,
           }}
         >
           <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
             <span>SBP Window</span>
             <select
               className="input"
-              style={{ padding: '4px 8px', fontSize: 12 }}
+              style={{ padding: '4px 8px', fontSize: 14 }}
               disabled={!isHost}
               value={settings.sbpDurationSec}
               onChange={(e) =>
@@ -138,7 +138,7 @@ export const LobbyRulesPanel: React.FC<LobbyRulesPanelProps> = ({
               ))}
             </select>
           </label>
-          <div style={{ fontSize: 11, color: 'var(--text-muted)', lineHeight: 1.4 }}>
+          <div style={{ fontSize: 13, color: 'var(--text-muted)', lineHeight: 1.4 }}>
             Only the player 3 seats clockwise from the dice roller gets an SBP window (Build, Buy &amp; Play Dev Cards, Bank / Harbor Trade — no player trades).
           </div>
         </div>

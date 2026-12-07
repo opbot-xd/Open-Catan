@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import type { PlayerState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
 import type { UiSettings } from '../../store/types.js';
@@ -20,23 +21,53 @@ export const TableSettingsPopover: React.FC<TableSettingsPopoverProps> = ({
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   return (
     <div
+      role="dialog"
+      aria-label="Table settings"
       className="wood-panel"
       style={{
         position: 'absolute',
         top: 44,
         right: 8,
-        width: 260,
-        padding: 12,
+        width: 290,
+        padding: 14,
         display: 'flex',
         flexDirection: 'column',
-        gap: 8,
+        gap: 9,
         zIndex: 90,
-        fontSize: 12,
+        fontSize: 14,
       }}
     >
-      <div style={{ fontWeight: 700, color: 'var(--parchment)' }}>Table Settings</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ fontWeight: 700, color: 'var(--parchment)' }}>Table Settings</div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close table settings"
+          style={{
+            background: 'none',
+            border: 'none',
+            color: 'var(--text-muted)',
+            cursor: 'pointer',
+            padding: 3,
+            borderRadius: 4,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <X size={15} aria-hidden="true" />
+        </button>
+      </div>
       {self && (
         <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <input
@@ -99,15 +130,16 @@ export const TableSettingsPopover: React.FC<TableSettingsPopoverProps> = ({
           style={{ flex: 1 }}
         />
       </label>
-      <div style={{ fontSize: 10, color: 'var(--text-muted)', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 6 }}>
+      <div style={{ fontSize: 12.5, color: 'var(--text-muted)', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 6 }}>
         Shortcuts: Space (Roll/End), B (Build), T (Trade), D (Dev), Esc (Cancel)
       </div>
       {isHost && (
         <div style={{ borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: 8 }}>
           {!confirmReset ? (
             <button
+              type="button"
               className="btn btn-danger"
-              style={{ width: '100%', fontSize: 12 }}
+              style={{ width: '100%', fontSize: 14 }}
               onClick={() => setConfirmReset(true)}
             >
               Reset Game to Lobby
@@ -115,8 +147,9 @@ export const TableSettingsPopover: React.FC<TableSettingsPopoverProps> = ({
           ) : (
             <div style={{ display: 'flex', gap: 6 }}>
               <button
+                type="button"
                 className="btn btn-danger"
-                style={{ flex: 1, fontSize: 11 }}
+                style={{ flex: 1, fontSize: 13 }}
                 onClick={() => {
                   wsClient.send({ type: 'resetToLobby' });
                   setConfirmReset(false);
@@ -126,8 +159,9 @@ export const TableSettingsPopover: React.FC<TableSettingsPopoverProps> = ({
                 Confirm Reset
               </button>
               <button
+                type="button"
                 className="btn"
-                style={{ fontSize: 11 }}
+                style={{ fontSize: 13 }}
                 onClick={() => setConfirmReset(false)}
               >
                 Cancel

@@ -1,6 +1,6 @@
 import type { UiSettings } from './types.js';
 
-export const SETTINGS_STORAGE_KEY = 'catan_ui_settings_v1';
+const SETTINGS_STORAGE_KEY = 'catan_ui_settings_v1';
 
 export function loadSavedSettings(): UiSettings {
   const defaults: UiSettings = {

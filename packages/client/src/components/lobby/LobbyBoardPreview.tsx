@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Copy, Dices } from 'lucide-react';
 import type { ClientGameState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
 import { CatanBoard } from '../board/CatanBoard.js';
@@ -19,7 +20,7 @@ export const LobbyBoardPreview: React.FC<LobbyBoardPreviewProps> = ({
   const [seedInput, setSeedInput] = useState('');
 
   return (
-    <div className="lobby-board-preview">
+    <section className="lobby-board-preview" aria-label="Board preview">
       <div
         className="wood-panel"
         style={{
@@ -34,24 +35,32 @@ export const LobbyBoardPreview: React.FC<LobbyBoardPreviewProps> = ({
           flexWrap: 'wrap',
         }}
       >
-        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+        <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>
           Seed: <strong style={{ color: 'var(--parchment)' }}>{gameState.settings.boardSeed}</strong>
         </span>
-        <button className="btn" style={{ padding: '3px 8px', fontSize: 11 }} onClick={onCopySeed}>
-          Copy
+        <button
+          type="button"
+          className="btn"
+          style={{ padding: '3px 8px', fontSize: 13 }}
+          onClick={onCopySeed}
+        >
+          <Copy size={12} aria-hidden="true" />
+          <span>Copy</span>
         </button>
         {isHost && (
           <>
             <input
               className="input"
-              style={{ width: 96, padding: '3px 7px', fontSize: 11 }}
+              aria-label="Custom board seed"
+              style={{ width: 108, padding: '3px 7px', fontSize: 13 }}
               placeholder="Custom seed"
               value={seedInput}
               onChange={(e) => setSeedInput(e.target.value)}
             />
             <button
+              type="button"
               className="btn btn-primary"
-              style={{ padding: '4px 10px', fontSize: 11 }}
+              style={{ padding: '4px 10px', fontSize: 13 }}
               onClick={() => {
                 wsClient.send({
                   type: 'rerollBoard',
@@ -60,12 +69,13 @@ export const LobbyBoardPreview: React.FC<LobbyBoardPreviewProps> = ({
                 setSeedInput('');
               }}
             >
-              🎲 Reroll Board
+              <Dices size={12} aria-hidden="true" />
+              <span>Reroll Board</span>
             </button>
           </>
         )}
       </div>
       <CatanBoard gameState={gameState} selfId={selfId} previewOnly />
-    </div>
+    </section>
   );
 };
