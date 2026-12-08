@@ -6,116 +6,62 @@ import {
   RESOURCES,
   type ClientGameState,
   type PlayerState,
-  type Resource,
   type ResourceCounts,
   type TradeOffer,
 } from '@catan/shared';
-import { assetManager } from '../../assets/assetManager.js';
 import { wsClient } from '../../net/wsClient.js';
 import { RESOURCE_COLOR } from '../../utils/playerColors.js';
 import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
 import { PlayerColorDot } from '../common/PlayerColorDot.js';
 
-function expandBundle(b: Partial<ResourceCounts>): Resource[] {
-  const cards: Resource[] = [];
-  for (const r of RESOURCES) {
-    const qty = b[r] ?? 0;
-    for (let i = 0; i < qty; i++) cards.push(r);
-  }
-  return cards;
-}
-
-const MiniCardFan: React.FC<{
+const TradeBundleText: React.FC<{
   bundle: Partial<ResourceCounts>;
   handCheck?: ResourceCounts;
 }> = ({ bundle, handCheck }) => {
-  const cards = expandBundle(bundle);
-  const shown = cards.slice(0, 6);
-  const overflow = cards.length - shown.length;
-
-  const seen: Partial<Record<Resource, number>> = {};
+  const entries = RESOURCES.filter((r) => (bundle[r] ?? 0) > 0).map((r) => ({
+    resource: r,
+    count: bundle[r] ?? 0,
+  }));
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-      <div
-        style={{
-          position: 'relative',
-          height: 46,
-          width: shown.length > 0 ? 32 + (shown.length - 1) * 15 : 0,
-        }}
-      >
-        {shown.map((r, idx) => {
-          seen[r] = (seen[r] ?? 0) + 1;
-          const lacking = handCheck ? (handCheck[r] ?? 0) < (seen[r] ?? 0) : false;
-          const angle = shown.length === 1 ? 0 : -10 + (20 / (shown.length - 1)) * idx;
-          return (
-            <div
-              key={`${r}-${idx}`}
-              style={{
-                position: 'absolute',
-                left: idx * 15,
-                top: 2,
-                width: 32,
-                height: 44,
-                borderRadius: 5,
-                overflow: 'hidden',
-                border: lacking
-                  ? '1.5px solid #ef4444'
-                  : `1.5px solid ${RESOURCE_COLOR[r]}`,
-                transform: `rotate(${angle}deg)`,
-                boxShadow: '0 3px 8px rgba(0,0,0,0.55)',
-              }}
-              title={`${RESOURCE_LABEL[r]}${lacking ? ' (missing)' : ''}`}
-            >
-              <img
-                src={assetManager.getUrl(`card_${r}`)}
-                alt={RESOURCE_LABEL[r]}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover',
-                  display: 'block',
-                  filter: lacking ? 'grayscale(0.55) brightness(0.7)' : undefined,
-                }}
-              />
-              {lacking && (
-                <span
-                  aria-label="Insufficient resource"
-                  style={{
-                    position: 'absolute',
-                    top: 1,
-                    right: 1,
-                    width: 12,
-                    height: 12,
-                    borderRadius: '50%',
-                    background: '#dc2626',
-                    color: '#fff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <AlertCircle size={9} strokeWidth={2.75} aria-hidden="true" />
-                </span>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {overflow > 0 && (
-        <span
-          style={{
-            padding: '1px 6px',
-            borderRadius: 4,
-            background: 'rgba(255,255,255,0.1)',
-            fontSize: 12.5,
-            fontWeight: 800,
-            color: 'var(--parchment)',
-          }}
-        >
-          +{overflow}
-        </span>
-      )}
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+      {entries.map(({ resource, count }) => {
+        const owned = handCheck ? (handCheck[resource] ?? 0) : null;
+        const lacking = owned !== null && owned < count;
+        return (
+          <span
+            key={resource}
+            title={
+              lacking
+                ? `Need ${count} ${RESOURCE_LABEL[resource]} (you have ${owned})`
+                : `${count} ${RESOURCE_LABEL[resource]}`
+            }
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '3px 8px',
+              borderRadius: 6,
+              background: lacking ? 'rgba(220, 38, 38, 0.2)' : 'rgba(255, 255, 255, 0.08)',
+              border: lacking
+                ? '1.5px solid #ef4444'
+                : `1.5px solid ${RESOURCE_COLOR[resource]}`,
+              color: lacking ? '#fca5a5' : 'var(--parchment)',
+              fontSize: 13.5,
+              fontWeight: 800,
+              lineHeight: 1.25,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span>
+              {count} {RESOURCE_LABEL[resource]}
+            </span>
+            {lacking && (
+              <AlertCircle size={12} strokeWidth={2.5} aria-label="Insufficient resource" />
+            )}
+          </span>
+        );
+      })}
     </div>
   );
 };
@@ -202,11 +148,11 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
                   </span>
                 </div>
 
-                {/* Visual Card Exchange Preview */}
+                {/* Text Exchange Preview */}
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: '1fr auto 1fr',
+                    gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
                     gap: 8,
                     alignItems: 'center',
                     padding: '7px 9px',
@@ -218,14 +164,14 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
                     <span style={{ fontSize: 12.5, fontWeight: 800, color: '#86efac', letterSpacing: 0.4 }}>
                       YOU RECEIVE
                     </span>
-                    <MiniCardFan bundle={o.give} />
+                    <TradeBundleText bundle={o.give} />
                   </div>
                   <ArrowLeftRight size={16} color="#fde047" aria-hidden="true" />
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <span style={{ fontSize: 12.5, fontWeight: 800, color: '#fca5a5', letterSpacing: 0.4 }}>
                       YOU GIVE
                     </span>
-                    <MiniCardFan bundle={o.get} handCheck={self.resources} />
+                    <TradeBundleText bundle={o.get} handCheck={self.resources} />
                   </div>
                 </div>
 
@@ -355,7 +301,7 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: '1fr auto 1fr',
+                    gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
                     gap: 8,
                     alignItems: 'center',
                     padding: '6px 8px',
@@ -365,12 +311,12 @@ export const TradeOfferCards: React.FC<TradeOfferCardsProps> = ({
                 >
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                     <span style={{ fontSize: 12.5, fontWeight: 800, color: '#fca5a5' }}>GIVE</span>
-                    <MiniCardFan bundle={o.give} />
+                    <TradeBundleText bundle={o.give} />
                   </div>
                   <ArrowLeftRight size={15} color="#fde047" aria-hidden="true" />
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                     <span style={{ fontSize: 12.5, fontWeight: 800, color: '#86efac' }}>GET</span>
-                    <MiniCardFan bundle={o.get} />
+                    <TradeBundleText bundle={o.get} />
                   </div>
                 </div>
 

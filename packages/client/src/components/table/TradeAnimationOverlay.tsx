@@ -33,6 +33,12 @@ function summarizeBundle(bundle: Partial<ResourceCounts>): Array<{ resource: Res
   }));
 }
 
+function formatBundleText(bundle: Partial<ResourceCounts>): string {
+  return summarizeBundle(bundle)
+    .map(({ resource, count }) => `${count} ${RESOURCE_LABEL[resource]}`)
+    .join(', ');
+}
+
 const SPARK_ANGLES = Array.from({ length: 12 }, (_, i) => (360 / 12) * i);
 
 export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
@@ -308,10 +314,13 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
               style={{
                 position: 'absolute',
                 top: prefersReducedMotion ? '14%' : '56%',
+                maxWidth: 'min(92vw, 720px)',
                 padding: '8px 16px',
                 borderColor: 'rgba(250, 204, 21, 0.65)',
                 display: 'flex',
+                flexWrap: 'wrap',
                 alignItems: 'center',
+                justifyContent: 'center',
                 gap: 10,
                 fontSize: 15,
                 fontWeight: 700,
@@ -322,37 +331,9 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
                 <Handshake size={15} color="#fde047" aria-hidden="true" />
               )}
               <span style={{ color: 'var(--parchment)' }}>{fromPlayer.name}</span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                {summarizeBundle(tradeExchangeAnim.give).map(({ resource, count }) => (
-                  <span
-                    key={`sum-g-${resource}`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
-                  >
-                    <img
-                      src={assetManager.getUrl(`card_${resource}`)}
-                      alt={RESOURCE_LABEL[resource]}
-                      style={{ width: 16, height: 22, borderRadius: 3, objectFit: 'cover' }}
-                    />
-                    <span style={{ color: '#fde047' }}>×{count}</span>
-                  </span>
-                ))}
-              </span>
+              <span style={{ color: '#fde047' }}>{formatBundleText(tradeExchangeAnim.give)}</span>
               <ArrowLeftRight size={15} color="#fde047" aria-hidden="true" />
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                {summarizeBundle(tradeExchangeAnim.get).map(({ resource, count }) => (
-                  <span
-                    key={`sum-t-${resource}`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
-                  >
-                    <img
-                      src={assetManager.getUrl(`card_${resource}`)}
-                      alt={RESOURCE_LABEL[resource]}
-                      style={{ width: 16, height: 22, borderRadius: 3, objectFit: 'cover' }}
-                    />
-                    <span style={{ color: '#86efac' }}>×{count}</span>
-                  </span>
-                ))}
-              </span>
+              <span style={{ color: '#86efac' }}>{formatBundleText(tradeExchangeAnim.get)}</span>
               <span style={{ color: 'var(--parchment)' }}>{toPlayer.name}</span>
             </motion.div>
           </motion.div>
@@ -380,50 +361,24 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
               transition={{ duration: 0.22, ease: 'easeOut' }}
               className="wood-panel"
               style={{
+                maxWidth: 'min(92vw, 720px)',
                 padding: '7px 14px',
                 borderColor: 'rgba(250, 204, 21, 0.65)',
                 display: 'flex',
+                flexWrap: 'wrap',
                 alignItems: 'center',
+                justifyContent: 'center',
                 gap: 9,
                 fontSize: 14.5,
                 fontWeight: 700,
                 boxShadow: '0 10px 24px rgba(0,0,0,0.6)',
-                whiteSpace: 'nowrap',
               }}
             >
               <PlayerColorDot color={offerPlayer.color} size={9} />
               <span style={{ color: 'var(--parchment)' }}>{offerPlayer.name} offers</span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                {summarizeBundle(tradeOfferBanner.give).map(({ resource, count }) => (
-                  <span
-                    key={`off-g-${resource}`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
-                  >
-                    <img
-                      src={assetManager.getUrl(`card_${resource}`)}
-                      alt={RESOURCE_LABEL[resource]}
-                      style={{ width: 14, height: 20, borderRadius: 2, objectFit: 'cover' }}
-                    />
-                    <span style={{ color: '#fde047' }}>×{count}</span>
-                  </span>
-                ))}
-              </span>
+              <span style={{ color: '#fde047' }}>{formatBundleText(tradeOfferBanner.give)}</span>
               <ArrowLeftRight size={13} color="#fde047" aria-hidden="true" />
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                {summarizeBundle(tradeOfferBanner.get).map(({ resource, count }) => (
-                  <span
-                    key={`off-t-${resource}`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
-                  >
-                    <img
-                      src={assetManager.getUrl(`card_${resource}`)}
-                      alt={RESOURCE_LABEL[resource]}
-                      style={{ width: 14, height: 20, borderRadius: 2, objectFit: 'cover' }}
-                    />
-                    <span style={{ color: '#86efac' }}>×{count}</span>
-                  </span>
-                ))}
-              </span>
+              <span style={{ color: '#86efac' }}>{formatBundleText(tradeOfferBanner.get)}</span>
             </motion.div>
           )}
         </AnimatePresence>
