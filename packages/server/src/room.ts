@@ -38,7 +38,7 @@ import {
   rerollLobbyBoard,
 } from './room/lobbyHandlers.js';
 import { makeCryptoRng } from './room/rng.js';
-import { RoomTimers } from './room/timers.js';
+import { RoomTimers, type SyncPhaseTimersOptions } from './room/timers.js';
 import type { ClientConn } from './room/types.js';
 
 export class GameRoom {
@@ -73,7 +73,7 @@ export class GameRoom {
       const initialSeed = crypto.randomBytes(4).toString('hex');
       this.state = createLobbyState(createDefaultSettings(initialSeed, config.debugMinPlayers));
     }
-    this.syncPhaseTimers();
+    this.syncPhaseTimers({ forceReset: true });
   }
 
   getStateSnapshot(): GameState {
@@ -192,7 +192,7 @@ export class GameRoom {
     events: GameEvent[],
     clientSeqAck?: { playerId: string; clientSeq: number },
   ): void {
-    this.syncPhaseTimers();
+    this.syncPhaseTimers({ events });
     const { turnDeadline, sbpDeadline } = this.timers.getDeadlines();
     this.broadcastAll((viewerId) => ({
       type: 'events',
@@ -207,7 +207,7 @@ export class GameRoom {
   }
 
   private broadcastSnapshot(): void {
-    this.syncPhaseTimers();
+    this.syncPhaseTimers({ forceReset: true });
     const { turnDeadline, sbpDeadline } = this.timers.getDeadlines();
     this.broadcastAll((viewerId) => ({
       type: 'snapshot',
@@ -669,43 +669,48 @@ export class GameRoom {
     this.broadcastEvents(res.events, { playerId, clientSeq });
   }
 
-  private syncPhaseTimers(): void {
-    this.timers.syncPhaseTimers(this.state, this.config, {
-      onSbpTimeout: () => {
-        if (this.state.phase !== 'sbp') return;
-        const cur = getActivePlayerId(this.state);
-        if (!cur) return;
-        const r = applyAction(this.state, cur, { type: 'passSbp' });
-        if ('state' in r) {
-          this.state = r.state;
-          this.broadcastEvents(r.events);
-        }
+  private syncPhaseTimers(options?: SyncPhaseTimersOptions): void {
+    this.timers.syncPhaseTimers(
+      this.state,
+      this.config,
+      {
+        onSbpTimeout: () => {
+          if (this.state.phase !== 'sbp') return;
+          const cur = getActivePlayerId(this.state);
+          if (!cur) return;
+          const r = applyAction(this.state, cur, { type: 'passSbp' });
+          if ('state' in r) {
+            this.state = r.state;
+            this.broadcastEvents(r.events);
+          }
+        },
+        onSbpAutoSkip: (sbpId) => {
+          if (this.state.phase !== 'sbp' || getActivePlayerId(this.state) !== sbpId) return;
+          const latestP = this.state.players[sbpId];
+          if (!latestP) return;
+          if (
+            latestP.connected &&
+            (sumResources(latestP.pendingClaims) > 0 || canAffordAnySbpAction(this.state, sbpId))
+          ) {
+            return;
+          }
+          const r = applyAction(this.state, sbpId, { type: 'passSbp' });
+          if ('state' in r) {
+            this.state = r.state;
+            this.broadcastEvents(r.events);
+          }
+        },
+        onTurnTimeout: () => {
+          const cur = getActivePlayerId(this.state);
+          if (!cur) return;
+          const res = autoResolveTurn(this.state, cur);
+          if (res.events.length > 0) {
+            this.state = res.state;
+            this.broadcastEvents(res.events);
+          }
+        },
       },
-      onSbpAutoSkip: (sbpId) => {
-        if (this.state.phase !== 'sbp' || getActivePlayerId(this.state) !== sbpId) return;
-        const latestP = this.state.players[sbpId];
-        if (!latestP) return;
-        if (
-          latestP.connected &&
-          (sumResources(latestP.pendingClaims) > 0 || canAffordAnySbpAction(this.state, sbpId))
-        ) {
-          return;
-        }
-        const r = applyAction(this.state, sbpId, { type: 'passSbp' });
-        if ('state' in r) {
-          this.state = r.state;
-          this.broadcastEvents(r.events);
-        }
-      },
-      onTurnTimeout: () => {
-        const cur = getActivePlayerId(this.state);
-        if (!cur) return;
-        const res = autoResolveTurn(this.state, cur);
-        if (res.events.length > 0) {
-          this.state = res.state;
-          this.broadcastEvents(res.events);
-        }
-      },
-    });
+      options,
+    );
   }
 }
