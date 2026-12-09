@@ -7,7 +7,7 @@ import { UsedDevCardsPopover } from './UsedDevCardsPopover.js';
 
 interface PlayersHudProps {
   gameState: ClientGameState;
-  selfId: string;
+  selfId: string | null;
   activeId: string | null;
   activePlayer: PublicPlayerState | null;
   isMe: boolean;

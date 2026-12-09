@@ -15,6 +15,8 @@ export function registerEventSoundHook(cb: SoundTriggerCallback): void {
 export const useGameStore = create<GameStore>((set, get) => ({
   wsStatus: 'idle',
   rttMs: null,
+  role: 'player',
+  spectatorCount: 0,
   selfId: null,
   authError: null,
   disconnectedSeats: [],
@@ -49,9 +51,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setRttMs: (rttMs) => set({ rttMs }),
   setAuthError: (authError, disconnectedSeats = []) => set({ authError, disconnectedSeats }),
 
-  applyWelcome: ({ playerId, state }) =>
+  applyWelcome: ({ playerId, role, spectatorCount, state }) =>
     set({
       selfId: playerId,
+      role,
+      spectatorCount,
       gameState: state,
       authError: null,
       disconnectedSeats: [],
@@ -123,11 +127,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     });
   },
 
-  updatePresence: (players, stateVersion) =>
+  updatePresence: (players, stateVersion, spectatorCount) =>
     set((prev) =>
       prev.gameState
-        ? { gameState: { ...prev.gameState, players, stateVersion } }
-        : prev,
+        ? { gameState: { ...prev.gameState, players, stateVersion }, spectatorCount }
+        : { spectatorCount },
     ),
 
   addToast: (text, tone = 'info') => {
@@ -159,6 +163,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   resetSession: () =>
     set({
       selfId: null,
+      role: 'player',
+      spectatorCount: 0,
       gameState: null,
       wsStatus: 'idle',
       authError: null,

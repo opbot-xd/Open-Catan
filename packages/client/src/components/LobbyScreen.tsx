@@ -11,15 +11,18 @@ import { LobbyRulesPanel } from './lobby/LobbyRulesPanel.js';
 export const LobbyScreen: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
   const selfId = useGameStore((s) => s.selfId);
+  const role = useGameStore((s) => s.role);
+  const spectatorCount = useGameStore((s) => s.spectatorCount);
   const addToast = useGameStore((s) => s.addToast);
 
   const [isFullscreen, setIsFullscreen] = useState(() => isInFullscreen());
 
   useEffect(() => subscribeFullscreen(setIsFullscreen), []);
 
-  if (!gameState || !selfId) return null;
-  const self = gameState.players[selfId];
-  const isHost = self?.isHost ?? false;
+  if (!gameState) return null;
+  const isSpectator = role === 'spectator';
+  const self = selfId ? gameState.players[selfId] : undefined;
+  const isHost = !isSpectator && (self?.isHost ?? false);
 
   const playersBySeat = Object.values(gameState.players).sort(
     (a, b) => a.seatIndex - b.seatIndex,
@@ -51,6 +54,7 @@ export const LobbyScreen: React.FC = () => {
               playersBySeat={playersBySeat}
               selfId={selfId}
               minPlayers={gameState.settings.minPlayers}
+              isSpectator={isSpectator}
             />
             <LobbyRulesPanel
               settings={gameState.settings}
@@ -66,6 +70,8 @@ export const LobbyScreen: React.FC = () => {
             playerCount={playersBySeat.length}
             minPlayers={gameState.settings.minPlayers}
             canStart={canStart}
+            isSpectator={isSpectator}
+            spectatorCount={spectatorCount}
           />
         </aside>
 

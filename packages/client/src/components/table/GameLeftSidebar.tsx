@@ -16,7 +16,7 @@ const DiceTray3D = React.lazy(() =>
 
 interface GameLeftSidebarProps {
   gameState: ClientGameState;
-  selfId: string;
+  selfId: string | null;
   activeId: string | null;
   activePlayer: PublicPlayerState | null;
   isMe: boolean;

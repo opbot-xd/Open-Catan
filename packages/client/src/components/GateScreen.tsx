@@ -22,6 +22,12 @@ export const GateScreen: React.FC = () => {
     wsClient.connect(roomCode.trim(), name.trim() || undefined);
   };
 
+  const handleSpectate = () => {
+    if (!roomCode.trim()) return;
+    requestAppFullscreen();
+    wsClient.spectate(roomCode.trim());
+  };
+
   const handleClaim = (e: React.FormEvent) => {
     e.preventDefault();
     if (!roomCode.trim() || !claimSeatId || !claimName.trim()) return;
@@ -103,6 +109,26 @@ export const GateScreen: React.FC = () => {
           >
             {wsStatus === 'connecting' ? 'Connecting…' : 'Enter Table'}
           </button>
+          <button
+            className="btn"
+            type="button"
+            onClick={handleSpectate}
+            disabled={!roomCode.trim() || wsStatus === 'connecting'}
+            style={{ padding: '9px 16px', fontSize: 15 }}
+            title="Watch the game live without taking a seat"
+          >
+            Watch as Spectator
+          </button>
+          <p
+            style={{
+              margin: 0,
+              fontSize: 13.5,
+              color: 'var(--text-muted)',
+              textAlign: 'center',
+            }}
+          >
+            Spectators see the public table only — hidden hands and dev cards stay secret.
+          </p>
         </form>
 
         {disconnectedSeats.length > 0 && (

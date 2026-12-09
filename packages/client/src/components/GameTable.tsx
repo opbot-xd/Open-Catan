@@ -19,12 +19,16 @@ import { FullscreenPromptOverlay } from './table/FullscreenPromptOverlay.js';
 import { GameDock } from './table/GameDock.js';
 import { GameLeftSidebar } from './table/GameLeftSidebar.js';
 import { PhaseBanners } from './table/PhaseBanners.js';
+import { SpectatorDock } from './table/SpectatorDock.js';
 import { StealRevealBanner } from './table/StealRevealBanner.js';
 import { TradeAnimationOverlay } from './table/TradeAnimationOverlay.js';
 
 export const GameTable: React.FC = () => {
   const gameState = useGameStore((s) => s.gameState);
   const selfId = useGameStore((s) => s.selfId);
+  const role = useGameStore((s) => s.role);
+  const spectatorCount = useGameStore((s) => s.spectatorCount);
+  const isSpectator = role === 'spectator';
   const turnOrderRevealUntil = useGameStore((s) => s.turnOrderRevealUntil);
   const rttMs = useGameStore((s) => s.rttMs);
   const turnDeadline = useGameStore((s) => s.turnDeadline);
@@ -112,7 +116,7 @@ export const GameTable: React.FC = () => {
     }
   }, [incomingOfferCount, canTradeTurn, tradeTabEnabled, canBankTurn, dockTab, setDockTab]);
 
-  if (!gameState || !selfId) return null;
+  if (!gameState || (!selfId && !isSpectator)) return null;
 
   const activePlayer = activeId ? gameState.players[activeId] ?? null : null;
   const showTurnReveal = turnOrderRevealUntil > now;
@@ -126,9 +130,10 @@ export const GameTable: React.FC = () => {
     !self.playedDevThisTurn &&
     self.devCards.some((c) => c.type === 'knight' && c.boughtTurn < gameState.turnNumber);
 
-  const myDiscardRequired = gameState.phase === 'discard' ? gameState.discardRequired[selfId] ?? 0 : 0;
+  const myDiscardRequired =
+    selfId && gameState.phase === 'discard' ? gameState.discardRequired[selfId] ?? 0 : 0;
   const ruleState = clientStateToRuleState(gameState);
-  const myTotalVP = self ? computeTotalVP(ruleState, selfId) : 0;
+  const myTotalVP = self && selfId ? computeTotalVP(ruleState, selfId) : 0;
 
   const deadline = gameState.phase === 'sbp' ? sbpDeadline : turnDeadline;
   const remainingSec = deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : null;
@@ -140,7 +145,7 @@ export const GameTable: React.FC = () => {
       : 0;
 
   let sbpNoBuildsNudge = false;
-  if (gameState.phase === 'sbp' && isMe && self) {
+  if (gameState.phase === 'sbp' && isMe && self && selfId) {
     const hasPending = (gameState.players[selfId]?.pendingClaimCount ?? 0) > 0;
     sbpNoBuildsNudge = !hasPending && !canAffordAnySbpAction(ruleState, selfId);
   }
@@ -149,7 +154,7 @@ export const GameTable: React.FC = () => {
     <main className="game-shell">
       <FlyingCardsLayer />
       <DevCardModals gameState={gameState} />
-      <GameOverModal gameState={gameState} />
+      <GameOverModal gameState={gameState} isSpectator={isSpectator} />
 
       {/* Full-Height Interactive Board */}
       <section className="game-board-area" aria-label="Catan game board">
@@ -216,19 +221,30 @@ export const GameTable: React.FC = () => {
         />
       </section>
 
-      <GameDock
-        gameState={gameState}
-        selfId={selfId}
-        rttMs={rttMs}
-        isFullscreen={isFullscreen}
-        dockTab={dockTab}
-        setDockTab={setDockTab}
-        tradeTabEnabled={tradeTabEnabled}
-        bankTabEnabled={bankTabEnabled}
-        incomingOfferCount={incomingOfferCount}
-        uiSettings={uiSettings}
-        updateUiSettings={updateUiSettings}
-      />
+      {isSpectator || !selfId ? (
+        <SpectatorDock
+          gameState={gameState}
+          spectatorCount={spectatorCount}
+          rttMs={rttMs}
+          isFullscreen={isFullscreen}
+          uiSettings={uiSettings}
+          updateUiSettings={updateUiSettings}
+        />
+      ) : (
+        <GameDock
+          gameState={gameState}
+          selfId={selfId}
+          rttMs={rttMs}
+          isFullscreen={isFullscreen}
+          dockTab={dockTab}
+          setDockTab={setDockTab}
+          tradeTabEnabled={tradeTabEnabled}
+          bankTabEnabled={bankTabEnabled}
+          incomingOfferCount={incomingOfferCount}
+          uiSettings={uiSettings}
+          updateUiSettings={updateUiSettings}
+        />
+      )}
 
       {myDiscardRequired > 0 && self && (
         <DiscardModal required={myDiscardRequired} hand={self.resources} />

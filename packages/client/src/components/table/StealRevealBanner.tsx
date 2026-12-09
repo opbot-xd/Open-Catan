@@ -7,7 +7,7 @@ import { RESOURCE_LABEL } from '../../utils/resourceLabels.js';
 
 interface StealRevealBannerProps {
   gameState: ClientGameState;
-  selfId: string;
+  selfId: string | null;
   stealReveal: StealReveal;
   onDismiss: () => void;
 }

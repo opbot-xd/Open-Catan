@@ -6,7 +6,7 @@ import { PlayerColorDot } from '../common/PlayerColorDot.js';
 
 interface PhaseBannersProps {
   gameState: ClientGameState;
-  selfId: string;
+  selfId: string | null;
   activeId: string | null;
   activePlayer: PublicPlayerState | null;
   isMe: boolean;

@@ -13,14 +13,16 @@ import { PlayerColorDot } from '../common/PlayerColorDot.js';
 
 interface LobbyPlayersPanelProps {
   playersBySeat: PublicPlayerState[];
-  selfId: string;
+  selfId: string | null;
   minPlayers: number;
+  isSpectator?: boolean;
 }
 
 export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
   playersBySeat,
   selfId,
   minPlayers,
+  isSpectator = false,
 }) => {
   const colorTakenBy = new Map<PlayerColor, string>();
   for (const p of playersBySeat) {
@@ -225,7 +227,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                     </span>
                   )}
 
-                  {!player.connected && (
+                  {!player.connected && !isSpectator && (
                     <button
                       type="button"
                       className="btn btn-danger"

@@ -134,6 +134,10 @@ function chooseBotAction(bot: BotClient): GameAction | null {
     return { type: 'placeSetupRoad', edgeId: pickRandom(legal) };
   }
 
+  if (st.phase === 'order_roll') {
+    return { type: 'rollDice' };
+  }
+
   if (st.phase === 'roll') {
     // Occasionally play pre-roll knight
     if (
@@ -289,6 +293,9 @@ async function runSimulation(): Promise<void> {
         ws.on('message', (raw) => {
           const msg = JSON.parse(raw.toString()) as ServerMessage;
           if (msg.type === 'welcome') {
+            if (!msg.playerId || !msg.playerToken) {
+              throw new Error(`${bot.name} received a spectator welcome instead of a seat`);
+            }
             bot.playerId = msg.playerId;
             bot.playerToken = msg.playerToken;
             bot.state = msg.state;
@@ -354,11 +361,16 @@ async function runSimulation(): Promise<void> {
         host.ws.send(JSON.stringify({ type: 'rematch' } satisfies ClientMessage));
       }
 
-      // Wait until phase becomes setup
+      // Wait until the new game starts; order rolls are driven by the main loop below.
       await new Promise<void>((resolve) => {
         const check = () => {
-          if (bots.every((b) => b.state?.phase === 'setup')) resolve();
-          else setTimeout(check, 2);
+          if (
+            bots.every(
+              (b) => b.state?.phase === 'setup' || b.state?.phase === 'order_roll',
+            )
+          ) {
+            resolve();
+          } else setTimeout(check, 2);
         };
         check();
       });

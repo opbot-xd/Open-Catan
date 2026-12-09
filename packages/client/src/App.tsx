@@ -20,6 +20,7 @@ export const App: React.FC = () => {
 
   const gameState = useGameStore((s) => s.gameState);
   const selfId = useGameStore((s) => s.selfId);
+  const role = useGameStore((s) => s.role);
   const wsStatus = useGameStore((s) => s.wsStatus);
   const toasts = useGameStore((s) => s.toasts);
   const uiSettings = useGameStore((s) => s.uiSettings);
@@ -29,7 +30,9 @@ export const App: React.FC = () => {
     void assetManager.preloadAll(setAssetProgress);
     const savedRoom = wsClient.getSavedRoomCode();
     const savedToken = wsClient.getSavedToken();
-    if (savedRoom && savedToken) {
+    if (savedRoom && wsClient.getSavedSpectate()) {
+      wsClient.spectate(savedRoom);
+    } else if (savedRoom && savedToken) {
       wsClient.connect(savedRoom);
     }
   }, []);
@@ -41,7 +44,9 @@ export const App: React.FC = () => {
   useDocumentTitleAlerts(gameState, selfId);
   useKeyboardShortcuts();
 
-  if (gameState && selfId && !assetProgress.ready) {
+  const hasSession = !!gameState && (!!selfId || role === 'spectator');
+
+  if (hasSession && !assetProgress.ready) {
     return <AssetLoadingScreen progress={assetProgress} />;
   }
 
@@ -72,7 +77,7 @@ export const App: React.FC = () => {
 
       <ToastStack toasts={toasts} />
 
-      {!gameState || !selfId ? (
+      {!hasSession ? (
         <GateScreen />
       ) : gameState.phase === 'lobby' ? (
         <LobbyScreen />

@@ -68,6 +68,8 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     roomCode: z.string(),
     playerToken: z.string().optional(),
     name: z.string().max(24).optional(),
+    /** Join the room as a read-only spectator instead of taking a seat. */
+    spectate: z.boolean().optional(),
   }),
   z.object({ type: z.literal('setName'), name: z.string().trim().min(1).max(24) }),
   z.object({ type: z.literal('setColor'), color: PlayerColorSchema }),
@@ -123,10 +125,12 @@ export interface ChatItem {
 export type ServerMessage =
   | {
       type: 'welcome';
-      playerId: string;
-      playerToken: string;
+      role: 'player' | 'spectator';
+      playerId: string | null;
+      playerToken: string | null;
       state: import('./types.js').ClientGameState;
       chatHistory: ChatItem[];
+      spectatorCount: number;
     }
   | {
       type: 'authError';
@@ -157,6 +161,7 @@ export type ServerMessage =
       type: 'presence';
       players: Record<string, import('./types.js').PublicPlayerState>;
       stateVersion: number;
+      spectatorCount: number;
     }
   | { type: 'chat'; message: ChatItem }
   | { type: 'emoji'; playerId: string; emoji: string; ts: number }

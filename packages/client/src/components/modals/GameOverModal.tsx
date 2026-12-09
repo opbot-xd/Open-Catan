@@ -6,9 +6,10 @@ import { PlayerColorDot } from '../common/PlayerColorDot.js';
 
 interface GameOverModalProps {
   gameState: ClientGameState;
+  isSpectator?: boolean;
 }
 
-export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState }) => {
+export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState, isSpectator = false }) => {
   if (gameState.phase !== 'gameover' || !gameState.winnerId) return null;
   const winner = gameState.players[gameState.winnerId];
 
@@ -242,15 +243,31 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState }) => {
           )}
         </div>
 
-        <button
-          type="button"
-          className="btn btn-primary"
-          style={{ width: '100%', padding: '10px 16px', fontSize: 17 }}
-          onClick={() => wsClient.send({ type: 'rematch' })}
-        >
-          <RotateCcw size={16} aria-hidden="true" />
-          <span>Play Rematch (Same Seats, New Board)</span>
-        </button>
+        {isSpectator ? (
+          <div
+            style={{
+              textAlign: 'center',
+              padding: '9px 12px',
+              borderRadius: 8,
+              background: 'rgba(0,0,0,0.24)',
+              border: '1px solid rgba(255,255,255,0.1)',
+              fontSize: 14.5,
+              color: 'var(--text-muted)',
+            }}
+          >
+            Spectating — the players can start a rematch when they are ready.
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ width: '100%', padding: '10px 16px', fontSize: 17 }}
+            onClick={() => wsClient.send({ type: 'rematch' })}
+          >
+            <RotateCcw size={16} aria-hidden="true" />
+            <span>Play Rematch (Same Seats, New Board)</span>
+          </button>
+        )}
       </div>
     </div>
   );

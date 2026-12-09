@@ -20,7 +20,7 @@ const PLAYED_DEV_META: Array<{ type: PlayableDevCardType; label: string; short: 
 
 interface UsedDevCardsPopoverProps {
   gameState: ClientGameState;
-  selfId: string;
+  selfId: string | null;
   onClose: () => void;
 }
 
