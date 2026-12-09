@@ -129,11 +129,7 @@ export const GameDock: React.FC<GameDockProps> = ({
                 style={{ flex: 1, padding: '7px 10px', fontSize: 15, textTransform: 'capitalize' }}
                 disabled={!enabled}
                 title={
-                  enabled
-                    ? undefined
-                    : tab === 'trade'
-                      ? 'Wait for your turn to propose trades'
-                      : 'Wait for your turn to trade with the bank'
+                  !enabled && tab === 'trade' ? 'Wait for your turn to propose trades' : undefined
                 }
                 onClick={() => enabled && setDockTab(tab)}
               >

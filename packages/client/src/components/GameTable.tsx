@@ -101,15 +101,16 @@ export const GameTable: React.FC = () => {
     ((gameState.phase === 'main' && isMe) ||
       (gameState.phase === 'sbp' && isMe && gameState.settings.sbpAllowMaritime));
   const tradeTabEnabled = canTradeTurn || incomingOfferCount > 0;
-  const bankTabEnabled = canBankTurn;
+  // Bank stock stays viewable for everyone; only the trade controls inside are turn-gated.
+  const bankTabEnabled = !!gameState;
 
   useEffect(() => {
     if (incomingOfferCount > 0 && dockTab !== 'trade' && !canTradeTurn) {
       setDockTab('trade');
-    } else if (!tradeTabEnabled && bankTabEnabled && dockTab === 'trade') {
+    } else if (!tradeTabEnabled && canBankTurn && dockTab === 'trade') {
       setDockTab('bank');
     }
-  }, [incomingOfferCount, canTradeTurn, tradeTabEnabled, bankTabEnabled, dockTab, setDockTab]);
+  }, [incomingOfferCount, canTradeTurn, tradeTabEnabled, canBankTurn, dockTab, setDockTab]);
 
   if (!gameState || !selfId) return null;
 
