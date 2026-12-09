@@ -131,6 +131,7 @@ describe('Catan 5-6p Rules Engine', () => {
     for (const p of Object.values(s.players)) {
       p.pieces = { settlements: [], cities: [], roads: [] };
       p.resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+      p.autoCollect = false;
     }
     s.players.p1.pieces.settlements.push(verts[0]);
     s.players.p2.pieces.cities.push(verts[2]);
@@ -196,6 +197,7 @@ describe('Catan 5-6p Rules Engine', () => {
     for (const p of Object.values(s.players)) {
       p.pieces = { settlements: [], cities: [], roads: [] };
       p.resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+      p.autoCollect = false;
     }
     const resMap = { forest: 'lumber', hills: 'brick', pasture: 'wool', fields: 'grain', mountains: 'ore' } as const;
     const resType = resMap[s.board.hexes[hex9].terrain as keyof typeof resMap];
