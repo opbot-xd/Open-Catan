@@ -84,7 +84,7 @@ export const TableSettingsPopover: React.FC<TableSettingsPopoverProps> = ({
           checked={uiSettings.confirmCitiesAndRoads}
           onChange={(e) => updateUiSettings({ confirmCitiesAndRoads: e.target.checked })}
         />
-        Confirm cities & Road Building
+        Confirm placements (settlements, cities, robber, Road Building)
       </label>
       <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         <input

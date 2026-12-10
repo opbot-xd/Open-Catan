@@ -13,6 +13,7 @@ import {
   getMaritimeRates,
   PLAYER_COLORS,
   getActivePlayerId,
+  planMaritimeTrade,
   redactEvent,
   redactState,
   RESOURCES,
@@ -1074,5 +1075,103 @@ describe('Catan 5-6p Rules Engine', () => {
     for (const r of RESOURCES) {
       expect(started.bank[r]).toBe(24);
     }
+  });
+
+  it('plans multi-card and 4:1 maritime trades even when player owns a 2:1 port', () => {
+    const rates: Record<Resource, number[]> = {
+      lumber: [2, 4],
+      brick: [4],
+      wool: [4],
+      grain: [4],
+      ore: [4],
+    };
+    const hand = { lumber: 8, brick: 4, wool: 0, grain: 0, ore: 0 };
+    const bank = { lumber: 19, brick: 19, wool: 19, grain: 19, ore: 19 };
+
+    // 4 lumber for 1 ore using 4:1 even with 2:1 lumber port
+    const fourToOne = planMaritimeTrade(
+      { lumber: 4, brick: 0, wool: 0, grain: 0, ore: 0 },
+      { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 1 },
+      rates,
+      hand,
+      bank,
+    );
+    expect(fourToOne).toEqual({
+      ok: true,
+      trades: [{ giveResource: 'lumber', giveAmount: 4, getResource: 'ore' }],
+    });
+
+    // 4 lumber for 2 ore using two 2:1 port trades
+    const twoToOneBundle = planMaritimeTrade(
+      { lumber: 4, brick: 0, wool: 0, grain: 0, ore: 0 },
+      { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 },
+      rates,
+      hand,
+      bank,
+    );
+    expect(twoToOneBundle).toEqual({
+      ok: true,
+      trades: [
+        { giveResource: 'lumber', giveAmount: 2, getResource: 'ore' },
+        { giveResource: 'lumber', giveAmount: 2, getResource: 'ore' },
+      ],
+    });
+
+    // 6 lumber for 2 ore (2:1 + 4:1)
+    const mixedRates = planMaritimeTrade(
+      { lumber: 6, brick: 0, wool: 0, grain: 0, ore: 0 },
+      { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 },
+      rates,
+      hand,
+      bank,
+    );
+    expect(mixedRates.ok).toBe(true);
+    if (mixedRates.ok) {
+      expect(mixedRates.trades.length).toBe(2);
+      expect(mixedRates.trades.reduce((sum, t) => sum + t.giveAmount, 0)).toBe(6);
+    }
+
+    // Mixed give resources (2 lumber + 4 brick -> 1 ore + 1 grain)
+    const multiRes = planMaritimeTrade(
+      { lumber: 2, brick: 4, wool: 0, grain: 0, ore: 0 },
+      { lumber: 0, brick: 0, wool: 0, grain: 1, ore: 1 },
+      rates,
+      hand,
+      bank,
+    );
+    expect(multiRes.ok).toBe(true);
+    if (multiRes.ok) {
+      expect(multiRes.trades.length).toBe(2);
+    }
+
+    // Impossible trade: 3 lumber for 1 ore when rates are [2, 4]
+    const badRatio = planMaritimeTrade(
+      { lumber: 3, brick: 0, wool: 0, grain: 0, ore: 0 },
+      { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 1 },
+      rates,
+      hand,
+      bank,
+    );
+    expect(badRatio.ok).toBe(false);
+
+    // Same-resource overlap rejected
+    const overlap = planMaritimeTrade(
+      { lumber: 2, brick: 0, wool: 0, grain: 0, ore: 0 },
+      { lumber: 1, brick: 0, wool: 0, grain: 0, ore: 0 },
+      rates,
+      hand,
+      bank,
+    );
+    expect(overlap.ok).toBe(false);
+
+    // Insufficient bank stock rejected
+    const emptyBank = planMaritimeTrade(
+      { lumber: 2, brick: 0, wool: 0, grain: 0, ore: 0 },
+      { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 1 },
+      rates,
+      hand,
+      { ...bank, ore: 0 },
+    );
+    expect(emptyBank.ok).toBe(false);
   });
 });

@@ -43,6 +43,9 @@ export const BoardDefsAndCoast: React.FC<BoardDefsAndCoastProps> = React.memo(({
       <filter id="token-shadow" x="-25%" y="-25%" width="150%" height="150%">
         <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#000000" floodOpacity="0.65" />
       </filter>
+      <filter id="piece-shadow" x="-45%" y="-45%" width="190%" height="190%">
+        <feDropShadow dx="0" dy="3" stdDeviation="2.6" floodColor="#000000" floodOpacity="0.82" />
+      </filter>
       <clipPath id="port-circle-clip">
         <circle cx="0" cy="0" r="23" />
       </clipPath>

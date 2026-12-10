@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { getActivePlayerId, getIncomingTradeOffers } from '@catan/shared';
+import { dispatchConfirmTarget } from '../components/board/confirmAction.js';
 import { wsClient } from '../net/wsClient.js';
 import { useGameStore } from '../store/gameStore.js';
 
@@ -22,6 +23,12 @@ export function useKeyboardShortcuts(): void {
         store.setBuildMode('none');
         store.setConfirmTarget(null);
         store.setDevModal('none');
+        return;
+      }
+      if (e.code === 'Enter' && store.confirmTarget) {
+        e.preventDefault();
+        dispatchConfirmTarget(store.confirmTarget);
+        store.setConfirmTarget(null);
         return;
       }
       if (e.code === 'KeyT') {

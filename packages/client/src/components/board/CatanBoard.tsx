@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import type { ClientGameState, Resource } from '@catan/shared';
+import { getActivePlayerId, type ClientGameState, type Resource } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
 import { useGameStore } from '../../store/gameStore.js';
+import type { ConfirmTarget } from '../../store/types.js';
 import { BoardControls } from './BoardControls.js';
 import { BoardDefsAndCoast } from './BoardDefsAndCoast.js';
+import { dispatchConfirmTarget } from './confirmAction.js';
 import { HarborsLayer } from './HarborsLayer.js';
 import { HexesLayer } from './HexesLayer.js';
 import { PiecesLayer } from './PiecesLayer.js';
@@ -27,6 +29,9 @@ export const CatanBoard: React.FC<CatanBoardProps> = React.memo(({
   const confirmTarget = useGameStore((s) => s.confirmTarget);
   const setConfirmTarget = useGameStore((s) => s.setConfirmTarget);
   const uiSettings = useGameStore((s) => s.uiSettings);
+  const turnDeadline = useGameStore((s) => s.turnDeadline);
+  const sbpDeadline = useGameStore((s) => s.sbpDeadline);
+  const rttMs = useGameStore((s) => s.rttMs);
   const diceVisualSettled = useGameStore((s) => s.diceVisualSettled);
   const boardShakeTrigger = useGameStore((s) => s.boardShakeTrigger);
   const longestRoadShimmerUntil = useGameStore((s) => s.longestRoadShimmerUntil);
@@ -62,23 +67,65 @@ export const CatanBoard: React.FC<CatanBoardProps> = React.memo(({
   const showShimmer = longestRoadShimmerUntil > Date.now();
   const longestHolder = gameState.longestRoadHolder;
   const myColor = selfId ? gameState.players[selfId]?.color ?? 'red' : 'red';
+  const activeDeadline = gameState.phase === 'sbp' ? sbpDeadline : turnDeadline;
+  const autoConfirmLeadMs = Math.max(500, Math.min(1500, (rttMs ?? 80) + 400));
+
+  const isDeadlineImminent = (): boolean =>
+    activeDeadline !== null &&
+    activeDeadline - wsClient.getEstimatedServerNow() <= autoConfirmLeadMs;
+
+  const requestOrSend = (target: ConfirmTarget) => {
+    if (uiSettings.confirmCitiesAndRoads && !isDeadlineImminent()) {
+      setConfirmTarget(target);
+    } else {
+      dispatchConfirmTarget(target);
+      setConfirmTarget(null);
+    }
+  };
+
+  useEffect(() => {
+    if (
+      !confirmTarget ||
+      previewOnly ||
+      !selfId ||
+      getActivePlayerId(gameState) !== selfId ||
+      activeDeadline === null
+    ) {
+      return;
+    }
+    const delayMs = Math.max(
+      0,
+      activeDeadline - wsClient.getEstimatedServerNow() - autoConfirmLeadMs,
+    );
+    const t = window.setTimeout(() => {
+      dispatchConfirmTarget(confirmTarget);
+      setConfirmTarget(null);
+    }, delayMs);
+    return () => window.clearTimeout(t);
+  }, [
+    confirmTarget,
+    previewOnly,
+    selfId,
+    gameState,
+    activeDeadline,
+    autoConfirmLeadMs,
+    setConfirmTarget,
+  ]);
 
   const handleVertexClick = (vId: string) => {
     if (!selfId || viewport.dragRef.current.moved || previewOnly) return;
     if (gameState.phase === 'setup') {
-      wsClient.sendAction({ type: 'placeSetupSettlement', vertexId: vId });
-      return;
-    }
-    if (legalCities.has(vId)) {
-      if (uiSettings.confirmCitiesAndRoads) {
-        setConfirmTarget({ kind: 'city', id: vId });
-      } else {
-        wsClient.sendAction({ type: 'buildCity', vertexId: vId });
+      if (legalVertices.has(vId)) {
+        requestOrSend({ kind: 'setupSettlement', id: vId });
       }
       return;
     }
+    if (legalCities.has(vId)) {
+      requestOrSend({ kind: 'city', id: vId });
+      return;
+    }
     if (legalVertices.has(vId)) {
-      wsClient.sendAction({ type: 'buildSettlement', vertexId: vId });
+      requestOrSend({ kind: 'settlement', id: vId });
     }
   };
 
@@ -89,11 +136,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = React.memo(({
       return;
     }
     if (gameState.phase === 'road_building') {
-      if (uiSettings.confirmCitiesAndRoads) {
-        setConfirmTarget({ kind: 'freeRoad', id: eId });
-      } else {
-        wsClient.sendAction({ type: 'placeFreeRoad', edgeId: eId });
-      }
+      requestOrSend({ kind: 'freeRoad', id: eId });
       return;
     }
     if (legalEdges.has(eId)) {
@@ -104,7 +147,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = React.memo(({
   const handleHexClick = (hexId: string) => {
     if (!selfId || viewport.dragRef.current.moved || previewOnly) return;
     if (canMoveRobber && hexId !== gameState.robberHexId) {
-      wsClient.sendAction({ type: 'moveRobber', hexId });
+      requestOrSend({ kind: 'robber', id: hexId });
       return;
     }
     const claims = selfClaimsByHex[hexId];
@@ -144,6 +187,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = React.memo(({
           board={board}
           phase={gameState.phase}
           robberHexId={gameState.robberHexId}
+          confirmRobberHexId={confirmTarget?.kind === 'robber' ? confirmTarget.id : null}
           lastRollTotal={lastRollTotal}
           lastRollId={lastRollId}
           canMoveRobber={canMoveRobber}
@@ -165,6 +209,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = React.memo(({
             legalEdges={legalEdges}
             legalVertices={legalVertices}
             legalCities={legalCities}
+            confirmTarget={confirmTarget}
             hoverEdge={viewport.hoverEdge}
             hoverVertex={viewport.hoverVertex}
             setHoverEdge={viewport.setHoverEdge}

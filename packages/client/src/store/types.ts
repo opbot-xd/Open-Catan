@@ -21,6 +21,18 @@ export interface DisconnectedSeatSummary {
   color: PlayerColor;
 }
 
+export type ConfirmTargetKind =
+  | 'setupSettlement'
+  | 'settlement'
+  | 'city'
+  | 'freeRoad'
+  | 'robber';
+
+export interface ConfirmTarget {
+  kind: ConfirmTargetKind;
+  id: string;
+}
+
 export interface UiSettings {
   confirmCitiesAndRoads: boolean;
   holdToShakeDice: boolean;
@@ -106,7 +118,7 @@ export interface GameStore {
 
   // UI state
   buildMode: 'none' | 'road' | 'settlement' | 'city';
-  confirmTarget: { kind: 'city' | 'freeRoad'; id: string } | null;
+  confirmTarget: ConfirmTarget | null;
   dockTab: 'trade' | 'bank';
   devModal: 'none' | 'yearOfPlenty' | 'monopoly';
   toasts: ToastItem[];
