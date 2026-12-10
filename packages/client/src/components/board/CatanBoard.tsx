@@ -64,7 +64,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = React.memo(({
   const myColor = selfId ? gameState.players[selfId]?.color ?? 'red' : 'red';
 
   const handleVertexClick = (vId: string) => {
-    if (viewport.dragRef.current.moved || previewOnly) return;
+    if (!selfId || viewport.dragRef.current.moved || previewOnly) return;
     if (gameState.phase === 'setup') {
       wsClient.sendAction({ type: 'placeSetupSettlement', vertexId: vId });
       return;
@@ -83,7 +83,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = React.memo(({
   };
 
   const handleEdgeClick = (eId: string) => {
-    if (viewport.dragRef.current.moved || previewOnly) return;
+    if (!selfId || viewport.dragRef.current.moved || previewOnly) return;
     if (gameState.phase === 'setup') {
       wsClient.sendAction({ type: 'placeSetupRoad', edgeId: eId });
       return;
@@ -102,7 +102,7 @@ export const CatanBoard: React.FC<CatanBoardProps> = React.memo(({
   };
 
   const handleHexClick = (hexId: string) => {
-    if (viewport.dragRef.current.moved || previewOnly) return;
+    if (!selfId || viewport.dragRef.current.moved || previewOnly) return;
     if (canMoveRobber && hexId !== gameState.robberHexId) {
       wsClient.sendAction({ type: 'moveRobber', hexId });
       return;

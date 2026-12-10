@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check } from 'lucide-react';
+import { Check, Eye, Radio } from 'lucide-react';
 import type { PublicPlayerState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
 import { requestAppFullscreen } from '../../utils/fullscreen.js';
@@ -10,6 +10,8 @@ interface LobbyActionFooterProps {
   playerCount: number;
   minPlayers: number;
   canStart: boolean;
+  isSpectator?: boolean;
+  spectatorCount?: number;
 }
 
 export const LobbyActionFooter: React.FC<LobbyActionFooterProps> = ({
@@ -18,9 +20,49 @@ export const LobbyActionFooter: React.FC<LobbyActionFooterProps> = ({
   playerCount,
   minPlayers,
   canStart,
+  isSpectator = false,
+  spectatorCount = 0,
 }) => (
   <footer className="wood-panel" style={{ padding: 10 }}>
-    {isHost ? (
+    {isSpectator ? (
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 5,
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '4px 2px',
+          textAlign: 'center',
+        }}
+      >
+        <span
+          style={{
+            fontSize: 15,
+            fontWeight: 800,
+            color: 'var(--gold-bright)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+          }}
+        >
+          <Eye size={15} aria-hidden="true" />
+          <span>Spectating</span>
+        </span>
+        <span
+          style={{
+            fontSize: 13,
+            color: 'var(--text-muted)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+          }}
+        >
+          <Radio size={12} aria-hidden="true" />
+          {spectatorCount} watching · waiting for the host to start
+        </span>
+      </div>
+    ) : isHost ? (
       <button
         type="button"
         className="btn btn-primary"

@@ -77,6 +77,9 @@ export interface TradeOfferBanner {
 export interface GameStore {
   wsStatus: 'idle' | 'connecting' | 'connected' | 'reconnecting';
   rttMs: number | null;
+  /** 'spectator' sessions are read-only observers with no seat. */
+  role: 'player' | 'spectator';
+  spectatorCount: number;
   selfId: string | null;
   authError: string | null;
   disconnectedSeats: DisconnectedSeatSummary[];
@@ -114,7 +117,9 @@ export interface GameStore {
   setRttMs: (rtt: number) => void;
   setAuthError: (reason: string | null, seats?: DisconnectedSeatSummary[]) => void;
   applyWelcome: (payload: {
-    playerId: string;
+    playerId: string | null;
+    role: 'player' | 'spectator';
+    spectatorCount: number;
     state: ClientGameState;
   }) => void;
   applySnapshot: (payload: {
@@ -128,7 +133,11 @@ export interface GameStore {
     turnDeadline: number | null;
     sbpDeadline: number | null;
   }) => void;
-  updatePresence: (players: ClientGameState['players'], stateVersion: number) => void;
+  updatePresence: (
+    players: ClientGameState['players'],
+    stateVersion: number,
+    spectatorCount: number,
+  ) => void;
   addToast: (text: string, tone?: ToastItem['tone']) => void;
   markDiceSettled: () => void;
   setBuildMode: (mode: GameStore['buildMode']) => void;

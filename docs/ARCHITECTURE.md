@@ -33,12 +33,12 @@ Client UI click
 ```
 
 ### Message Types (`packages/shared/src/protocol.ts`)
-- **Client → Server:** `hello`, `claimSeat`, `requestSnapshot`, `setName`, `setColor`, `ready`, `lobbySettings`, `rerollBoard`, `startGame`, `rematch`, `resetToLobby`, `kickSeat`, `setAutoCollect`, `skipTurn`, `action` (`GameAction`), `chat`, `emoji`, `ping`.
+- **Client → Server:** `hello` (set `spectate: true` to join read-only), `claimSeat`, `requestSnapshot`, `setName`, `setColor`, `ready`, `lobbySettings`, `rerollBoard`, `startGame`, `rematch`, `resetToLobby`, `kickSeat`, `setAutoCollect`, `skipTurn`, `action` (`GameAction`), `chat`, `emoji`, `ping`.
 - **Server → Client:**
-  - `welcome`: Sent on seat bind; includes `playerId`, `playerToken`, full `redactState`, and recent `chatHistory`.
+  - `welcome`: Sent on bind; includes `role` (`player` | `spectator`), `playerId`/`playerToken` (`null` for spectators), full redacted `state`, `chatHistory`, and current `spectatorCount`.
   - `snapshot`: Full `redactState` + deadlines (sent on game start, lobby settings/board changes, rematch, reset, or `requestSnapshot`).
   - `events`: Incremental `events[]` + `ClientStatePatch` (no `board`, no `stats` unless `gameover`) + `turnDeadline` / `sbpDeadline` + optional `clientSeqAck`.
-  - `presence`: Lightweight `{ players, stateVersion }` update for connect/disconnect/name/color/ready changes.
+  - `presence`: Lightweight `{ players, stateVersion, spectatorCount }` update for connect/disconnect/name/color/ready changes.
   - `actionRejected`, `authError`, `chat`, `emoji`, `pong`.
 
 ---
@@ -101,6 +101,7 @@ Before checking `getActivePlayerId(state) === playerId`, `applyAction` allows:
 - **Seat Recovery (`packages/server/src/room.ts`):**
   - Returning clients send `playerToken` (from `localStorage`) in `hello` to rebind directly.
   - Players who lost their token can reclaim a disconnected seat via `claimSeat` (matching seat name, rotating the token).
+  - **Spectators** send `hello` with `spectate: true`. They take no seat/token, never count against `MAX_PLAYERS`, receive the same per-viewer redacted broadcasts with a `null` viewer id (`self: null`), and every game/lobby mutation they send is ignored server-side. `presence` tracks live watcher counts, and the client shows a read-only spectator HUD instead of the hand/action dock.
 - **Timers & Auto-Resolve (`packages/server/src/room/timers.ts`, `autoResolve.ts`):**
   - Disconnected players auto-claim pending resources immediately and auto-discard after `20 s` (`autoDiscardMs`).
   - After `60 s` offline (`skipDisconnectMs`), other players can trigger `skipTurn` (`autoResolveTurn`).

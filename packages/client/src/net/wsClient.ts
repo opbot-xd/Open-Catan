@@ -4,6 +4,7 @@ import { useGameStore } from '../store/gameStore.js';
 const STORAGE_TOKEN_KEY = 'catan_player_token_v1';
 const STORAGE_ROOM_KEY = 'catan_room_code_v1';
 const STORAGE_NAME_KEY = 'catan_player_name_v1';
+const STORAGE_SPECTATE_KEY = 'catan_spectate_v1';
 
 type ErrorSoundHook = () => void;
 
@@ -15,6 +16,7 @@ class WsClient {
   private reconnectTimer: number | null = null;
   private pingTimer: number | null = null;
   private manualClose = false;
+  private spectating = false;
   private clientSeq = 1;
   private onErrorSound: ErrorSoundHook | null = null;
 
@@ -30,12 +32,18 @@ class WsClient {
     return localStorage.getItem(STORAGE_TOKEN_KEY) ?? undefined;
   }
 
+  getSavedSpectate(): boolean {
+    return localStorage.getItem(STORAGE_SPECTATE_KEY) === '1';
+  }
+
   setErrorSoundHook(cb: ErrorSoundHook | null): void {
     this.onErrorSound = cb;
   }
 
   connect(roomCode: string, playerName?: string): void {
     this.roomCode = roomCode;
+    this.spectating = false;
+    localStorage.removeItem(STORAGE_SPECTATE_KEY);
     if (playerName !== undefined) {
       this.playerName = playerName;
       localStorage.setItem(STORAGE_NAME_KEY, playerName);
@@ -44,6 +52,15 @@ class WsClient {
     }
     localStorage.setItem(STORAGE_ROOM_KEY, roomCode);
 
+    this.manualClose = false;
+    this.openSocket(false);
+  }
+
+  spectate(roomCode: string): void {
+    this.roomCode = roomCode;
+    this.spectating = true;
+    localStorage.setItem(STORAGE_ROOM_KEY, roomCode);
+    localStorage.setItem(STORAGE_SPECTATE_KEY, '1');
     this.manualClose = false;
     this.openSocket(false);
   }
@@ -68,6 +85,8 @@ class WsClient {
   forgetRoom(): void {
     localStorage.removeItem(STORAGE_ROOM_KEY);
     localStorage.removeItem(STORAGE_TOKEN_KEY);
+    localStorage.removeItem(STORAGE_SPECTATE_KEY);
+    this.spectating = false;
     this.disconnect();
   }
 
@@ -97,8 +116,9 @@ class WsClient {
       this.send({
         type: 'hello',
         roomCode: this.roomCode,
-        playerToken: this.getSavedToken(),
-        name: this.playerName || undefined,
+        playerToken: this.spectating ? undefined : this.getSavedToken(),
+        name: this.spectating ? undefined : this.playerName || undefined,
+        spectate: this.spectating || undefined,
       });
 
       if (this.pingTimer !== null) window.clearInterval(this.pingTimer);
@@ -140,9 +160,13 @@ class WsClient {
 
     switch (msg.type) {
       case 'welcome': {
-        localStorage.setItem(STORAGE_TOKEN_KEY, msg.playerToken);
+        if (msg.playerToken) {
+          localStorage.setItem(STORAGE_TOKEN_KEY, msg.playerToken);
+        }
         store.applyWelcome({
           playerId: msg.playerId,
+          role: msg.role,
+          spectatorCount: msg.spectatorCount,
           state: msg.state,
         });
         return;
@@ -188,7 +212,7 @@ class WsClient {
       }
 
       case 'presence': {
-        store.updatePresence(msg.players, msg.stateVersion);
+        store.updatePresence(msg.players, msg.stateVersion, msg.spectatorCount);
         return;
       }
 

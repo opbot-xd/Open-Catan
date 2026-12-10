@@ -71,7 +71,7 @@ export function createPlayerState(
     isHost,
     connected: true,
     disconnectedAt: null,
-    autoCollect: false,
+    autoCollect: true,
     resources: emptyResourceCounts(),
     devCards: [],
     playedKnights: 0,

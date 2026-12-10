@@ -100,7 +100,14 @@ export class GameRoom {
 
   attachSocket(ws: WebSocket, ip = 'unknown'): void {
     const now = Date.now();
-    const conn: ClientConn = { ws, playerId: null, lastSeen: now, ip, connectedAt: now };
+    const conn: ClientConn = {
+      ws,
+      playerId: null,
+      isSpectator: false,
+      lastSeen: now,
+      ip,
+      connectedAt: now,
+    };
     this.clients.add(conn);
 
     ws.on('message', (raw) => {
@@ -139,7 +146,7 @@ export class GameRoom {
     for (const conn of this.clients) {
       const timedOutIdle = now - conn.lastSeen > this.config.heartbeatDropMs;
       const timedOutUnauth =
-        !conn.playerId && now - conn.connectedAt > this.config.unauthTimeoutMs;
+        !conn.playerId && !conn.isSpectator && now - conn.connectedAt > this.config.unauthTimeoutMs;
       if (timedOutIdle || timedOutUnauth) {
         try {
           conn.ws.terminate();
@@ -163,28 +170,41 @@ export class GameRoom {
 
   private broadcastAll(builder: (playerId: string | null) => ServerMessage): void {
     for (const conn of this.clients) {
-      if (conn.playerId) {
+      // Spectators receive the same redacted stream with a null viewer id.
+      if (conn.playerId || conn.isSpectator) {
         this.send(conn.ws, builder(conn.playerId));
       }
     }
   }
 
-  private sendWelcome(conn: ClientConn, playerId: string): void {
-    const token = this.tokensByPlayerId[playerId];
+  private spectatorCount(): number {
+    let count = 0;
+    for (const conn of this.clients) {
+      if (conn.isSpectator) count++;
+    }
+    return count;
+  }
+
+  private sendWelcome(conn: ClientConn, playerId: string | null): void {
+    const token = playerId ? this.tokensByPlayerId[playerId] ?? null : null;
     this.send(conn.ws, {
       type: 'welcome',
+      role: playerId ? 'player' : 'spectator',
       playerId,
       playerToken: token,
       state: redactState(this.state, playerId),
       chatHistory: this.chatHistory.slice(-50),
+      spectatorCount: this.spectatorCount(),
     });
   }
 
   private broadcastPresence(): void {
+    const spectatorCount = this.spectatorCount();
     this.broadcastAll((viewerId) => ({
       type: 'presence',
       players: redactState(this.state, viewerId).players,
       stateVersion: this.state.stateVersion,
+      spectatorCount,
     }));
   }
 
@@ -234,10 +254,23 @@ export class GameRoom {
       return;
     }
 
+    // Spectators are read-only: they may resync their snapshot but never act.
+    if (!conn.playerId) {
+      if (conn.isSpectator && msg.type === 'requestSnapshot') {
+        const { turnDeadline, sbpDeadline } = this.timers.getDeadlines();
+        this.send(conn.ws, {
+          type: 'snapshot',
+          state: redactState(this.state, null),
+          turnDeadline,
+          sbpDeadline,
+        });
+      }
+      return;
+    }
+
     // All remaining messages require authenticated seat
     const playerId = conn.playerId;
-    if (!playerId || !this.state.players[playerId]) {
-      this.send(conn.ws, { type: 'authError', reason: 'Not authenticated.' });
+    if (!this.state.players[playerId]) {
       return;
     }
 
@@ -444,6 +477,13 @@ export class GameRoom {
       return;
     }
 
+    if (msg.spectate) {
+      if (!conn.playerId && !conn.isSpectator) {
+        this.bindConnectionAsSpectator(conn);
+      }
+      return;
+    }
+
     if (msg.playerToken) {
       const token = msg.playerToken;
       const existingId = Object.keys(this.tokensByPlayerId).find(
@@ -519,6 +559,13 @@ export class GameRoom {
     this.schedulePersist();
   }
 
+  private bindConnectionAsSpectator(conn: ClientConn): void {
+    conn.playerId = null;
+    conn.isSpectator = true;
+    this.sendWelcome(conn, null);
+    this.broadcastPresence();
+  }
+
   private bindConnectionToSeat(conn: ClientConn, playerId: string): void {
     const prevConn = this.socketsByPlayerId.get(playerId);
     if (prevConn && prevConn !== conn) {
@@ -530,6 +577,7 @@ export class GameRoom {
       }
     }
 
+    conn.isSpectator = false;
     conn.playerId = playerId;
     this.socketsByPlayerId.set(playerId, conn);
 
@@ -545,7 +593,13 @@ export class GameRoom {
   private handleDisconnect(conn: ClientConn): void {
     this.clients.delete(conn);
     const playerId = conn.playerId;
-    if (!playerId) return;
+    if (!playerId) {
+      if (conn.isSpectator) {
+        conn.isSpectator = false;
+        this.broadcastPresence();
+      }
+      return;
+    }
     if (this.socketsByPlayerId.get(playerId) !== conn) return;
 
     this.socketsByPlayerId.delete(playerId);

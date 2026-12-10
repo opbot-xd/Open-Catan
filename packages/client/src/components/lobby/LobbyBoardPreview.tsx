@@ -6,7 +6,7 @@ import { CatanBoard } from '../board/CatanBoard.js';
 
 interface LobbyBoardPreviewProps {
   gameState: ClientGameState;
-  selfId: string;
+  selfId: string | null;
   isHost: boolean;
   onCopySeed: () => void;
 }
