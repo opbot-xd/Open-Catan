@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 const ResourceSchema = z.enum(['lumber', 'brick', 'wool', 'grain', 'ore']);
+const BoardSizeSchema = z.enum(['standard', 'large']);
 const PlayerColorSchema = z.enum([
   'red',
   'blue',
@@ -84,6 +85,7 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
       sbpAllowPlayDevCards: z.boolean().optional(),
       turnTimerSec: z.union([z.literal(0), z.literal(60), z.literal(90), z.literal(120)]).optional(),
       balancedBoard: z.boolean().optional(),
+      boardSize: BoardSizeSchema.optional(),
       boardSeed: z.string().min(1).max(64).optional(),
     }),
   }),

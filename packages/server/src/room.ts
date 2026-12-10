@@ -12,6 +12,7 @@ import {
   redactEvent,
   redactPatch,
   redactState,
+  STANDARD_BOARD_MAX_PLAYERS,
   startGameState,
   sumResources,
   type ChatItem,
@@ -33,6 +34,7 @@ import {
   applyLobbySettings,
   buildResetLobbyState,
   createNewSeat,
+  enforceBoardSizeForPlayerCount,
   getDisconnectedSeatsSummary,
   kickDisconnectedSeat,
   rerollLobbyBoard,
@@ -61,7 +63,13 @@ export class GameRoom {
       this.state.settings.sbpAllowMaritime = true;
       this.state.settings.sbpAllowPlayDevCards = true;
       this.state.settings.balancedBoard = true;
+      this.state.settings.boardSize = this.state.settings.boardSize ?? 'large';
+      this.state.board.size =
+        this.state.board.size ?? (this.state.board.hexOrder.length <= 19 ? 'standard' : 'large');
       this.state.settings.minPlayers = config.debugMinPlayers;
+      if (this.state.phase === 'lobby') {
+        enforceBoardSizeForPlayerCount(this.state);
+      }
       this.tokensByPlayerId = restored.tokensByPlayerId ?? {};
       this.chatHistory = restored.chatHistory ?? [];
       // Mark all seats disconnected on fresh boot until clients reconnect
@@ -339,6 +347,7 @@ export class GameRoom {
         if (!allPlayers.every((p) => p.ready || p.isHost)) return;
         this.state.settings.sbpAllowMaritime = true;
         this.state.settings.sbpAllowPlayDevCards = true;
+        enforceBoardSizeForPlayerCount(this.state);
         this.launchNewGame();
         return;
       }
@@ -346,9 +355,14 @@ export class GameRoom {
       case 'rematch': {
         if (this.state.phase !== 'gameover') return;
         const newSeed = crypto.randomBytes(4).toString('hex');
+        const boardSize =
+          Object.keys(this.state.players).length > STANDARD_BOARD_MAX_PLAYERS
+            ? 'large'
+            : (this.state.settings.boardSize ?? 'large');
         this.state.settings.balancedBoard = true;
+        this.state.settings.boardSize = boardSize;
         this.state.settings.boardSeed = newSeed;
-        this.state.board = generateBoard(newSeed, { balanced: true });
+        this.state.board = generateBoard(newSeed, { balanced: true, size: boardSize });
         this.launchNewGame();
         return;
       }
@@ -517,7 +531,8 @@ export class GameRoom {
     }
 
     const playerId = createNewSeat(this.state, this.tokensByPlayerId, msg.name);
-    this.bindConnectionToSeat(conn, playerId);
+    const boardUpgraded = enforceBoardSizeForPlayerCount(this.state);
+    this.bindConnectionToSeat(conn, playerId, boardUpgraded);
     this.schedulePersist();
   }
 
@@ -566,7 +581,11 @@ export class GameRoom {
     this.broadcastPresence();
   }
 
-  private bindConnectionToSeat(conn: ClientConn, playerId: string): void {
+  private bindConnectionToSeat(
+    conn: ClientConn,
+    playerId: string,
+    broadcastFullSnapshot = false,
+  ): void {
     const prevConn = this.socketsByPlayerId.get(playerId);
     if (prevConn && prevConn !== conn) {
       prevConn.playerId = null;
@@ -587,7 +606,11 @@ export class GameRoom {
     this.timers.clearDiscardTimer(playerId);
 
     this.sendWelcome(conn, playerId);
-    this.broadcastPresence();
+    if (broadcastFullSnapshot) {
+      this.broadcastSnapshot();
+    } else {
+      this.broadcastPresence();
+    }
   }
 
   private handleDisconnect(conn: ClientConn): void {

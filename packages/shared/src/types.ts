@@ -18,6 +18,8 @@ export type DevCardType = 'knight' | 'vp' | 'roadBuilding' | 'yearOfPlenty' | 'm
 
 export type HarborType = 'generic' | Resource;
 
+export type BoardSize = 'standard' | 'large';
+
 export type ResourceCounts = Record<Resource, number>;
 
 export interface HexCoord {
@@ -61,6 +63,7 @@ export interface Harbor {
 }
 
 export interface BoardData {
+  size: BoardSize;
   seed: string;
   balanced: boolean;
   hexes: Record<string, HexTile>;
@@ -97,6 +100,7 @@ export interface LobbySettings {
   sbpAllowPlayDevCards: boolean; // default true
   turnTimerSec: number; // 0 (off) | 60 | 90 | 120
   balancedBoard: boolean; // default true
+  boardSize: BoardSize; // default 'large'
   boardSeed: string;
   minPlayers: number; // default 3 (or DEBUG_MIN_PLAYERS)
 }

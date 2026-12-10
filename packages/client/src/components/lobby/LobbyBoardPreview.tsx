@@ -35,6 +35,19 @@ export const LobbyBoardPreview: React.FC<LobbyBoardPreviewProps> = ({
           flexWrap: 'wrap',
         }}
       >
+        <span
+          style={{
+            fontSize: 12.5,
+            fontWeight: 700,
+            padding: '2px 8px',
+            borderRadius: 5,
+            background: 'rgba(234, 179, 8, 0.14)',
+            border: '1px solid rgba(234, 179, 8, 0.35)',
+            color: '#fde047',
+          }}
+        >
+          {gameState.board.size === 'standard' ? '4-Player · 19 Hexes' : 'Big Board · 30 Hexes'}
+        </span>
         <span style={{ fontSize: 14, color: 'var(--text-muted)' }}>
           Seed: <strong style={{ color: 'var(--parchment)' }}>{gameState.settings.boardSeed}</strong>
         </span>

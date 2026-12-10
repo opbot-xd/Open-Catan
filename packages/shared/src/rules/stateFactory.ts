@@ -1,10 +1,11 @@
 import {
-  BANK_INITIAL_COUNT,
-  DEV_DECK_COMPOSITION,
+  getBoardConfig,
+  STANDARD_BOARD_MAX_PLAYERS,
 } from '../board/config.js';
 import { generateBoard } from '../board/generator.js';
 import { createRng, shuffle } from '../rng.js';
 import type {
+  BoardSize,
   DevCardType,
   GameEvent,
   GameState,
@@ -23,19 +24,21 @@ export function emptyPlayedDevCards(): PlayedDevCardCounts {
   return { knight: 0, roadBuilding: 0, yearOfPlenty: 0, monopoly: 0 };
 }
 
-export function fullBankCounts(): ResourceCounts {
+export function fullBankCounts(boardSize: BoardSize = 'large'): ResourceCounts {
+  const count = getBoardConfig(boardSize).bankInitialCount;
   return {
-    lumber: BANK_INITIAL_COUNT,
-    brick: BANK_INITIAL_COUNT,
-    wool: BANK_INITIAL_COUNT,
-    grain: BANK_INITIAL_COUNT,
-    ore: BANK_INITIAL_COUNT,
+    lumber: count,
+    brick: count,
+    wool: count,
+    grain: count,
+    ore: count,
   };
 }
 
-export function createInitialDevDeck(seed: string): DevCardType[] {
+export function createInitialDevDeck(seed: string, boardSize: BoardSize = 'large'): DevCardType[] {
+  const composition = getBoardConfig(boardSize).devDeckComposition;
   const cards: DevCardType[] = [];
-  for (const [type, count] of Object.entries(DEV_DECK_COMPOSITION) as Array<[DevCardType, number]>) {
+  for (const [type, count] of Object.entries(composition) as Array<[DevCardType, number]>) {
     for (let i = 0; i < count; i++) cards.push(type);
   }
   return shuffle(cards, createRng(seed));
@@ -50,6 +53,7 @@ export function createDefaultSettings(boardSeed = 'catan-1', minPlayers = 3): Lo
     sbpAllowPlayDevCards: true,
     turnTimerSec: 0,
     balancedBoard: true,
+    boardSize: 'large',
     boardSeed,
     minPlayers,
   };
@@ -84,13 +88,18 @@ export function createPlayerState(
 }
 
 export function createLobbyState(settings: LobbySettings): GameState {
-  const board = generateBoard(settings.boardSeed, { balanced: settings.balancedBoard });
+  const boardSize: BoardSize = settings.boardSize ?? 'large';
+  const normalizedSettings: LobbySettings = { ...settings, boardSize };
+  const board = generateBoard(normalizedSettings.boardSeed, {
+    balanced: normalizedSettings.balancedBoard,
+    size: boardSize,
+  });
   const desertHex = board.hexOrder.find((id) => board.hexes[id].terrain === 'desert') ?? board.hexOrder[0];
   return {
     stateVersion: 1,
     phase: 'lobby',
     returnPhase: null,
-    settings: { ...settings },
+    settings: normalizedSettings,
     board,
     players: {},
     turnOrder: [],
@@ -106,7 +115,7 @@ export function createLobbyState(settings: LobbySettings): GameState {
     sbpQueue: [],
     sbpIndex: 0,
     sbpOwnerId: null,
-    bank: fullBankCounts(),
+    bank: fullBankCounts(boardSize),
     devDeck: [],
     tradeOffers: [],
     longestRoadHolder: null,
@@ -132,6 +141,15 @@ export function startGameState(
   useOrderRoll = false,
 ): { state: GameState; events: GameEvent[] } {
   const state = structuredClone(lobby);
+  state.settings.boardSize = state.settings.boardSize ?? 'large';
+  if (turnOrder.length > STANDARD_BOARD_MAX_PLAYERS && state.settings.boardSize === 'standard') {
+    state.settings.boardSize = 'large';
+    state.board = generateBoard(state.settings.boardSeed, {
+      balanced: state.settings.balancedBoard,
+      size: 'large',
+    });
+  }
+  const boardSize = state.settings.boardSize;
   const deserts = state.board.hexOrder.filter((id) => state.board.hexes[id].terrain === 'desert');
   const robberHexId = deserts[robberPickIndex % deserts.length] ?? state.board.hexOrder[0];
 
@@ -169,8 +187,8 @@ export function startGameState(
   state.sbpQueue = [];
   state.sbpIndex = 0;
   state.sbpOwnerId = null;
-  state.bank = fullBankCounts();
-  state.devDeck = createInitialDevDeck(devDeckSeed);
+  state.bank = fullBankCounts(boardSize);
+  state.devDeck = createInitialDevDeck(devDeckSeed, boardSize);
   state.tradeOffers = [];
   state.longestRoadHolder = null;
   state.longestRoadLength = 0;

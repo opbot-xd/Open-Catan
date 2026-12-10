@@ -1,11 +1,24 @@
-import type { BoardData, Edge, HexCoord, HexTile, Point2D, Vertex } from '../types.js';
+import type { BoardData, BoardSize, Edge, HexCoord, HexTile, Point2D, Vertex } from '../types.js';
 
 export const HEX_SIZE = 60; // center to corner in SVG units
 const SQRT3 = Math.sqrt(3);
 
-// Pointy-top axial coords yielding 30 land hexes in rows of 3-4-5-6-5-4-3
-export function getLandHexCoords(): HexCoord[] {
+// Pointy-top axial coords:
+// - 'standard': 19 land hexes in rows of 3-4-5-4-3
+// - 'large': 30 land hexes in rows of 3-4-5-6-5-4-3
+export function getLandHexCoords(size: BoardSize = 'large'): HexCoord[] {
   const coords: HexCoord[] = [];
+  if (size === 'standard') {
+    for (let r = -2; r <= 2; r++) {
+      for (let q = -2; q <= 2; q++) {
+        const s = -q - r;
+        if (s >= -2 && s <= 2) {
+          coords.push({ q, r });
+        }
+      }
+    }
+    return coords;
+  }
   for (let r = -3; r <= 3; r++) {
     for (let q = -3; q <= 2; q++) {
       const s = -q - r;
@@ -70,12 +83,13 @@ export interface BaseBoardTopology {
   edgeToHexes: Record<string, string[]>;
 }
 
-let cachedTopology: BaseBoardTopology | null = null;
+const cachedTopologies: Partial<Record<BoardSize, BaseBoardTopology>> = {};
 
-export function getBaseTopology(): BaseBoardTopology {
-  if (cachedTopology) return cachedTopology;
+export function getBaseTopology(size: BoardSize = 'large'): BaseBoardTopology {
+  const cached = cachedTopologies[size];
+  if (cached) return cached;
 
-  const coords = getLandHexCoords();
+  const coords = getLandHexCoords(size);
   const hexCoords: Record<string, HexCoord> = {};
   const hexCenters: Record<string, Point2D> = {};
   const hexOrder: string[] = [];
@@ -169,7 +183,7 @@ export function getBaseTopology(): BaseBoardTopology {
   const coastalSet = new Set(edgeOrder.filter((eId) => edgeToHexes[eId].length === 1));
   const coastalEdges = orderCoastalEdgesClockwise(coastalSet, edges, vertices);
 
-  cachedTopology = {
+  const topo: BaseBoardTopology = {
     hexCoords,
     hexCenters,
     hexOrder,
@@ -186,7 +200,8 @@ export function getBaseTopology(): BaseBoardTopology {
     edgeToVertices,
     edgeToHexes,
   };
-  return cachedTopology;
+  cachedTopologies[size] = topo;
+  return topo;
 }
 
 function orderCoastalEdgesClockwise(

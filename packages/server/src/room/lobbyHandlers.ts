@@ -2,8 +2,11 @@ import crypto from 'node:crypto';
 import {
   createLobbyState,
   createPlayerState,
+  fullBankCounts,
   generateBoard,
   PLAYER_COLORS,
+  STANDARD_BOARD_MAX_PLAYERS,
+  type BoardSize,
   type GameState,
   type LobbySettings,
   type PlayerColor,
@@ -43,26 +46,52 @@ export function createNewSeat(
   return playerId;
 }
 
+export function enforceBoardSizeForPlayerCount(state: GameState): boolean {
+  if (
+    state.phase === 'lobby' &&
+    state.settings.boardSize === 'standard' &&
+    Object.keys(state.players).length > STANDARD_BOARD_MAX_PLAYERS
+  ) {
+    state.settings.boardSize = 'large';
+    state.board = generateBoard(state.settings.boardSeed, {
+      balanced: state.settings.balancedBoard,
+      size: 'large',
+    });
+    state.robberHexId = pickRandomDesertHex(state.board);
+    state.bank = fullBankCounts('large');
+    return true;
+  }
+  return false;
+}
+
 export function applyLobbySettings(
   state: GameState,
   settingsPatch: Partial<LobbySettings>,
 ): boolean {
   const prevBalanced = state.settings.balancedBoard;
   const prevSeed = state.settings.boardSeed;
+  const prevBoardSize = state.settings.boardSize ?? 'large';
   const nextSettings = { ...state.settings, ...settingsPatch };
-  if (Object.keys(state.players).length < 4) {
+  const playerCount = Object.keys(state.players).length;
+  if (playerCount < 4) {
     nextSettings.sbpEnabled = false;
+  }
+  if (nextSettings.boardSize === 'standard' && playerCount > STANDARD_BOARD_MAX_PLAYERS) {
+    nextSettings.boardSize = 'large';
   }
   state.settings = nextSettings;
 
   const boardChanged =
     state.settings.balancedBoard !== prevBalanced ||
-    state.settings.boardSeed !== prevSeed;
+    state.settings.boardSeed !== prevSeed ||
+    state.settings.boardSize !== prevBoardSize;
   if (boardChanged) {
     state.board = generateBoard(state.settings.boardSeed, {
       balanced: state.settings.balancedBoard,
+      size: state.settings.boardSize,
     });
     state.robberHexId = pickRandomDesertHex(state.board);
+    state.bank = fullBankCounts(state.settings.boardSize);
   }
   state.stateVersion++;
   return boardChanged;
@@ -70,10 +99,18 @@ export function applyLobbySettings(
 
 export function rerollLobbyBoard(state: GameState, customSeed?: string): void {
   const newSeed = customSeed?.trim() || crypto.randomBytes(4).toString('hex');
+  if (
+    state.settings.boardSize === 'standard' &&
+    Object.keys(state.players).length > STANDARD_BOARD_MAX_PLAYERS
+  ) {
+    state.settings.boardSize = 'large';
+  }
+  const boardSize: BoardSize = state.settings.boardSize ?? 'large';
   state.settings.balancedBoard = true;
   state.settings.boardSeed = newSeed;
-  state.board = generateBoard(newSeed, { balanced: true });
+  state.board = generateBoard(newSeed, { balanced: true, size: boardSize });
   state.robberHexId = pickRandomDesertHex(state.board);
+  state.bank = fullBankCounts(boardSize);
   state.stateVersion++;
 }
 
@@ -81,16 +118,22 @@ export function buildResetLobbyState(
   prevState: GameState,
   prevTokens: Record<string, string>,
 ): { nextState: GameState; nextTokens: Record<string, string> } {
-  const newSeed = crypto.randomBytes(4).toString('hex');
-  const nextLobby = createLobbyState({
-    ...prevState.settings,
-    boardSeed: newSeed,
-  });
-  nextLobby.stateVersion = prevState.stateVersion + 1;
-
   const connectedPlayers = Object.values(prevState.players)
     .filter((p) => p.connected)
     .sort((a, b) => a.seatIndex - b.seatIndex);
+
+  const boardSize: BoardSize =
+    connectedPlayers.length > STANDARD_BOARD_MAX_PLAYERS
+      ? 'large'
+      : (prevState.settings.boardSize ?? 'large');
+
+  const newSeed = crypto.randomBytes(4).toString('hex');
+  const nextLobby = createLobbyState({
+    ...prevState.settings,
+    boardSize,
+    boardSeed: newSeed,
+  });
+  nextLobby.stateVersion = prevState.stateVersion + 1;
 
   const nextTokens: Record<string, string> = {};
   connectedPlayers.forEach((p, idx) => {
