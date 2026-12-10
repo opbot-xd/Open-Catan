@@ -1,5 +1,9 @@
 import React from 'react';
-import type { LobbySettings } from '@catan/shared';
+import {
+  STANDARD_BOARD_MAX_PLAYERS,
+  type BoardSize,
+  type LobbySettings,
+} from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
 
 interface LobbyRulesPanelProps {
@@ -15,6 +19,8 @@ export const LobbyRulesPanel: React.FC<LobbyRulesPanelProps> = ({
 }) => {
   const canEnableSbp = playerCount >= 4;
   const sbpChecked = canEnableSbp && settings.sbpEnabled;
+  const canUseStandardBoard = playerCount <= STANDARD_BOARD_MAX_PLAYERS;
+  const selectedBoardSize: BoardSize = canUseStandardBoard ? settings.boardSize : 'large';
 
   return (
     <div
@@ -25,6 +31,35 @@ export const LobbyRulesPanel: React.FC<LobbyRulesPanelProps> = ({
         <h3 style={{ margin: 0, fontSize: 17, color: 'var(--parchment)' }}>Game Rules</h3>
         {!isHost && (
           <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>Host controls settings</span>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14 }}>
+        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <span>Board Size</span>
+          <select
+            className="input"
+            aria-label="Board Size"
+            style={{ padding: '5px 8px', fontSize: 14 }}
+            disabled={!isHost}
+            value={selectedBoardSize}
+            onChange={(e) =>
+              wsClient.send({
+                type: 'lobbySettings',
+                settings: { boardSize: e.target.value as BoardSize },
+              })
+            }
+          >
+            <option value="large">Big Board (30 hexes · 5–8p)</option>
+            <option value="standard" disabled={!canUseStandardBoard}>
+              4-Player Board (19 hexes · max 4p)
+            </option>
+          </select>
+        </label>
+        {!canUseStandardBoard && (
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+            4-Player board is only available with 4 or fewer players.
+          </span>
         )}
       </div>
 

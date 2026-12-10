@@ -4,6 +4,7 @@ import {
   clientStateToRuleState,
   getActivePlayerId,
   getAvailableMaritimeRates,
+  getBoardConfig,
   RESOURCES,
   type ClientGameState,
   type Resource,
@@ -267,7 +268,7 @@ export const BankPanel: React.FC<BankPanelProps> = React.memo(({ gameState, self
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 16 }}>{RESOURCE_LABEL[r]}</div>
                 <div style={{ fontSize: 14.5, color: 'var(--text-muted)' }}>
-                  {gameState.bank[r]} / 24
+                  {gameState.bank[r]} / {getBoardConfig(gameState.settings.boardSize).bankInitialCount}
                 </div>
               </div>
             </div>

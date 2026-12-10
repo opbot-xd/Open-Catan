@@ -1,12 +1,11 @@
 import { createRng, randInt, shuffle, type Rng } from '../rng.js';
-import type { BoardData, Harbor, HarborType, HexTile, Resource, Terrain } from '../types.js';
+import type { BoardData, BoardSize, Harbor, HarborType, HexTile, Resource, Terrain } from '../types.js';
 import {
-  HARBOR_BAG,
-  NUMBER_TOKENS,
+  getBoardConfig,
   PIPS_BY_NUMBER,
   RESOURCES,
-  TERRAIN_BAG,
   TERRAIN_TO_RESOURCE,
+  type BoardConfig,
 } from './config.js';
 import {
   buildEmptyHexMap,
@@ -18,6 +17,7 @@ import {
 export interface GenerateBoardOptions {
   balanced?: boolean;
   maxIterations?: number;
+  size?: BoardSize;
 }
 
 export interface BoardFairnessMetrics {
@@ -174,12 +174,13 @@ export function evaluateBoardFairness(
 
 function assignRandomLayout(
   topo: BaseBoardTopology,
+  boardConfig: BoardConfig,
   rng: Rng,
 ): Record<string, HexTile> {
   const hexes = buildEmptyHexMap(topo);
   for (let attempt = 0; attempt < 500; attempt++) {
-    const terrains = shuffle(TERRAIN_BAG, rng);
-    const tokens = shuffle(NUMBER_TOKENS, rng);
+    const terrains = shuffle(boardConfig.terrainBag, rng);
+    const tokens = shuffle(boardConfig.numberTokens, rng);
 
     let tokIdx = 0;
     for (let i = 0; i < topo.hexOrder.length; i++) {
@@ -299,13 +300,12 @@ function optimizeFairness(
   return best;
 }
 
-function generateHarbors(topo: BaseBoardTopology, rng: Rng): Harbor[] {
+function generateHarbors(topo: BaseBoardTopology, boardConfig: BoardConfig, rng: Rng): Harbor[] {
   const coastal = topo.coastalEdges;
-  const totalCoastal = coastal.length; // 38
-  const harborCount = HARBOR_BAG.length; // 11
+  const totalCoastal = coastal.length;
+  const harborCount = boardConfig.harborBag.length;
 
-  // 6 steps of 3 + 5 steps of 4 = 38 edges -> gaps of 2 or 3 edges so no harbor shares a vertex
-  const steps = shuffle([3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4], rng);
+  const steps = shuffle(boardConfig.harborSteps, rng);
   const rotation = randInt(rng, totalCoastal);
 
   const slotEdges: string[] = [];
@@ -316,7 +316,7 @@ function generateHarbors(topo: BaseBoardTopology, rng: Rng): Harbor[] {
   }
 
   // Shuffle harbor types preventing two identical specific harbors adjacent
-  let types: HarborType[] = shuffle(HARBOR_BAG, rng);
+  let types: HarborType[] = shuffle(boardConfig.harborBag, rng);
   for (let attempt = 0; attempt < 200; attempt++) {
     let ok = true;
     for (let i = 0; i < types.length; i++) {
@@ -328,7 +328,7 @@ function generateHarbors(topo: BaseBoardTopology, rng: Rng): Harbor[] {
       }
     }
     if (ok) break;
-    types = shuffle(HARBOR_BAG, rng);
+    types = shuffle(boardConfig.harborBag, rng);
   }
 
   return slotEdges.map((edgeId, idx) => {
@@ -350,16 +350,19 @@ export function generateBoard(
 ): BoardData {
   const balanced = options.balanced ?? true;
   const maxIterations = options.maxIterations ?? 5000;
-  const topo = getBaseTopology();
+  const size: BoardSize = options.size ?? 'large';
+  const boardConfig = getBoardConfig(size);
+  const topo = getBaseTopology(size);
   const rng = createRng(seed);
 
-  let hexes = assignRandomLayout(topo, rng);
+  let hexes = assignRandomLayout(topo, boardConfig, rng);
   if (balanced) {
     hexes = optimizeFairness(topo, hexes, rng, maxIterations);
   }
-  const harbors = generateHarbors(topo, rng);
+  const harbors = generateHarbors(topo, boardConfig, rng);
 
   return {
+    size,
     seed,
     balanced,
     hexes,

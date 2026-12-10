@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { applyClientPatch } from '@catan/shared';
+import { applyClientPatch, STANDARD_BOARD_MAX_PLAYERS } from '@catan/shared';
 import { processGameEvents, type SoundTriggerCallback } from './eventEffects.js';
 import type { GameStore } from './types.js';
 import { loadSavedSettings, saveSettings } from './uiSettings.js';
@@ -71,7 +71,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
       orderRollWinner: null,
     }),
 
-  applySnapshot: ({ state, turnDeadline, sbpDeadline }) =>
+  applySnapshot: ({ state, turnDeadline, sbpDeadline }) => {
+    const prevBoardSize = get().gameState?.settings.boardSize;
+    const prevPhase = get().gameState?.phase;
+    const autoUpgradedToLarge =
+      prevPhase === 'lobby' &&
+      state.phase === 'lobby' &&
+      prevBoardSize === 'standard' &&
+      state.settings.boardSize === 'large' &&
+      Object.keys(state.players).length > STANDARD_BOARD_MAX_PLAYERS;
+
     set((prev) => {
       const wasLobby = prev.gameState?.phase === 'lobby';
       const nowSetup = state.phase === 'setup';
@@ -95,7 +104,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
         orderRollWinner: resetOrderWinner ? null : prev.orderRollWinner,
         turnOrderRevealUntil: wasLobby && nowSetup ? Date.now() + 3500 : prev.turnOrderRevealUntil,
       };
-    }),
+    });
+
+    if (autoUpgradedToLarge) {
+      get().addToast('Switched to Big Board (5+ players in lobby).', 'info');
+    }
+  },
 
   applyEvents: ({ events, patch, turnDeadline, sbpDeadline }) => {
     const prev = get();

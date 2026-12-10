@@ -61,7 +61,7 @@ export const LobbyScreen: React.FC = () => {
               isHost={isHost}
               playerCount={playersBySeat.length}
             />
-            <LobbyDevDeckPanel />
+            <LobbyDevDeckPanel boardSize={gameState.settings.boardSize} />
           </div>
 
           <LobbyActionFooter

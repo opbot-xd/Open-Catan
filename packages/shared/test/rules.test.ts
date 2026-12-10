@@ -16,7 +16,10 @@ import {
   redactEvent,
   redactState,
   RESOURCES,
+  STANDARD_BANK_INITIAL_COUNT,
+  STANDARD_DEV_DECK_COMPOSITION,
   startGameState,
+  type DevCardType,
   type GameState,
   type Resource,
 } from '../src/index.js';
@@ -1006,6 +1009,70 @@ describe('Catan 5-6p Rules Engine', () => {
           0,
         );
       expect(total).toBe(24);
+    }
+  });
+
+  it('supports standard 4-player board with 19 hexes, 9 harbors, 19 bank stock, and 25 dev cards', () => {
+    const settings = createDefaultSettings('std-rules-seed', 3);
+    settings.boardSize = 'standard';
+    const lobby = createLobbyState(settings);
+    expect(lobby.board.size).toBe('standard');
+    expect(lobby.board.hexOrder.length).toBe(19);
+    expect(lobby.board.harbors.length).toBe(9);
+    for (const r of RESOURCES) {
+      expect(lobby.bank[r]).toBe(STANDARD_BANK_INITIAL_COUNT);
+    }
+
+    const order: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const id = `p${i + 1}`;
+      lobby.players[id] = createPlayerState(id, i, `Player ${i + 1}`, PLAYER_COLORS[i], i === 0);
+      order.push(id);
+    }
+
+    const started = startGameState(lobby, order, 'std-deck-seed', 0).state;
+    expect(started.settings.boardSize).toBe('standard');
+    expect(started.board.hexOrder.length).toBe(19);
+    expect(started.devDeck.length).toBe(25);
+    const counts: Record<DevCardType, number> = {
+      knight: 0,
+      vp: 0,
+      roadBuilding: 0,
+      yearOfPlenty: 0,
+      monopoly: 0,
+    };
+    for (const card of started.devDeck) counts[card]++;
+    expect(counts).toEqual(STANDARD_DEV_DECK_COMPOSITION);
+    for (const r of RESOURCES) {
+      expect(started.bank[r]).toBe(STANDARD_BANK_INITIAL_COUNT);
+    }
+
+    const postSetup = completeSetup(started);
+    expect(postSetup.phase).toBe('roll');
+    const rollRes = applyAction(postSetup, postSetup.turnOrder[0], { type: 'rollDice' }, {
+      rollDice: () => ({ d1: 3, d2: 4, seed: 's1', rollId: 'r1' }),
+    });
+    expect('state' in rollRes).toBe(true);
+  });
+
+  it('auto-upgrades standard board to large in startGameState when more than 4 players start', () => {
+    const settings = createDefaultSettings('std-upgrade-seed', 3);
+    settings.boardSize = 'standard';
+    const lobby = createLobbyState(settings);
+    const order: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const id = `p${i + 1}`;
+      lobby.players[id] = createPlayerState(id, i, `Player ${i + 1}`, PLAYER_COLORS[i], i === 0);
+      order.push(id);
+    }
+
+    const started = startGameState(lobby, order, 'deck-upgrade-seed', 0).state;
+    expect(started.settings.boardSize).toBe('large');
+    expect(started.board.size).toBe('large');
+    expect(started.board.hexOrder.length).toBe(30);
+    expect(started.devDeck.length).toBe(34);
+    for (const r of RESOURCES) {
+      expect(started.bank[r]).toBe(24);
     }
   });
 });
