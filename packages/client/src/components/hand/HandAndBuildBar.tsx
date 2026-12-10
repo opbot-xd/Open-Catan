@@ -117,7 +117,11 @@ export const HandAndBuildBar: React.FC<HandAndBuildBarProps> = React.memo(({ gam
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
         {RESOURCES.map((r) => {
           const count = self.resources[r];
-          const canDragTrade = dockTab === 'trade' && isMyMain && count > 0;
+          const canMaritimeDrag =
+            dockTab === 'bank' &&
+            activeId === selfId &&
+            (isMyMain || (isMySbp && gameState.settings.sbpAllowMaritime));
+          const canDragTrade = ((dockTab === 'trade' && isMyMain) || canMaritimeDrag) && count > 0;
           return (
             <motion.div
               key={r}

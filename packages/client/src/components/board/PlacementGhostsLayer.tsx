@@ -1,7 +1,8 @@
 import React from 'react';
 import type { BoardData, PlayerColor } from '@catan/shared';
-import { assetManager } from '../../assets/assetManager.js';
+import type { ConfirmTarget } from '../../store/types.js';
 import { COLOR_HEX } from '../../utils/playerColors.js';
+import { CityGlyph, SettlementGlyph } from './PieceGlyphs.js';
 
 interface PlacementGhostsLayerProps {
   board: BoardData;
@@ -9,6 +10,7 @@ interface PlacementGhostsLayerProps {
   legalEdges: Set<string>;
   legalVertices: Set<string>;
   legalCities: Set<string>;
+  confirmTarget: ConfirmTarget | null;
   hoverEdge: string | null;
   hoverVertex: string | null;
   setHoverEdge: React.Dispatch<React.SetStateAction<string | null>>;
@@ -23,6 +25,7 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
   legalEdges,
   legalVertices,
   legalCities,
+  confirmTarget,
   hoverEdge,
   hoverVertex,
   setHoverEdge,
@@ -40,6 +43,8 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
         const v1 = board.vertices[v1Id];
         const v2 = board.vertices[v2Id];
         const isHot = hoverEdge === eId;
+        const isSelected = confirmTarget?.kind === 'freeRoad' && confirmTarget.id === eId;
+        const showPreview = isHot || isSelected;
         return (
           <g
             key={`legal-e-${eId}`}
@@ -56,7 +61,7 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
               stroke="transparent"
               strokeWidth={22}
             />
-            {isHot ? (
+            {showPreview ? (
               <>
                 <line
                   x1={v1.x}
@@ -74,10 +79,21 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
                   y1={v1.y}
                   x2={v2.x}
                   y2={v2.y}
-                  stroke={myPalette.stroke}
-                  strokeWidth={11}
+                  stroke="#090d16"
+                  strokeWidth={13}
                   strokeLinecap="round"
-                  opacity={0.78}
+                  opacity={0.85}
+                  pointerEvents="none"
+                />
+                <line
+                  x1={v1.x}
+                  y1={v1.y}
+                  x2={v2.x}
+                  y2={v2.y}
+                  stroke={myPalette.halo}
+                  strokeWidth={10}
+                  strokeLinecap="round"
+                  opacity={0.85}
                   pointerEvents="none"
                 />
                 <line
@@ -86,9 +102,9 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
                   x2={v2.x}
                   y2={v2.y}
                   stroke={myPalette.fill}
-                  strokeWidth={7}
+                  strokeWidth={7.4}
                   strokeLinecap="round"
-                  opacity={0.88}
+                  opacity={0.92}
                   pointerEvents="none"
                 />
               </>
@@ -113,6 +129,10 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
       {Array.from(legalVertices).map((vId) => {
         const v = board.vertices[vId];
         const isHot = hoverVertex === vId;
+        const isSelected =
+          (confirmTarget?.kind === 'settlement' || confirmTarget?.kind === 'setupSettlement') &&
+          confirmTarget.id === vId;
+        const showPreview = isHot || isSelected;
         return (
           <g
             key={`legal-v-${vId}`}
@@ -123,7 +143,7 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
             style={{ cursor: 'pointer' }}
           >
             <circle r={18} fill="transparent" />
-            {isHot ? (
+            {showPreview ? (
               <>
                 <circle
                   r={15}
@@ -132,15 +152,9 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
                   strokeWidth={2}
                   pointerEvents="none"
                 />
-                <image
-                  href={assetManager.getUrl(`piece_settlement_${myColor}`)}
-                  x={-17}
-                  y={-18}
-                  width={34}
-                  height={34}
-                  opacity={0.78}
-                  pointerEvents="none"
-                />
+                <g pointerEvents="none">
+                  <SettlementGlyph color={myColor} opacity={0.82} />
+                </g>
               </>
             ) : (
               <circle
@@ -158,6 +172,8 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
       {Array.from(legalCities).map((vId) => {
         const v = board.vertices[vId];
         const isHot = hoverVertex === vId;
+        const isSelected = confirmTarget?.kind === 'city' && confirmTarget.id === vId;
+        const showPreview = isHot || isSelected;
         return (
           <g
             key={`legal-c-${vId}`}
@@ -168,22 +184,16 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
             style={{ cursor: 'pointer' }}
           >
             <circle
-              r={isHot ? 18 : 15}
-              fill={isHot ? 'rgba(253, 224, 71, 0.28)' : 'rgba(250, 204, 21, 0.2)'}
+              r={showPreview ? 18 : 15}
+              fill={showPreview ? 'rgba(253, 224, 71, 0.28)' : 'rgba(250, 204, 21, 0.2)'}
               stroke="#fde047"
               strokeWidth={2.5}
               strokeDasharray="4 3"
             />
-            {isHot && (
-              <image
-                href={assetManager.getUrl(`piece_city_${myColor}`)}
-                x={-20}
-                y={-21}
-                width={40}
-                height={40}
-                opacity={0.82}
-                pointerEvents="none"
-              />
+            {showPreview && (
+              <g pointerEvents="none">
+                <CityGlyph color={myColor} opacity={0.85} />
+              </g>
             )}
           </g>
         );

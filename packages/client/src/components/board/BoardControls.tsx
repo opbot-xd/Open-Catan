@@ -1,7 +1,7 @@
 import React from 'react';
 import { Crosshair, ZoomIn, ZoomOut } from 'lucide-react';
-import { wsClient } from '../../net/wsClient.js';
 import type { GameStore } from '../../store/types.js';
+import { dispatchConfirmTarget, getConfirmPrompt } from './confirmAction.js';
 
 interface BoardControlsProps {
   confirmTarget: GameStore['confirmTarget'];
@@ -61,7 +61,7 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
       </button>
     </div>
 
-    {/* Brief Confirm mini-popup for City & Road Building */}
+    {/* Brief Confirm mini-popup for placements */}
     {confirmTarget && (
       <div
         role="dialog"
@@ -80,17 +80,13 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
         }}
       >
         <span style={{ fontSize: 15, fontWeight: 600 }}>
-          {confirmTarget.kind === 'city' ? 'Upgrade settlement to City?' : 'Place free road here?'}
+          {getConfirmPrompt(confirmTarget)}
         </span>
         <button
           type="button"
           className="btn btn-primary"
           onClick={() => {
-            if (confirmTarget.kind === 'city') {
-              wsClient.sendAction({ type: 'buildCity', vertexId: confirmTarget.id });
-            } else {
-              wsClient.sendAction({ type: 'placeFreeRoad', edgeId: confirmTarget.id });
-            }
+            dispatchConfirmTarget(confirmTarget);
             setConfirmTarget(null);
           }}
         >

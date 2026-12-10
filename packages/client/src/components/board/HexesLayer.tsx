@@ -14,6 +14,7 @@ interface HexesLayerProps {
   board: BoardData;
   phase: GamePhase;
   robberHexId: string;
+  confirmRobberHexId?: string | null;
   lastRollTotal: number | null;
   lastRollId: string | null;
   canMoveRobber: boolean;
@@ -26,6 +27,7 @@ export const HexesLayer: React.FC<HexesLayerProps> = React.memo(({
   board,
   phase,
   robberHexId,
+  confirmRobberHexId = null,
   lastRollTotal,
   lastRollId,
   canMoveRobber,
@@ -41,6 +43,7 @@ export const HexesLayer: React.FC<HexesLayerProps> = React.memo(({
         return `${p.x},${p.y}`;
       }).join(' ');
       const isRobbed = robberHexId === hId;
+      const isConfirmRobber = confirmRobberHexId === hId && !isRobbed;
       const isProducing =
         lastRollTotal !== null &&
         hex.numberToken === lastRollTotal &&
@@ -75,13 +78,14 @@ export const HexesLayer: React.FC<HexesLayerProps> = React.memo(({
             height={HEX_SIZE * 2.08}
             preserveAspectRatio="xMidYMid slice"
             clipPath={`url(#hex-clip-${hId})`}
+            style={{ filter: 'brightness(0.88) saturate(0.82)' }}
           />
           <polygon
             points={pts}
-            fill={isRobbed ? 'rgba(0,0,0,0.35)' : 'transparent'}
-            stroke={canClickRobber ? '#f87171' : hasHexClaim ? '#0f172a' : '#2f1f12'}
-            strokeWidth={canClickRobber ? 3.8 : hasHexClaim ? 6 : 3.6}
-            strokeDasharray={canClickRobber ? '6 4' : undefined}
+            fill={isRobbed ? 'rgba(0, 0, 0, 0.42)' : isConfirmRobber ? 'rgba(253, 224, 71, 0.16)' : 'rgba(14, 10, 6, 0.12)'}
+            stroke={isConfirmRobber ? '#fde047' : canClickRobber ? '#f87171' : hasHexClaim ? '#0f172a' : 'rgba(34, 23, 14, 0.72)'}
+            strokeWidth={isConfirmRobber ? 5 : canClickRobber ? 3.8 : hasHexClaim ? 6 : 2.8}
+            strokeDasharray={!isConfirmRobber && canClickRobber ? '6 4' : undefined}
           />
 
           {/* Pulsing Luminous White Glow for Claimable Hex */}
@@ -137,6 +141,18 @@ export const HexesLayer: React.FC<HexesLayerProps> = React.memo(({
               width={54}
               height={58}
               filter="url(#token-shadow)"
+            />
+          )}
+          {isConfirmRobber && (
+            <image
+              href={assetManager.getUrl('robber')}
+              x={hex.center.x - 27}
+              y={hex.center.y - 31}
+              width={54}
+              height={58}
+              opacity={0.78}
+              filter="url(#token-shadow)"
+              pointerEvents="none"
             />
           )}
         </g>

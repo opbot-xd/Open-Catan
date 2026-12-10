@@ -18,6 +18,7 @@ class WsClient {
   private manualClose = false;
   private spectating = false;
   private clientSeq = 1;
+  private serverTimeOffsetMs = 0;
   private onErrorSound: ErrorSoundHook | null = null;
 
   getSavedRoomCode(): string {
@@ -222,10 +223,15 @@ class WsClient {
 
       case 'pong': {
         const rtt = Math.max(1, Math.round(performance.now() - msg.t));
+        this.serverTimeOffsetMs = msg.serverTime + rtt / 2 - Date.now();
         store.setRttMs(rtt);
         return;
       }
     }
+  }
+
+  getEstimatedServerNow(): number {
+    return Date.now() + this.serverTimeOffsetMs;
   }
 
   send(msg: ClientMessage): void {

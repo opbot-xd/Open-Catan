@@ -1,7 +1,7 @@
 import React from 'react';
 import type { BoardData, PublicPlayerState } from '@catan/shared';
-import { assetManager } from '../../assets/assetManager.js';
 import { COLOR_HEX } from '../../utils/playerColors.js';
+import { CityGlyph, SettlementGlyph } from './PieceGlyphs.js';
 
 interface PiecesLayerProps {
   board: BoardData;
@@ -25,6 +25,7 @@ export const PiecesLayer: React.FC<PiecesLayerProps> = React.memo(({
       {/* Roads */}
       {playerList.flatMap((p) => {
         const pal = COLOR_HEX[p.color];
+        const isWhite = p.color === 'white';
         const isLongest = showShimmer && longestHolder === p.id;
         return p.pieces.roads.map((eId) => {
           const [v1Id, v2Id] = board.edgeToVertices[eId];
@@ -34,11 +35,29 @@ export const PiecesLayer: React.FC<PiecesLayerProps> = React.memo(({
             <g key={`road-${eId}`}>
               <line
                 x1={v1.x}
+                y1={v1.y + 2.5}
+                x2={v2.x}
+                y2={v2.y + 2.5}
+                stroke="rgba(0, 0, 0, 0.5)"
+                strokeWidth={15.5}
+                strokeLinecap="round"
+              />
+              <line
+                x1={v1.x}
                 y1={v1.y}
                 x2={v2.x}
                 y2={v2.y}
-                stroke={pal.stroke}
-                strokeWidth={11}
+                stroke="#090d16"
+                strokeWidth={13.5}
+                strokeLinecap="round"
+              />
+              <line
+                x1={v1.x}
+                y1={v1.y}
+                x2={v2.x}
+                y2={v2.y}
+                stroke={pal.halo}
+                strokeWidth={10.2}
                 strokeLinecap="round"
               />
               <line
@@ -47,9 +66,20 @@ export const PiecesLayer: React.FC<PiecesLayerProps> = React.memo(({
                 x2={v2.x}
                 y2={v2.y}
                 stroke={pal.fill}
-                strokeWidth={7}
+                strokeWidth={7.4}
                 strokeLinecap="round"
               />
+              {!isWhite && (
+                <line
+                  x1={v1.x}
+                  y1={v1.y}
+                  x2={v2.x}
+                  y2={v2.y}
+                  stroke="rgba(255, 255, 255, 0.28)"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                />
+              )}
               {isLongest && (
                 <line
                   x1={v1.x}
@@ -77,18 +107,12 @@ export const PiecesLayer: React.FC<PiecesLayerProps> = React.memo(({
               <g key={`set-${vId}`} transform={`translate(${v.x}, ${v.y})`}>
                 <circle cx={0} cy={0} r={6} fill="none" stroke="#f5e9d0" className="dust-ring" />
                 <g className="piece-drop">
-                  <image
-                    href={assetManager.getUrl(`piece_settlement_${p.color}`)}
-                    x={-17}
-                    y={-18}
-                    width={34}
-                    height={34}
-                  />
+                  <SettlementGlyph color={p.color} withShadow />
                 </g>
                 {colorblindMode && (
                   <text
                     x={0}
-                    y={5}
+                    y={7}
                     textAnchor="middle"
                     fontSize={10}
                     fontWeight={900}
@@ -108,18 +132,12 @@ export const PiecesLayer: React.FC<PiecesLayerProps> = React.memo(({
               <g key={`city-${vId}`} transform={`translate(${v.x}, ${v.y})`}>
                 <circle cx={0} cy={0} r={8} fill="none" stroke="#fde047" className="dust-ring" />
                 <g className="piece-drop">
-                  <image
-                    href={assetManager.getUrl(`piece_city_${p.color}`)}
-                    x={-20}
-                    y={-21}
-                    width={40}
-                    height={40}
-                  />
+                  <CityGlyph color={p.color} withShadow />
                 </g>
                 {colorblindMode && (
                   <text
                     x={0}
-                    y={6}
+                    y={8}
                     textAnchor="middle"
                     fontSize={11}
                     fontWeight={900}

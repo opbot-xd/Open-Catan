@@ -266,6 +266,110 @@ export function getAvailableMaritimeRates(
   return out;
 }
 
+export interface MaritimeTradeLeg {
+  giveResource: Resource;
+  giveAmount: number;
+  getResource: Resource;
+}
+
+export type MaritimeTradePlanResult =
+  | { ok: true; trades: MaritimeTradeLeg[] }
+  | { ok: false; reason: string };
+
+function decomposeMaritimeAmount(
+  amount: number,
+  rates: readonly number[],
+): Map<number, number[]> {
+  const dp: Array<Map<number, number[]>> = Array.from(
+    { length: amount + 1 },
+    () => new Map<number, number[]>(),
+  );
+  dp[0].set(0, []);
+
+  for (let s = 1; s <= amount; s++) {
+    for (const rate of rates) {
+      if (rate <= 0 || rate > s) continue;
+      for (const [prevCount, prevList] of dp[s - rate]) {
+        const nextCount = prevCount + 1;
+        if (!dp[s].has(nextCount)) {
+          dp[s].set(nextCount, [...prevList, rate]);
+        }
+      }
+    }
+  }
+  return dp[amount];
+}
+
+export function planMaritimeTrade(
+  give: ResourceCounts,
+  get: ResourceCounts,
+  availableRatesByRes: Record<Resource, number[]>,
+  playerResources: ResourceCounts,
+  bank: ResourceCounts,
+): MaritimeTradePlanResult {
+  const giveSum = sumResources(give);
+  const getSum = sumResources(get);
+
+  if (giveSum <= 0 || getSum <= 0) {
+    return { ok: false, reason: 'Trade not possible — select cards on both sides.' };
+  }
+  if (RESOURCES.some((r) => give[r] > 0 && get[r] > 0)) {
+    return { ok: false, reason: 'Trade not possible — cannot trade a resource for itself.' };
+  }
+  if (!hasResources(playerResources, give)) {
+    return { ok: false, reason: 'Trade not possible — you do not have enough cards.' };
+  }
+  if (RESOURCES.some((r) => get[r] > bank[r])) {
+    return { ok: false, reason: 'Trade not possible — bank does not have enough cards.' };
+  }
+
+  let combined = new Map<number, Array<{ giveResource: Resource; giveAmount: number }>>([
+    [0, []],
+  ]);
+
+  for (const r of RESOURCES) {
+    if (give[r] <= 0) continue;
+    const perRes = decomposeMaritimeAmount(give[r], availableRatesByRes[r] ?? [4]);
+    const nextCombined = new Map<
+      number,
+      Array<{ giveResource: Resource; giveAmount: number }>
+    >();
+
+    for (const [c1, legs1] of combined) {
+      for (const [c2, ratesList] of perRes) {
+        const totalCount = c1 + c2;
+        if (totalCount <= getSum && !nextCombined.has(totalCount)) {
+          nextCombined.set(totalCount, [
+            ...legs1,
+            ...ratesList.map((giveAmount) => ({ giveResource: r, giveAmount })),
+          ]);
+        }
+      }
+    }
+    combined = nextCombined;
+  }
+
+  const matchedLegs = combined.get(getSum);
+  if (!matchedLegs) {
+    return { ok: false, reason: 'Trade not possible with your current bank/port rates.' };
+  }
+
+  const wantList: Resource[] = [];
+  for (const r of RESOURCES) {
+    for (let i = 0; i < get[r]; i++) {
+      wantList.push(r);
+    }
+  }
+
+  const trades: MaritimeTradeLeg[] = matchedLegs.map((leg, idx) => ({
+    giveResource: leg.giveResource,
+    giveAmount: leg.giveAmount,
+    getResource: wantList[idx],
+  }));
+
+  return { ok: true, trades };
+}
+
 export function computePublicVP(state: GameState, playerId: string): number {
   const p = state.players[playerId];
   if (!p) return 0;
