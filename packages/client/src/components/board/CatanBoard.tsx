@@ -175,10 +175,9 @@ export const CatanBoard: React.FC<CatanBoardProps> = React.memo(({
         onPointerDown={viewport.handlePointerDown}
         onPointerMove={viewport.handlePointerMove}
         onPointerUp={viewport.handlePointerUp}
+        onPointerCancel={viewport.handlePointerUp}
         onPointerLeave={viewport.handlePointerUp}
         onWheel={viewport.handleWheel}
-        onTouchMove={viewport.handleTouchMove}
-        onTouchEnd={viewport.handleTouchEnd}
         onDoubleClick={() => !previewOnly && viewport.recenter()}
       >
         <BoardDefsAndCoast board={board} />

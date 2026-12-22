@@ -79,9 +79,9 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState, isSpect
         style={{
           width: '100%',
           maxWidth: 680,
-          maxHeight: '90vh',
+          maxHeight: '90dvh',
           overflowY: 'auto',
-          padding: 24,
+          padding: 'clamp(14px, 3vw, 24px)',
           borderColor: 'var(--gold)',
         }}
       >
@@ -98,7 +98,12 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState, isSpect
           </div>
         </div>
 
-        <div style={{ overflowX: 'auto', marginBottom: 18 }}>
+        <div
+          role="region"
+          aria-label="Final scoreboard"
+          tabIndex={0}
+          style={{ overflowX: 'auto', marginBottom: 18, WebkitOverflowScrolling: 'touch' }}
+        >
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(212,168,92,0.3)', textAlign: 'left', color: 'var(--text-muted)' }}>

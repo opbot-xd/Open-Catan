@@ -12,19 +12,17 @@ export const StealModal: React.FC<StealModalProps> = ({ gameState }) => {
     <div
       role="dialog"
       aria-labelledby="steal-modal-title"
-      className="wood-panel"
+      className="wood-panel phase-banner"
       style={{
-        position: 'absolute',
         top: 16,
-        left: '50%',
-        transform: 'translateX(-50%)',
+        width: 'min(420px, calc(100% - 16px))',
         padding: '12px 18px',
         zIndex: 40,
-        pointerEvents: 'auto',
         borderColor: '#ef4444',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
+        textAlign: 'center',
         gap: 10,
       }}
     >

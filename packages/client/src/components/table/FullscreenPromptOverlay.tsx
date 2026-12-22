@@ -28,7 +28,7 @@ export const FullscreenPromptOverlay: React.FC<FullscreenPromptOverlayProps> = (
     return (
       <button
         type="button"
-        className="btn"
+        className="btn fullscreen-floating-btn"
         style={{
           position: 'absolute',
           top: 12,

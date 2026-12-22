@@ -35,12 +35,12 @@ export const LobbyRulesPanel: React.FC<LobbyRulesPanelProps> = ({
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14 }}>
-        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
           <span>Board Size</span>
           <select
             className="input"
             aria-label="Board Size"
-            style={{ padding: '5px 8px', fontSize: 14 }}
+            style={{ padding: '5px 8px', fontSize: 14, maxWidth: '100%', minWidth: 0 }}
             disabled={!isHost}
             value={selectedBoardSize}
             onChange={(e) =>
@@ -63,7 +63,7 @@ export const LobbyRulesPanel: React.FC<LobbyRulesPanelProps> = ({
         )}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 14 }}>
+      <div className="lobby-rules-grid">
         <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
           <span>Target VP</span>
           <select

@@ -21,20 +21,7 @@ export const LobbyBoardPreview: React.FC<LobbyBoardPreviewProps> = ({
 
   return (
     <section className="lobby-board-preview" aria-label="Board preview">
-      <div
-        className="wood-panel"
-        style={{
-          position: 'absolute',
-          top: 12,
-          left: 12,
-          zIndex: 20,
-          padding: '6px 10px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          flexWrap: 'wrap',
-        }}
-      >
+      <div className="wood-panel lobby-board-preview-bar">
         <span
           style={{
             fontSize: 12.5,
@@ -88,7 +75,9 @@ export const LobbyBoardPreview: React.FC<LobbyBoardPreviewProps> = ({
           </>
         )}
       </div>
-      <CatanBoard gameState={gameState} selfId={selfId} previewOnly />
+      <div className="lobby-board-preview-canvas">
+        <CatanBoard gameState={gameState} selfId={selfId} previewOnly />
+      </div>
     </section>
   );
 };

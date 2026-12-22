@@ -136,7 +136,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
                 <div
                   role="group"
                   aria-label={`${player.name} color selection`}
@@ -164,20 +164,14 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                           isMe && !takenByOther && wsClient.send({ type: 'setColor', color: c })
                         }
                         title={takenByOther ? `${c} (taken)` : c}
+                        className="lobby-color-dot"
                         style={{
-                          width: 21,
-                          height: 21,
-                          borderRadius: '50%',
                           background: COLOR_HEX[c].fill,
                           border: selected ? '2px solid #fde047' : '2px solid rgba(255,255,255,0.2)',
                           boxShadow: selected ? '0 0 0 2px #16100b, 0 0 0 4px #fde047' : undefined,
                           opacity: takenByOther ? 0.28 : 1,
                           cursor: isMe && !takenByOther ? 'pointer' : 'default',
                           transition: 'opacity 0.14s ease, box-shadow 0.14s ease',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          padding: 0,
                           color: iconColor,
                         }}
                       >
