@@ -79,7 +79,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
             className="wood-panel"
-            style={{ width: 'min(430px, 95vw)', padding: 18, borderColor: '#4ade80' }}
+            style={{ width: 'min(430px, 95vw)', maxHeight: '92dvh', overflowY: 'auto', padding: 18, borderColor: '#4ade80' }}
           >
             <h3
               id="yop-modal-title"
@@ -242,7 +242,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
             className="wood-panel"
-            style={{ width: 'min(430px, 95vw)', padding: 18, borderColor: '#d97706' }}
+            style={{ width: 'min(430px, 95vw)', maxHeight: '92dvh', overflowY: 'auto', padding: 18, borderColor: '#d97706' }}
           >
             <h3
               id="monopoly-modal-title"
@@ -325,7 +325,7 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
       <div
         style={{
           position: 'fixed',
-          bottom: 92,
+          bottom: 'max(76px, calc(env(safe-area-inset-bottom, 0px) + 68px))',
           left: '50%',
           transform: 'translateX(-50%)',
           zIndex: 7500,
@@ -486,10 +486,14 @@ export const DevCardModals: React.FC<{ gameState: ClientGameState }> = ({ gameSt
           className="wood-panel"
           style={{
             position: 'fixed',
-            top: 86,
+            top: 'max(76px, calc(env(safe-area-inset-top, 0px) + 64px))',
             left: '50%',
             transform: 'translateX(-50%)',
             padding: '10px 18px',
+            maxWidth: 'calc(100vw - 24px)',
+            textAlign: 'center',
+            justifyContent: 'center',
+            flexWrap: 'wrap',
             zIndex: 7500,
             borderColor: '#d97706',
             fontSize: 16,

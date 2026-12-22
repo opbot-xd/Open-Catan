@@ -21,19 +21,7 @@ export const DisconnectBanner: React.FC<DisconnectBannerProps> = ({
   return (
     <div
       role="alert"
-      className="wood-panel"
-      style={{
-        position: 'absolute',
-        bottom: 12,
-        right: 12,
-        padding: '8px 12px',
-        borderColor: '#ef4444',
-        fontSize: 14,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 6,
-        zIndex: 35,
-      }}
+      className="wood-panel disconnect-banner"
     >
       {disconnectedPlayers.map((dp) => {
         const sec = dp.disconnectedAt ? Math.floor((now - dp.disconnectedAt) / 1000) : 0;

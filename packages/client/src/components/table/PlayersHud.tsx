@@ -46,20 +46,8 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
 
   return (
     <section
-      className="wood-panel"
+      className="wood-panel players-hud-panel"
       aria-label="Players and development cards"
-      style={{
-        position: 'relative',
-        width: '100%',
-        padding: '10px 11px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 7,
-        flexShrink: 0,
-        maxHeight: '52%',
-        pointerEvents: 'auto',
-        boxShadow: '0 10px 28px rgba(0, 0, 0, 0.52)',
-      }}
     >
       <div
         style={{

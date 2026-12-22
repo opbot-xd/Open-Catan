@@ -24,16 +24,7 @@ export const ToastStack: React.FC<ToastStackProps> = ({ toasts }) => (
     role="region"
     aria-label="Notifications"
     aria-live="polite"
-    style={{
-      position: 'fixed',
-      top: 56,
-      right: 16,
-      display: 'flex',
-      flexDirection: 'column',
-      gap: 6,
-      zIndex: 8500,
-      pointerEvents: 'none',
-    }}
+    className="toast-stack"
   >
     {toasts.map((t) => (
       <div
