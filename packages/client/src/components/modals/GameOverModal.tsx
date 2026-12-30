@@ -1,5 +1,5 @@
 import React from 'react';
-import { RotateCcw, Trophy } from 'lucide-react';
+import { Bot, RotateCcw, Trophy } from 'lucide-react';
 import { RESOURCES, type ClientGameState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
 import { PlayerColorDot } from '../common/PlayerColorDot.js';
@@ -124,6 +124,25 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState, isSpect
                   <td style={{ padding: '8px 4px', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
                     <PlayerColorDot color={p.color} size={10} />
                     <span>{p.name}</span>
+                    {p.isBot && (
+                      <span
+                        style={{
+                          background: 'rgba(14, 116, 144, 0.45)',
+                          color: '#bae6fd',
+                          border: '1px solid rgba(56, 189, 248, 0.35)',
+                          padding: '1px 4px',
+                          borderRadius: 4,
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 2,
+                        }}
+                      >
+                        <Bot size={10} aria-hidden="true" />
+                        <span>BOT</span>
+                      </span>
+                    )}
                   </td>
                   <td>{sets}</td>
                   <td>{cities}</td>

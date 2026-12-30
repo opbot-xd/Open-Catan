@@ -33,7 +33,7 @@ Client UI click
 ```
 
 ### Message Types (`packages/shared/src/protocol.ts`)
-- **Client → Server:** `hello` (set `spectate: true` to join read-only), `claimSeat`, `requestSnapshot`, `setName`, `setColor`, `ready`, `lobbySettings`, `rerollBoard`, `startGame`, `rematch`, `resetToLobby`, `kickSeat`, `setAutoCollect`, `skipTurn`, `action` (`GameAction`), `chat`, `emoji`, `ping`.
+- **Client → Server:** `hello` (set `spectate: true` to join read-only), `claimSeat`, `requestSnapshot`, `setName`, `setColor` (host may also recolor bots via `seatId`), `ready`, `addBot`, `removeBot`, `lobbySettings`, `rerollBoard`, `startGame`, `rematch`, `resetToLobby`, `kickSeat`, `setAutoCollect`, `skipTurn`, `action` (`GameAction`), `chat`, `emoji`, `ping`.
 - **Server → Client:**
   - `welcome`: Sent on bind; includes `role` (`player` | `spectator`), `playerId`/`playerToken` (`null` for spectators), full redacted `state`, `chatHistory`, and current `spectatorCount`.
   - `snapshot`: Full `redactState` + deadlines (sent on game start, lobby settings/board changes, rematch, reset, or `requestSnapshot`).

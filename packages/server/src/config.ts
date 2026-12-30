@@ -22,6 +22,8 @@ export interface ServerConfig {
   sbpAutoSkipMs: number;
   heartbeatCheckMs: number;
   heartbeatDropMs: number;
+  botActionDelayMs: number;
+  botTradeWaitMs: number;
 }
 
 export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
@@ -44,6 +46,8 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     sbpAutoSkipMs: 1_500,
     heartbeatCheckMs: 3_000,
     heartbeatDropMs: 9_000,
+    botActionDelayMs: Math.max(0, Number(process.env.BOT_ACTION_DELAY_MS ?? 650)),
+    botTradeWaitMs: Math.max(0, Number(process.env.BOT_TRADE_WAIT_MS ?? 4_000)),
     ...overrides,
   };
 }

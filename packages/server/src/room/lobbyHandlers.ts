@@ -14,9 +14,20 @@ import {
 import { pickRandomDesertHex } from './rng.js';
 import type { DisconnectedSeatSummary } from './types.js';
 
+const BOT_NAMES = [
+  'Atlas',
+  'Cleo',
+  'Magnus',
+  'Nova',
+  'Orion',
+  'Vega',
+  'Zara',
+  'Kael',
+] as const;
+
 export function getDisconnectedSeatsSummary(state: GameState): DisconnectedSeatSummary[] {
   return Object.values(state.players)
-    .filter((p) => !p.connected)
+    .filter((p) => !p.connected && !p.isBot)
     .sort((a, b) => a.seatIndex - b.seatIndex)
     .map((p) => ({ id: p.id, name: p.name, color: p.color }));
 }
@@ -37,13 +48,50 @@ export function createNewSeat(
 
   const playerId = `p_${crypto.randomUUID().slice(0, 8)}`;
   const token = crypto.randomUUID();
-  const isHost = seats.length === 0 || !seats.some((s) => s.isHost);
+  const isHost = !seats.some((s) => s.isHost && !s.isBot);
   const cleanName = (requestedName || '').trim().slice(0, 24) || `Player ${seatIndex + 1}`;
 
-  state.players[playerId] = createPlayerState(playerId, seatIndex, cleanName, color, isHost);
+  state.players[playerId] = createPlayerState(playerId, seatIndex, cleanName, color, isHost, false);
   tokensByPlayerId[playerId] = token;
   state.stateVersion++;
   return playerId;
+}
+
+export function createNewBotSeat(
+  state: GameState,
+  requestedName?: string,
+): string {
+  const seats = Object.values(state.players);
+  const usedSeats = new Set(seats.map((s) => s.seatIndex));
+  let seatIndex = 0;
+  while (usedSeats.has(seatIndex)) seatIndex++;
+
+  const usedColors = new Set(seats.map((s) => s.color));
+  const color: PlayerColor =
+    PLAYER_COLORS.find((c) => !usedColors.has(c)) ?? PLAYER_COLORS[seatIndex % PLAYER_COLORS.length];
+
+  const usedNames = new Set(seats.map((s) => s.name.trim().toLowerCase()));
+  const trimmedReq = (requestedName || '').trim().slice(0, 24);
+  let botName = trimmedReq;
+  if (!botName) {
+    botName =
+      BOT_NAMES.find((n) => !usedNames.has(n.toLowerCase())) ??
+      `Bot ${seats.filter((s) => s.isBot).length + 1}`;
+  }
+
+  const botId = `bot_${crypto.randomUUID().slice(0, 8)}`;
+  state.players[botId] = createPlayerState(botId, seatIndex, botName, color, false, true);
+  state.stateVersion++;
+  return botId;
+}
+
+export function removeBotSeat(state: GameState, seatId: string): boolean {
+  if (state.phase !== 'lobby') return false;
+  const target = state.players[seatId];
+  if (!target || !target.isBot) return false;
+  delete state.players[seatId];
+  state.stateVersion++;
+  return true;
 }
 
 export function enforceBoardSizeForPlayerCount(state: GameState): boolean {
@@ -137,18 +185,19 @@ export function buildResetLobbyState(
 
   const nextTokens: Record<string, string> = {};
   connectedPlayers.forEach((p, idx) => {
-    const fresh = createPlayerState(p.id, idx, p.name, p.color, p.isHost);
+    const isBot = Boolean(p.isBot);
+    const fresh = createPlayerState(p.id, idx, p.name, p.color, !isBot && p.isHost, isBot);
     fresh.connected = true;
     fresh.autoCollect = p.autoCollect;
     nextLobby.players[p.id] = fresh;
-    if (prevTokens[p.id]) {
+    if (!isBot && prevTokens[p.id]) {
       nextTokens[p.id] = prevTokens[p.id];
     }
   });
 
-  if (!Object.values(nextLobby.players).some((p) => p.isHost)) {
-    const first = Object.values(nextLobby.players)[0];
-    if (first) first.isHost = true;
+  if (!Object.values(nextLobby.players).some((p) => p.isHost && !p.isBot)) {
+    const firstHuman = Object.values(nextLobby.players).find((p) => !p.isBot);
+    if (firstHuman) firstHuman.isHost = true;
   }
 
   nextLobby.robberHexId = pickRandomDesertHex(nextLobby.board);
@@ -161,15 +210,15 @@ export function kickDisconnectedSeat(
   seatId: string,
 ): 'removed' | 'rotated' | 'noop' {
   const target = state.players[seatId];
-  if (!target || target.connected) return 'noop';
+  if (!target || target.connected || target.isBot) return 'noop';
 
   if (state.phase === 'lobby') {
     delete state.players[seatId];
     delete tokensByPlayerId[seatId];
     if (target.isHost) {
-      const nextHost = Object.values(state.players).sort(
-        (a, b) => a.seatIndex - b.seatIndex,
-      )[0];
+      const nextHost = Object.values(state.players)
+        .filter((p) => !p.isBot)
+        .sort((a, b) => a.seatIndex - b.seatIndex)[0];
       if (nextHost) nextHost.isHost = true;
     }
     state.stateVersion++;

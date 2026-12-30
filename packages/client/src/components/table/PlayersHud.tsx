@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Layers, ScrollText, Shield, Star, Trophy } from 'lucide-react';
+import { Bot, Layers, ScrollText, Shield, Star, Trophy } from 'lucide-react';
 import type { ClientGameState, PublicPlayerState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
 import { PlayerColorDot } from '../common/PlayerColorDot.js';
@@ -176,37 +176,59 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
                       {p.name}
                     </span>
                   )}
-                  <span
-                    aria-label={p.connected ? 'Online' : 'Offline'}
-                    title={p.connected ? 'Online' : 'Offline'}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 3,
-                      flexShrink: 0,
-                    }}
-                  >
+                  {p.isBot ? (
                     <span
+                      title="Smart AI Bot"
                       style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: '50%',
-                        background: p.connected ? '#22c55e' : '#ef4444',
-                        display: 'inline-block',
+                        background: 'rgba(14, 116, 144, 0.45)',
+                        color: '#bae6fd',
+                        border: '1px solid rgba(56, 189, 248, 0.35)',
+                        padding: '1px 4px',
+                        borderRadius: 4,
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 2,
+                        flexShrink: 0,
                       }}
-                    />
-                    {!p.connected && (
+                    >
+                      <Bot size={10} aria-hidden="true" />
+                      <span>BOT</span>
+                    </span>
+                  ) : (
+                    <span
+                      aria-label={p.connected ? 'Online' : 'Offline'}
+                      title={p.connected ? 'Online' : 'Offline'}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 3,
+                        flexShrink: 0,
+                      }}
+                    >
                       <span
                         style={{
-                          fontSize: 11.5,
-                          fontWeight: 700,
-                          color: '#fca5a5',
+                          width: 6,
+                          height: 6,
+                          borderRadius: '50%',
+                          background: p.connected ? '#22c55e' : '#ef4444',
+                          display: 'inline-block',
                         }}
-                      >
-                        Offline
-                      </span>
-                    )}
-                  </span>
+                      />
+                      {!p.connected && (
+                        <span
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            color: '#fca5a5',
+                          }}
+                        >
+                          Offline
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </div>
 
                 <div

@@ -118,6 +118,7 @@ export interface PlayerState {
   color: PlayerColor;
   ready: boolean;
   isHost: boolean;
+  isBot: boolean;
   connected: boolean;
   disconnectedAt: number | null;
   autoCollect: boolean;
@@ -138,6 +139,7 @@ export interface PublicPlayerState {
   color: PlayerColor;
   ready: boolean;
   isHost: boolean;
+  isBot: boolean;
   connected: boolean;
   disconnectedAt: number | null;
   autoCollect: boolean;

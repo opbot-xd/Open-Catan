@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Lock } from 'lucide-react';
+import { Bot, Check, Lock, Plus, X } from 'lucide-react';
 import {
   MAX_PLAYERS,
   PLAYER_COLORS,
@@ -15,6 +15,7 @@ interface LobbyPlayersPanelProps {
   playersBySeat: PublicPlayerState[];
   selfId: string | null;
   minPlayers: number;
+  isHost?: boolean;
   isSpectator?: boolean;
 }
 
@@ -22,6 +23,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
   playersBySeat,
   selfId,
   minPlayers,
+  isHost = false,
   isSpectator = false,
 }) => {
   const colorTakenBy = new Map<PlayerColor, string>();
@@ -39,16 +41,37 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
       className="wood-panel"
       style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h3 style={{ margin: 0, fontSize: 17, color: 'var(--parchment)' }}>Players</h3>
-        <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-          Min {minPlayers} to start
-        </span>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <h3 style={{ margin: 0, fontSize: 17, color: 'var(--parchment)' }}>Players</h3>
+          <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+            Min {minPlayers} to start
+          </span>
+        </div>
+        {isHost && !isSpectator && emptySeatIndices.length > 0 && (
+          <button
+            type="button"
+            className="btn"
+            style={{
+              padding: '4px 10px',
+              fontSize: 13,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+            }}
+            onClick={() => wsClient.send({ type: 'addBot' })}
+            title="Add a smart AI bot to an open seat"
+          >
+            <Bot size={14} aria-hidden="true" />
+            <span>+ Add Bot</span>
+          </button>
+        )}
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
         {playersBySeat.map((player) => {
           const isMe = player.id === selfId;
+          const canEditColor = isMe || (isHost && !isSpectator && player.isBot);
 
           return (
             <div
@@ -56,8 +79,18 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
               style={{
                 borderRadius: 10,
                 padding: '9px 10px',
-                background: isMe ? 'rgba(234, 179, 8, 0.08)' : 'rgba(0, 0, 0, 0.25)',
-                border: `1.5px solid ${isMe ? 'var(--gold)' : 'rgba(255,255,255,0.08)'}`,
+                background: isMe
+                  ? 'rgba(234, 179, 8, 0.08)'
+                  : player.isBot
+                    ? 'rgba(14, 116, 144, 0.12)'
+                    : 'rgba(0, 0, 0, 0.25)',
+                border: `1.5px solid ${
+                  isMe
+                    ? 'var(--gold)'
+                    : player.isBot
+                      ? 'rgba(56, 189, 248, 0.3)'
+                      : 'rgba(255,255,255,0.08)'
+                }`,
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 7,
@@ -113,26 +146,48 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                       HOST
                     </span>
                   )}
-                  <span
-                    aria-label={player.connected ? 'Online' : 'Offline'}
-                    title={player.connected ? 'Connected' : 'Disconnected'}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                  >
+                  {player.isBot && (
                     <span
                       style={{
-                        width: 8,
-                        height: 8,
-                        borderRadius: '50%',
-                        background: player.connected ? '#22c55e' : '#ef4444',
-                        display: 'inline-block',
+                        background: 'rgba(14, 116, 144, 0.45)',
+                        color: '#bae6fd',
+                        border: '1px solid rgba(56, 189, 248, 0.4)',
+                        padding: '2px 6px',
+                        borderRadius: 5,
+                        fontWeight: 700,
+                        fontSize: 11.5,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 3,
                       }}
-                    />
-                    {!player.connected && (
-                      <span style={{ fontSize: 12, fontWeight: 700, color: '#fca5a5' }}>
-                        Offline
-                      </span>
-                    )}
-                  </span>
+                      title="Smart AI Bot"
+                    >
+                      <Bot size={11} aria-hidden="true" />
+                      <span>BOT</span>
+                    </span>
+                  )}
+                  {!player.isBot && (
+                    <span
+                      aria-label={player.connected ? 'Online' : 'Offline'}
+                      title={player.connected ? 'Connected' : 'Disconnected'}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    >
+                      <span
+                        style={{
+                          width: 8,
+                          height: 8,
+                          borderRadius: '50%',
+                          background: player.connected ? '#22c55e' : '#ef4444',
+                          display: 'inline-block',
+                        }}
+                      />
+                      {!player.connected && (
+                        <span style={{ fontSize: 12, fontWeight: 700, color: '#fca5a5' }}>
+                          Offline
+                        </span>
+                      )}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -151,7 +206,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                       <button
                         key={c}
                         type="button"
-                        disabled={!isMe || takenByOther}
+                        disabled={!canEditColor || takenByOther}
                         aria-pressed={selected}
                         aria-label={
                           takenByOther
@@ -161,7 +216,13 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                               : `Select ${c} color`
                         }
                         onClick={() =>
-                          isMe && !takenByOther && wsClient.send({ type: 'setColor', color: c })
+                          canEditColor &&
+                          !takenByOther &&
+                          wsClient.send({
+                            type: 'setColor',
+                            color: c,
+                            ...(player.isBot ? { seatId: player.id } : {}),
+                          })
                         }
                         title={takenByOther ? `${c} (taken)` : c}
                         className="lobby-color-dot"
@@ -170,7 +231,7 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                           border: selected ? '2px solid #fde047' : '2px solid rgba(255,255,255,0.2)',
                           boxShadow: selected ? '0 0 0 2px #16100b, 0 0 0 4px #fde047' : undefined,
                           opacity: takenByOther ? 0.28 : 1,
-                          cursor: isMe && !takenByOther ? 'pointer' : 'default',
+                          cursor: canEditColor && !takenByOther ? 'pointer' : 'default',
                           transition: 'opacity 0.14s ease, box-shadow 0.14s ease',
                           color: iconColor,
                         }}
@@ -221,7 +282,26 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                     </span>
                   )}
 
-                  {!player.connected && !isSpectator && (
+                  {player.isBot && isHost && !isSpectator && (
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      style={{
+                        padding: '3px 7px',
+                        fontSize: 12.5,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 3,
+                      }}
+                      aria-label={`Remove bot ${player.name}`}
+                      onClick={() => wsClient.send({ type: 'removeBot', seatId: player.id })}
+                    >
+                      <X size={12} aria-hidden="true" />
+                      <span>Remove</span>
+                    </button>
+                  )}
+
+                  {!player.isBot && !player.connected && !isSpectator && (
                     <button
                       type="button"
                       className="btn btn-danger"
@@ -240,21 +320,48 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
 
       {emptySeatIndices.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-          {emptySeatIndices.map((seatIdx) => (
-            <div
-              key={`empty-${seatIdx}`}
-              style={{
-                border: '1px dashed rgba(212, 168, 92, 0.25)',
-                borderRadius: 8,
-                padding: '6px 8px',
-                textAlign: 'center',
-                color: 'var(--text-muted)',
-                fontSize: 13,
-              }}
-            >
-              Seat {seatIdx + 1} — Open
-            </div>
-          ))}
+          {emptySeatIndices.map((seatIdx) =>
+            isHost && !isSpectator ? (
+              <button
+                key={`empty-${seatIdx}`}
+                type="button"
+                onClick={() => wsClient.send({ type: 'addBot' })}
+                style={{
+                  border: '1px dashed rgba(56, 189, 248, 0.35)',
+                  borderRadius: 8,
+                  padding: '6px 8px',
+                  textAlign: 'center',
+                  color: '#bae6fd',
+                  background: 'rgba(14, 116, 144, 0.08)',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 4,
+                }}
+                title={`Fill Seat ${seatIdx + 1} with a smart AI bot`}
+              >
+                <Plus size={12} aria-hidden="true" />
+                <span>Seat {seatIdx + 1} · Add Bot</span>
+              </button>
+            ) : (
+              <div
+                key={`empty-${seatIdx}`}
+                style={{
+                  border: '1px dashed rgba(212, 168, 92, 0.25)',
+                  borderRadius: 8,
+                  padding: '6px 8px',
+                  textAlign: 'center',
+                  color: 'var(--text-muted)',
+                  fontSize: 13,
+                }}
+              >
+                Seat {seatIdx + 1} — Open
+              </div>
+            ),
+          )}
         </div>
       )}
     </div>

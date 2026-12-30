@@ -65,14 +65,16 @@ export function createPlayerState(
   name: string,
   color: PlayerColor,
   isHost: boolean,
+  isBot = false,
 ): PlayerState {
   return {
     id,
     seatIndex,
     name,
     color,
-    ready: false,
-    isHost,
+    ready: isBot,
+    isHost: isBot ? false : isHost,
+    isBot,
     connected: true,
     disconnectedAt: null,
     autoCollect: true,

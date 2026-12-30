@@ -9,3 +9,4 @@ export * from './board/generator.js';
 export * from './rules/longestRoad.js';
 export * from './rules/reducer.js';
 export * from './rules/redact.js';
+export * from './bot/index.js';

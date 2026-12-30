@@ -73,8 +73,14 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     spectate: z.boolean().optional(),
   }),
   z.object({ type: z.literal('setName'), name: z.string().trim().min(1).max(24) }),
-  z.object({ type: z.literal('setColor'), color: PlayerColorSchema }),
+  z.object({
+    type: z.literal('setColor'),
+    color: PlayerColorSchema,
+    seatId: z.string().optional(),
+  }),
   z.object({ type: z.literal('ready'), ready: z.boolean() }),
+  z.object({ type: z.literal('addBot'), name: z.string().trim().min(1).max(24).optional() }),
+  z.object({ type: z.literal('removeBot'), seatId: z.string() }),
   z.object({
     type: z.literal('lobbySettings'),
     settings: z.object({

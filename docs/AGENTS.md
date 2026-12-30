@@ -36,13 +36,15 @@ This guide captures the project's **design philosophy, file layout, invariants, 
 - `rules/longestRoad.ts` — DFS longest-road calculation respecting opponent settlements/cities.
 - `rules/stateFactory.ts` — `createDefaultSettings`, `createLobbyState`, `createPlayerState`, `startGameState`.
 - `rules/redact.ts` — `ClientStatePatch`, `redactPatch`, `redactState`, `applyClientPatch`, `redactEvent`.
-- `packages/shared/test/` — `board.test.ts` (10,000-seed board checks) and `rules.test.ts` (full rules suite).
+- `bot/` — Pure, zero-cheat strategic Catan AI (`scoring.ts`, `planner.ts`, `index.ts`) operating strictly on redacted `ClientGameState`.
+- `packages/shared/test/` — `board.test.ts` (10,000-seed board checks), `rules.test.ts` (full rules suite), and `bot.test.ts` (AI strategy & full-game tests).
 
 ### `packages/server/src/` (Node 20 `http` + `ws`)
 - `index.ts` — HTTP server (`/health` + static assets), `WebSocketServer` (`perMessageDeflate: false`, `setNoDelay(true)`), heartbeat sweep, graceful shutdown flush.
 - `config.ts` — `loadConfig()` env vars & timer defaults (`persistDebounceMs`, `skipDisconnectMs`, `autoDiscardMs`, `sbpAutoSkipMs`, `heartbeatCheckMs`, `heartbeatDropMs`).
 - `room.ts` — `GameRoom`: socket lifecycle, message routing, action execution, redacted broadcasts, disconnect handling, SBP/turn timer callbacks.
-- `room/lobbyHandlers.ts` — Seat creation, lobby settings updates, board reroll, reset to lobby, kick seat.
+- `room/lobbyHandlers.ts` — Seat creation, bot seats (`addBot`/`removeBot`), lobby settings updates, board reroll, reset to lobby, kick seat.
+- `room/botController.ts` — Server-side paced driver executing `@catan/shared` smart bot actions with trade-wait and anti-stall fallbacks.
 - `room/timers.ts` — `RoomTimers` managing turn timer, SBP timer, 1.5s SBP auto-skip, and disconnect auto-discard timers.
 - `room/autoResolve.ts` — Timeout/disconnect fallbacks (`autoDiscardPlayer`, `autoResolveTurn`).
 - `room/rng.ts` — Server `crypto.randomInt` `ActionRngContext` adapter (`makeCryptoRng`).
