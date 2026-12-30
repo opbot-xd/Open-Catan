@@ -333,4 +333,62 @@ describe('Lobby bots & automated multi-bot gameplay', () => {
     expect(restoredHumans).toHaveLength(1);
     expect(restoredHumans[0].connected).toBe(false);
   });
+
+  it('waits naturally before accepting incoming trades so humans have time to read offers', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'catan-bot-pace-'));
+    const roomCode = 'pace-room';
+    const srv = await createCatanServer({
+      port: 0,
+      roomCode,
+      dataDir: tmpDir,
+      debugMinPlayers: 3,
+      persistDebounceMs: 50,
+      botActionDelayMs: 120,
+      botTradeResponseMs: 350,
+      botTradeWaitMs: 600,
+    });
+    cleanups.push(async () => {
+      await srv.close();
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    });
+
+    const url = `ws://127.0.0.1:${srv.port}/ws`;
+    const h1 = await connectClient(url, roomCode, { name: 'HumanA' });
+    const h2 = await connectClient(url, roomCode, { name: 'HumanB' });
+    cleanups.push(() => h1.close(), () => h2.close());
+
+    h1.ws.send(JSON.stringify({ type: 'addBot' } satisfies ClientMessage));
+    h2.ws.send(JSON.stringify({ type: 'ready', ready: true } satisfies ClientMessage));
+    await waitUntil(() => Object.keys(h1.state.players).length === 3 && h1.state.players[h2.playerId!]?.ready);
+
+    h1.ws.send(JSON.stringify({ type: 'startGame' } satisfies ClientMessage));
+    await waitUntil(() => h1.state.phase !== 'lobby');
+
+    // Put room cleanly into HumanA's main phase with a sweet 2:1 offer to the table (HumanB + Bot)
+    const snap = srv.room.getStateSnapshot();
+    const bot = Object.values(snap.players).find((p) => p.isBot)!;
+    snap.phase = 'main';
+    snap.turnIndex = snap.turnOrder.indexOf(h1.playerId!);
+    snap.players[h1.playerId!].resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 };
+    snap.players[bot.id].resources = { lumber: 3, brick: 0, wool: 0, grain: 2, ore: 1 };
+    snap.players[bot.id].pieces.settlements = [snap.board.vertexOrder[0]];
+    snap.players[h2.playerId!].resources = { lumber: 1, brick: 0, wool: 0, grain: 0, ore: 0 };
+
+    const sentAt = Date.now();
+    h1.ws.send(
+      JSON.stringify({
+        type: 'action',
+        clientSeq: 1,
+        action: { type: 'offerTrade', toPlayerIds: null, give: { ore: 2 }, get: { lumber: 1 } },
+      } satisfies ClientMessage),
+    );
+
+    // Wait 180ms: bot must NOT have accepted yet (gives HumanB time to read!)
+    await new Promise((r) => setTimeout(r, 180));
+    expect(srv.room.getStateSnapshot().tradeOffers).toHaveLength(1);
+
+    // After the full human-reading grace period (~350 * 1.45 = ~508ms), bot accepts!
+    await waitUntil(() => srv.room.getStateSnapshot().stats.tradesCompleted === 1, 2000);
+    expect(Date.now() - sentAt).toBeGreaterThanOrEqual(420);
+  });
 });
