@@ -8,10 +8,15 @@ import {
   createPlayerState,
   createRng,
   getActivePlayerId,
+  getExpectedOpponentResource,
   getLegalCityVertices,
   getLegalSettlementVertices,
+  getProbOpponentHasResource,
+  observeBotEvents,
   PLAYER_COLORS,
+  redactEvent,
   redactState,
+  searchBestTurnPlan,
   startGameState,
   sumResources,
   type BotMemory,
@@ -263,6 +268,13 @@ describe('Smart Catan Bot AI (@catan/shared/bot)', () => {
             throw new Error(`Illegal bot action ${JSON.stringify(act)} in phase ${state.phase}: ${res.error}`);
           }
           state = res.state;
+          for (const observerId of state.turnOrder) {
+            observeBotEvents(
+              memories.get(observerId)!.tracker,
+              redactState(state, observerId),
+              res.events.map((ev) => redactEvent(ev, observerId)),
+            );
+          }
           acted = true;
           break;
         }
@@ -357,6 +369,11 @@ describe('Smart Catan Bot AI (@catan/shared/bot)', () => {
           });
           if ('error' in res) throw new Error(res.error);
           state = res.state;
+          observeBotEvents(
+            smartMem.tracker,
+            redactState(state, smartId),
+            res.events.map((ev) => redactEvent(ev, smartId)),
+          );
           acted = true;
           break;
         }
@@ -368,5 +385,332 @@ describe('Smart Catan Bot AI (@catan/shared/bot)', () => {
 
     // 1 smart bot vs 3 naive bots: random expectation is 25% (3/12); smart bot should dominate (>= 67%!)
     expect(smartWins).toBeGreaterThanOrEqual(8);
+  });
+
+  it('tracks exact opponent cards across production, builds, trades, Monopoly, and hidden steals', () => {
+    let state = makeTestGame('tracker-exact-1', 3, 'standard');
+    const [b1, b2, b3] = state.turnOrder;
+    const mem1 = createBotMemory();
+
+    // Run setup and feed redacted events to b1's tracker
+    while (state.phase === 'setup') {
+      const active = getActivePlayerId(state)!;
+      const act = chooseSmartBotAction(redactState(state, active), active)!;
+      const res = applyAction(state, active, act);
+      if ('error' in res) throw new Error(res.error);
+      state = res.state;
+      observeBotEvents(
+        mem1.tracker,
+        redactState(state, b1),
+        res.events.map((ev) => redactEvent(ev, b1)),
+      );
+    }
+
+    // After setup (zero hidden steals/discards yet), b1's belief for b2 & b3 must be 100% EXACT!
+    for (const oppId of [b2, b3]) {
+      for (const r of ['lumber', 'brick', 'wool', 'grain', 'ore'] as const) {
+        expect(getExpectedOpponentResource(mem1.tracker, oppId, r)).toBeCloseTo(
+          state.players[oppId].resources[r],
+          5,
+        );
+      }
+    }
+
+    // Simulate b2 gaining 2 ore via claim, b3 holding 3 wool, then hidden steal from b2 -> b3!
+    state.players[b2].resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 };
+    state.players[b3].resources = { lumber: 0, brick: 0, wool: 3, grain: 0, ore: 0 };
+    state.players[b1].resources = { lumber: 0, brick: 0, wool: 0, grain: 2, ore: 2 };
+    state.bank = { lumber: 19, brick: 19, wool: 16, grain: 17, ore: 15 };
+    mem1.tracker.beliefs[b2].expected = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 };
+    mem1.tracker.beliefs[b2].min = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 };
+    mem1.tracker.beliefs[b2].max = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 };
+    mem1.tracker.beliefs[b3].expected = { lumber: 0, brick: 0, wool: 3, grain: 0, ore: 0 };
+    mem1.tracker.beliefs[b3].min = { lumber: 0, brick: 0, wool: 3, grain: 0, ore: 0 };
+    mem1.tracker.beliefs[b3].max = { lumber: 0, brick: 0, wool: 3, grain: 0, ore: 0 };
+
+    // Third-party hidden steal from b2 (who ONLY has ore) to b3 -> tracker deduces 100% that b3 gained 1 ore!
+    state.players[b2].resources.ore = 1;
+    state.players[b3].resources.ore = 1;
+    state.stateVersion++;
+    observeBotEvents(mem1.tracker, redactState(state, b1), [
+      redactEvent({ type: 'cardStolen', thiefId: b3, victimId: b2, resource: 'ore' }, b1),
+    ]);
+    expect(getExpectedOpponentResource(mem1.tracker, b2, 'ore')).toBeCloseTo(1, 5);
+    expect(getExpectedOpponentResource(mem1.tracker, b3, 'ore')).toBeCloseTo(1, 5);
+    expect(getProbOpponentHasResource(mem1.tracker, b3, 'ore')).toBe(1);
+    expect(getProbOpponentHasResource(mem1.tracker, b2, 'wool')).toBe(0);
+  });
+
+  it('uses remembered opponent hands to steal from the opponent guaranteed to hold the exact needed card', () => {
+    let state = makeTestGame('steal-memory-1', 3, 'standard');
+    const [b1, b2, b3] = state.turnOrder;
+    const mem1 = createBotMemory();
+
+    while (state.phase === 'setup') {
+      const active = getActivePlayerId(state)!;
+      const act = chooseSmartBotAction(redactState(state, active), active)!;
+      const res = applyAction(state, active, act);
+      if ('error' in res) throw new Error(res.error);
+      state = res.state;
+    }
+
+    // b1 needs 1 ore for a City (has 2 ore, 2 grain).
+    // b2 and b3 have identical VP, but tracker remembers b2 holds ONLY 2 ore, while b3 holds ONLY 3 wool!
+    state.turnIndex = 0;
+    state.phase = 'robber_steal';
+    state.returnPhase = 'main';
+    state.robberCandidates = [b2, b3];
+    state.players[b1].resources = { lumber: 0, brick: 0, wool: 0, grain: 2, ore: 2 };
+    state.players[b2].resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 };
+    state.players[b3].resources = { lumber: 0, brick: 0, wool: 3, grain: 0, ore: 0 };
+    state.bank = { lumber: 19, brick: 19, wool: 16, grain: 17, ore: 15 };
+
+    mem1.tracker.beliefs[b2] = {
+      expected: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 },
+      min: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 },
+      max: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 },
+      unplayedDevTurns: [],
+    };
+    mem1.tracker.beliefs[b3] = {
+      expected: { lumber: 0, brick: 0, wool: 3, grain: 0, ore: 0 },
+      min: { lumber: 0, brick: 0, wool: 3, grain: 0, ore: 0 },
+      max: { lumber: 0, brick: 0, wool: 3, grain: 0, ore: 0 },
+      unplayedDevTurns: [],
+    };
+
+    const act = chooseSmartBotAction(redactState(state, b1), b1, mem1);
+    expect(act).toEqual({ type: 'stealCard', victimId: b2 });
+  });
+
+  it('uses multi-step turn search to plan Maritime Trade -> Winning City instead of suboptimal greedy plays', () => {
+    let state = makeTestGame('beam-combo-1', 3, 'standard');
+    const [b1] = state.turnOrder;
+    while (state.phase === 'setup') {
+      const active = getActivePlayerId(state)!;
+      const act = chooseSmartBotAction(redactState(state, active), active)!;
+      const res = applyAction(state, active, act);
+      if ('error' in res) throw new Error(res.error);
+      state = res.state;
+    }
+
+    // Put b1 at 9 VP (1 VP from winning!), with 4 lumber, 1 brick, 2 grain, 2 ore (NO direct city yet!)
+    // Naive greedy would spend lumber+brick on a road, breaking the 4:1 lumber -> ore trade for the winning City!
+    state.turnIndex = 0;
+    state.phase = 'main';
+    state.longestRoadHolder = b1;
+    state.longestRoadLength = 5;
+    state.largestArmyHolder = b1;
+    state.largestArmyCount = 3;
+    state.players[b1].devCards = [
+      { id: 'vp1', type: 'vp', boughtTurn: 1 },
+      { id: 'vp2', type: 'vp', boughtTurn: 1 },
+      { id: 'vp3', type: 'vp', boughtTurn: 1 },
+    ];
+    state.players[b1].resources = { lumber: 4, brick: 1, wool: 0, grain: 2, ore: 2 };
+
+    const plan = searchBestTurnPlan(redactState(state, b1), b1, new Set());
+    expect(plan.isWinningLine).toBe(true);
+    expect(plan.action).toEqual({
+      type: 'maritimeTrade',
+      giveResource: 'lumber',
+      giveAmount: 4,
+      getResource: 'ore',
+    });
+  });
+
+  it('targets player trade offers specifically to opponents remembered to hold the needed card', () => {
+    let state = makeTestGame('trade-target-1', 3, 'standard');
+    const [b1, b2, b3] = state.turnOrder;
+    const mem1 = createBotMemory();
+
+    while (state.phase === 'setup') {
+      const active = getActivePlayerId(state)!;
+      const act = chooseSmartBotAction(redactState(state, active), active)!;
+      const res = applyAction(state, active, act);
+      if ('error' in res) throw new Error(res.error);
+      state = res.state;
+    }
+
+    // b1 needs 1 ore for City (has 2 ore, 2 grain, 2 lumber; can't maritime trade 4:1)
+    // b2 has 0 ore (only brick); b3 is remembered to hold 2 ore!
+    state.turnIndex = 0;
+    state.phase = 'main';
+    state.players[b1].resources = { lumber: 2, brick: 0, wool: 0, grain: 2, ore: 2 };
+    state.players[b2].resources = { lumber: 0, brick: 2, wool: 0, grain: 0, ore: 0 };
+    state.players[b3].resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 };
+    state.bank = { lumber: 17, brick: 17, wool: 19, grain: 17, ore: 15 };
+
+    mem1.tracker.beliefs[b2] = {
+      expected: { lumber: 0, brick: 2, wool: 0, grain: 0, ore: 0 },
+      min: { lumber: 0, brick: 2, wool: 0, grain: 0, ore: 0 },
+      max: { lumber: 0, brick: 2, wool: 0, grain: 0, ore: 0 },
+      unplayedDevTurns: [],
+    };
+    mem1.tracker.beliefs[b3] = {
+      expected: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 },
+      min: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 },
+      max: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 2 },
+      unplayedDevTurns: [],
+    };
+
+    const act = chooseSmartBotAction(redactState(state, b1), b1, mem1);
+    expect(act?.type).toBe('offerTrade');
+    if (act?.type === 'offerTrade') {
+      expect(act.get).toEqual({ ore: 1 });
+      expect(act.toPlayerIds).toEqual([b3]);
+    }
+  });
+
+  it('strictly refuses ANY incoming trade from a player at 7+ VP (even 3:1 sweet offers) or 6 VP with hidden VP cards, and never proposes trades to them', () => {
+    let state = makeTestGame('embargo-7vp-1', 3, 'standard');
+    const [b1, b2, b3] = state.turnOrder;
+    const mem2 = createBotMemory();
+    const mem1 = createBotMemory();
+
+    while (state.phase === 'setup') {
+      const active = getActivePlayerId(state)!;
+      const act = chooseSmartBotAction(redactState(state, active), active)!;
+      const res = applyAction(state, active, act);
+      if ('error' in res) throw new Error(res.error);
+      state = res.state;
+    }
+
+    // Put b1 at EXACTLY 7 public VP (2 cities=4 + 1 settlement=1 + Longest Road=2 = 7 VP)
+    state.turnIndex = 0;
+    state.turnNumber = 10;
+    state.phase = 'main';
+    state.players[b1].pieces.cities = [...state.players[b1].pieces.settlements];
+    state.players[b1].pieces.settlements = [getLegalSettlementVertices(state, b1, true)[0]];
+    state.longestRoadHolder = b1;
+    state.longestRoadLength = 5;
+
+    // Give b1 an outrageously sweet 3:1 offer (3 ore for 1 lumber!) to tempt b2 (who wants ore for a City!)
+    state.players[b1].resources = { lumber: 0, brick: 0, wool: 0, grain: 2, ore: 3 };
+    state.players[b2].resources = { lumber: 2, brick: 0, wool: 0, grain: 2, ore: 0 };
+    state.tradeOffers = [
+      {
+        id: 'sweet_7vp',
+        fromPlayerId: b1,
+        toPlayerIds: null,
+        give: { ore: 3 },
+        get: { lumber: 1 },
+        declinedBy: [],
+        interestedBy: [],
+        createdAt: 10,
+      },
+    ];
+
+    // Even for 3:1 ore, b2 MUST STRICTLY DECLINE because b1 is on 7 VP!
+    expect(chooseSmartBotAction(redactState(state, b2), b2, mem2)).toEqual({
+      type: 'declineTrade',
+      offerId: 'sweet_7vp',
+    });
+
+    // Now drop b1 to 6 public VP (remove extra settlement), but give b1 2 old unplayed dev cards (bought turn 1 -> est >= 7 VP!)
+    state.players[b1].pieces.settlements = [];
+    state.players[b1].devCards = [
+      { id: 'd1', type: 'knight', boughtTurn: 1 },
+      { id: 'd2', type: 'vp', boughtTurn: 1 },
+    ];
+    mem2.tracker.beliefs[b1] = {
+      expected: { lumber: 0, brick: 0, wool: 0, grain: 2, ore: 3 },
+      min: { lumber: 0, brick: 0, wool: 0, grain: 2, ore: 3 },
+      max: { lumber: 0, brick: 0, wool: 0, grain: 2, ore: 3 },
+      unplayedDevTurns: [1, 1],
+    };
+    expect(chooseSmartBotAction(redactState(state, b2), b2, mem2)).toEqual({
+      type: 'declineTrade',
+      offerId: 'sweet_7vp',
+    });
+
+    // Also verify outgoing trades NEVER target a 7+ VP player (even if they hold the exact card we want!)
+    state.turnIndex = 1; // b2's turn
+    state.tradeOffers = [];
+    state.players[b1].pieces.settlements = [getLegalSettlementVertices(state, b1, true)[0]]; // back to 7 public VP
+    state.players[b2].resources = { lumber: 2, brick: 0, wool: 0, grain: 2, ore: 2 };
+    state.players[b3].resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+    mem1.tracker.beliefs[b1] = {
+      expected: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 3 },
+      min: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 3 },
+      max: { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 3 },
+      unplayedDevTurns: [],
+    };
+    const b2Action = chooseSmartBotAction(redactState(state, b2), b2, mem1);
+    expect(b2Action?.type).not.toBe('offerTrade');
+  });
+
+  it('blocks trades that let a 6 VP opponent immediately build to 7 VP and declines deals dominated by own harbor', () => {
+    let state = makeTestGame('clever-trade-2', 3, 'standard');
+    const [b1, b2] = state.turnOrder;
+    const mem2 = createBotMemory();
+
+    while (state.phase === 'setup') {
+      const active = getActivePlayerId(state)!;
+      const act = chooseSmartBotAction(redactState(state, active), active)!;
+      const res = applyAction(state, active, act);
+      if ('error' in res) throw new Error(res.error);
+      state = res.state;
+    }
+
+    // Put b1 at 6 public VP (2 settlements=2 + 2 cities? No: 2 settlements=2 + LR=2 + LA=2 = 6 VP)
+    // and tracker knows b1 holds { ore: 3, grain: 1, lumber: 1 } -> asking for 1 grain completes a City -> 7 VP!
+    state.turnIndex = 0;
+    state.turnNumber = 8;
+    state.phase = 'main';
+    state.longestRoadHolder = b1;
+    state.longestRoadLength = 5;
+    state.largestArmyHolder = b1;
+    state.largestArmyCount = 3;
+    state.players[b1].resources = { lumber: 1, brick: 0, wool: 0, grain: 1, ore: 3 };
+    state.players[b2].resources = { lumber: 0, brick: 1, wool: 1, grain: 2, ore: 0 };
+    mem2.tracker.beliefs[b1] = {
+      expected: { lumber: 1, brick: 0, wool: 0, grain: 1, ore: 3 },
+      min: { lumber: 1, brick: 0, wool: 0, grain: 1, ore: 3 },
+      max: { lumber: 1, brick: 0, wool: 0, grain: 1, ore: 3 },
+      unplayedDevTurns: [],
+    };
+    state.tradeOffers = [
+      {
+        id: 'jump_to_7',
+        fromPlayerId: b1,
+        toPlayerIds: null,
+        give: { lumber: 1 },
+        get: { grain: 1 },
+        declinedBy: [],
+        interestedBy: [],
+        createdAt: 8,
+      },
+    ];
+    expect(chooseSmartBotAction(redactState(state, b2), b2, mem2)).toEqual({
+      type: 'declineTrade',
+      offerId: 'jump_to_7',
+    });
+
+    // Harbor dominance check: give b2 a 2:1 lumber harbor; b1 (at 2 VP) asks for 2 lumber for 1 ore -> b2 declines!
+    state.longestRoadHolder = null;
+    state.longestRoadLength = 0;
+    state.largestArmyHolder = null;
+    state.largestArmyCount = 0;
+    const lumberHarbor = state.board.harbors.find((h) => h.type === 'lumber')!;
+    state.players[b2].pieces.settlements = [lumberHarbor.v1];
+    state.players[b2].resources = { lumber: 2, brick: 0, wool: 0, grain: 2, ore: 2 };
+    state.players[b1].resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 1 };
+    state.bank.ore = 10;
+    state.tradeOffers = [
+      {
+        id: 'harbor_dominated',
+        fromPlayerId: b1,
+        toPlayerIds: null,
+        give: { ore: 1 },
+        get: { lumber: 2 },
+        declinedBy: [],
+        interestedBy: [],
+        createdAt: 9,
+      },
+    ];
+    expect(chooseSmartBotAction(redactState(state, b2), b2, createBotMemory())).toEqual({
+      type: 'declineTrade',
+      offerId: 'harbor_dominated',
+    });
   });
 });

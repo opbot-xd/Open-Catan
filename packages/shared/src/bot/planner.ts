@@ -25,7 +25,6 @@ import {
   computeLongestRoadAfterEdge,
   computeOpponentThreat,
   computeProductionProfile,
-  computePublicVPFromClient,
   computeSelfTotalVP,
   getBestOpenSettlementTargets,
   getNeededResourcesForCost,
@@ -34,12 +33,21 @@ import {
   scoreMidgameSettlementVertex,
   scoreRoadEdge,
 } from './scoring.js';
+import {
+  chooseCleverTradeOffer,
+  evaluateSmartIncomingTrade,
+} from './trading.js';
+import {
+  createCardTracker,
+  type CardTrackerState,
+} from './tracker.js';
 
 export interface BotMemory {
   turnNumber: number;
   tradesOfferedThisTurn: number;
   boughtResourcesThisTurn: Set<Resource>;
   actionsThisTurn: number;
+  tracker: CardTrackerState;
 }
 
 export function createBotMemory(): BotMemory {
@@ -48,6 +56,7 @@ export function createBotMemory(): BotMemory {
     tradesOfferedThisTurn: 0,
     boughtResourcesThisTurn: new Set<Resource>(),
     actionsThisTurn: 0,
+    tracker: createCardTracker(),
   };
 }
 
@@ -507,72 +516,13 @@ export function chooseSmartYearOfPlenty(
   return null;
 }
 
-function evaluateHandValue(state: ClientGameState, botId: string, hand: ResourceCounts): number {
-  const synthState = clientStateToRuleState(state);
-  const needWeights = getResourceNeedWeights(state, botId);
-  let val = 0;
-
-  for (const r of RESOURCES) {
-    val += hand[r] * needWeights[r] * 2.0;
-  }
-
-  // Bonus for affordable high-value builds
-  const legalCities = getLegalCityVertices(synthState, botId);
-  const legalSets = getLegalSettlementVertices(synthState, botId, false);
-  const legalRoads = getLegalRoadEdges(synthState, botId);
-
-  if (legalCities.length > 0 && hasResources(hand, BUILDING_COSTS.city)) val += 14;
-  else if (legalCities.length > 0 && getNeededResourcesForCost(hand, BUILDING_COSTS.city).length === 1) val += 5;
-
-  if (legalSets.length > 0 && hasResources(hand, BUILDING_COSTS.settlement)) val += 12;
-  else if (legalSets.length > 0 && getNeededResourcesForCost(hand, BUILDING_COSTS.settlement).length === 1) val += 4.5;
-
-  if (state.devDeckCount > 0 && hasResources(hand, BUILDING_COSTS.devCard)) val += 5;
-  if (legalRoads.length > 0 && hasResources(hand, BUILDING_COSTS.road)) val += 3.5;
-
-  // Mild penalty for exceeding 7 cards (7-roll discard risk)
-  const total = sumResources(hand);
-  if (total > 7) val -= (total - 7) * 1.4;
-
-  return val;
-}
-
 export function shouldAcceptIncomingTrade(
   state: ClientGameState,
   botId: string,
   offer: TradeOffer,
+  tracker?: CardTrackerState,
 ): boolean {
-  const self = state.self;
-  if (!self) return false;
-  if (!hasResources(self.resources, offer.get)) return false;
-
-  const proposerVP = computePublicVPFromClient(state, offer.fromPlayerId);
-  const targetVP = state.settings.targetVP;
-  const myVP = computeSelfTotalVP(state);
-
-  const afterHand: ResourceCounts = { ...self.resources };
-  for (const r of RESOURCES) {
-    afterHand[r] += (offer.give[r] ?? 0) - (offer.get[r] ?? 0);
-  }
-
-  const beforeVal = evaluateHandValue(state, botId, self.resources);
-  const afterVal = evaluateHandValue(state, botId, afterHand);
-  const delta = afterVal - beforeVal;
-
-  const giveTotal = sumResources(offer.give); // what bot receives
-  const getTotal = sumResources(offer.get); // what bot pays
-
-  // Refuse kingmaking: don't trade with someone 1 VP from winning unless it's overwhelmingly great for us
-  if (proposerVP >= targetVP - 1 && myVP < targetVP - 1) {
-    return delta >= 8.0 && giveTotal >= getTotal + 1;
-  }
-
-  // Strongly favor trades that unlock a City or Settlement or give net positive value
-  if (giveTotal > getTotal && delta >= -0.5) return true;
-  if (delta >= 1.2) return true;
-  if (proposerVP <= targetVP - 3 && giveTotal === getTotal && delta >= 0.4) return true;
-
-  return false;
+  return evaluateSmartIncomingTrade(state, botId, offer, tracker);
 }
 
 export function chooseSmartTradeOffer(
@@ -580,63 +530,14 @@ export function chooseSmartTradeOffer(
   botId: string,
   memory: BotMemory,
 ): Extract<GameAction, { type: 'offerTrade' }> | null {
-  const self = state.self;
-  if (!self || state.phase !== 'main') return null;
-  if (memory.tradesOfferedThisTurn >= 1) return null;
-  if (state.tradeOffers.some((o) => o.fromPlayerId === botId)) return null;
-
-  const targetVP = state.settings.targetVP;
-  const eligibleOpponents = Object.values(state.players).filter(
-    (p) => p.id !== botId && p.connected && p.resourceCount > 0,
+  return chooseCleverTradeOffer(
+    state,
+    botId,
+    memory.tracker,
+    memory.tradesOfferedThisTurn,
+    rankBuildGoals(state, botId),
+    isRoadPurposeful(state, botId),
   );
-  if (eligibleOpponents.length === 0) return null;
-
-  const goals = rankBuildGoals(state, botId);
-  const needWeights = getResourceNeedWeights(state, botId);
-
-  for (const goal of goals) {
-    if (goal.missing.length !== 1) continue;
-    if (goal.kind === 'road' && !goal.winsGame && !isRoadPurposeful(state, botId)) continue;
-
-    const wantRes = goal.missing[0];
-    // Find a surplus resource we can offer without breaking this goal
-    const surplusRes = RESOURCES.filter((r) => {
-      if (r === wantRes) return false;
-      const keep = goal.cost[r] ?? 0;
-      return self.resources[r] - keep >= 1;
-    }).sort((a, b) => {
-      const aSurplus = self.resources[a] - (goal.cost[a] ?? 0);
-      const bSurplus = self.resources[b] - (goal.cost[b] ?? 0);
-      if (aSurplus !== bSurplus) return bSurplus - aSurplus;
-      return needWeights[a] - needWeights[b];
-    });
-
-    if (surplusRes.length === 0) continue;
-    const giveRes = surplusRes[0];
-    const surplusAmt = self.resources[giveRes] - (goal.cost[giveRes] ?? 0);
-
-    // Avoid feeding a player at targetVP - 1 unless we win immediately
-    const safeRecipients = goal.winsGame
-      ? eligibleOpponents
-      : eligibleOpponents.filter((p) => computePublicVPFromClient(state, p.id) < targetVP - 1);
-    if (safeRecipients.length === 0) continue;
-
-    // Offer 2:1 if we have lots of surplus (>= 3) and it's for a high-priority build/win, else fair 1:1
-    const giveCount = surplusAmt >= 3 && (goal.winsGame || goal.kind === 'city' || goal.kind === 'settlement') ? 2 : 1;
-    const toPlayerIds =
-      safeRecipients.length === Object.keys(state.players).length - 1
-        ? null
-        : safeRecipients.map((p) => p.id);
-
-    return {
-      type: 'offerTrade',
-      toPlayerIds,
-      give: { [giveRes]: giveCount },
-      get: { [wantRes]: 1 },
-    };
-  }
-
-  return null;
 }
 
 export function shouldPlayPreRollKnight(state: ClientGameState, botId: string): boolean {

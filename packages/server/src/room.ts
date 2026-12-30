@@ -94,6 +94,7 @@ export class GameRoom {
       this.state = createLobbyState(createDefaultSettings(initialSeed, config.debugMinPlayers));
     }
     this.syncPhaseTimers({ forceReset: true });
+    this.botController.syncSnapshot(this.state);
     this.scheduleBotTick();
   }
 
@@ -246,6 +247,7 @@ export class GameRoom {
       ...(clientSeqAck ? { clientSeqAck } : {}),
     }));
     this.schedulePersist();
+    this.botController.observeEvents(this.state, events);
     this.scheduleBotTick();
   }
 
@@ -259,6 +261,7 @@ export class GameRoom {
       sbpDeadline,
     }));
     this.schedulePersist();
+    this.botController.syncSnapshot(this.state);
     this.scheduleBotTick();
   }
 

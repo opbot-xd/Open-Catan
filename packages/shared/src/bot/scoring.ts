@@ -21,6 +21,12 @@ import type {
   Resource,
   ResourceCounts,
 } from '../types.js';
+import {
+  estimateOpponentHiddenVP,
+  getOpponentUrgentNeeds,
+  getStealDistribution,
+  type CardTrackerState,
+} from './tracker.js';
 
 export interface ProductionProfile {
   pipsByResource: ResourceCounts;
@@ -131,6 +137,7 @@ export function computeOpponentThreat(
   state: ClientGameState,
   oppId: string,
   botId: string,
+  tracker?: CardTrackerState,
 ): number {
   if (oppId === botId) return -1000;
   const opp = state.players[oppId];
@@ -138,19 +145,22 @@ export function computeOpponentThreat(
 
   const targetVP = state.settings.targetVP;
   const pubVP = computePublicVPFromClient(state, oppId);
-  const vpToWin = Math.max(0, targetVP - pubVP);
+  const estHiddenVP = tracker ? estimateOpponentHiddenVP(tracker, state, oppId) : 0;
+  const estTotalVP = pubVP + estHiddenVP;
+  const vpToWin = Math.max(0, targetVP - estTotalVP);
   const profile = computeProductionProfile(state.board, opp.pieces);
 
-  let threat = pubVP * 3.5 + profile.totalPips * 0.28 + opp.resourceCount * 0.35 + opp.devCardCount * 0.8;
+  let threat =
+    estTotalVP * 3.8 + profile.totalPips * 0.28 + opp.resourceCount * 0.35 + opp.devCardCount * 0.6;
 
-  // Exponential urgency for leaders close to winning
-  if (vpToWin <= 1) threat += 28;
-  else if (vpToWin <= 2) threat += 16;
-  else if (vpToWin <= 3) threat += 7;
+  // Exponential urgency for leaders close to winning (including estimated hidden VP cards!)
+  if (vpToWin <= 1.1) threat += 32;
+  else if (vpToWin <= 2.1) threat += 18;
+  else if (vpToWin <= 3.1) threat += 8;
 
   // Bonus if opponent is close to Largest Army
   if (opp.playedKnights >= 2 && state.largestArmyHolder !== oppId) {
-    threat += 3;
+    threat += 3.5;
   }
 
   return threat;
@@ -595,7 +605,36 @@ export function scoreRoadEdge(
   return score;
 }
 
-export function scoreRobberHex(state: ClientGameState, botId: string, hexId: string): number {
+function getDirectGoalResourceBonus(state: ClientGameState, botId: string): Record<Resource, number> {
+  const bonus: Record<Resource, number> = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+  const self = state.self;
+  if (!self) return bonus;
+  const hand = self.resources;
+
+  // Huge premium for the exact card that finishes a City or Settlement!
+  if (self.pieces.settlements.length > 0 && self.pieces.cities.length < PIECE_LIMITS.cities) {
+    const miss = getNeededResourcesForCost(hand, BUILDING_COSTS.city);
+    if (miss.length === 1) bonus[miss[0]] += 4.5;
+    else if (miss.length === 2) for (const r of miss) bonus[r] += 1.4;
+  }
+  if (self.pieces.settlements.length < PIECE_LIMITS.settlements) {
+    const miss = getNeededResourcesForCost(hand, BUILDING_COSTS.settlement);
+    if (miss.length === 1) bonus[miss[0]] += 3.8;
+    else if (miss.length === 2) for (const r of miss) bonus[r] += 1.1;
+  }
+  if (state.devDeckCount > 0) {
+    const miss = getNeededResourcesForCost(hand, BUILDING_COSTS.devCard);
+    if (miss.length === 1) bonus[miss[0]] += 1.5;
+  }
+  return bonus;
+}
+
+export function scoreRobberHex(
+  state: ClientGameState,
+  botId: string,
+  hexId: string,
+  tracker?: CardTrackerState,
+): number {
   const board = state.board;
   const hex = board.hexes[hexId];
   if (!hex || hexId === state.robberHexId) return -1e9;
@@ -605,10 +644,11 @@ export function scoreRobberHex(state: ClientGameState, botId: string, hexId: str
   const pips = hex.numberToken ? (PIPS_BY_NUMBER[hex.numberToken] ?? 0) : 0;
   const res = TERRAIN_TO_RESOURCE[hex.terrain];
   const needWeights = getResourceNeedWeights(state, botId);
+  const goalBonus = getDirectGoalResourceBonus(state, botId);
 
   let selfPenalty = 0;
   let oppImpact = 0;
-  let bestStealThreat = 0;
+  let bestStealScore = 0;
   const stealableOpps = new Set<string>();
 
   for (const vId of board.hexToVertices[hexId] ?? []) {
@@ -616,50 +656,83 @@ export function scoreRobberHex(state: ClientGameState, botId: string, hexId: str
     if (!occ) continue;
     const mult = occ.kind === 'city' ? 2 : 1;
     if (occ.playerId === botId) {
-      selfPenalty += (18 + pips * 6) * mult;
+      selfPenalty += (24 + pips * 8) * mult;
     } else {
-      const threat = computeOpponentThreat(state, occ.playerId, botId);
+      const threat = computeOpponentThreat(state, occ.playerId, botId, tracker);
       oppImpact += threat * (pips + 0.5) * mult;
+
+      // Belief-aware urgent blocking: huge bonus for blocking the exact resource a rival needs to build!
+      if (tracker && res && pips > 0) {
+        const oppNeeds = getOpponentUrgentNeeds(tracker, state, occ.playerId);
+        if (oppNeeds[res] > 0) {
+          oppImpact += oppNeeds[res] * pips * (2.5 + threat * 0.14) * mult;
+        }
+      }
+
       const opp = state.players[occ.playerId];
       if (opp && opp.resourceCount > 0) {
         stealableOpps.add(occ.playerId);
-        if (threat > bestStealThreat) bestStealThreat = threat;
+        let stealValue = threat * 1.4;
+        if (tracker) {
+          const dist = getStealDistribution(tracker, occ.playerId);
+          let expCardVal = 0;
+          for (const r of RESOURCES) {
+            expCardVal += dist[r] * (needWeights[r] * 2.5 + goalBonus[r] * 4.5);
+          }
+          stealValue += expCardVal * 3.0;
+        }
+        if (stealValue > bestStealScore) bestStealScore = stealValue;
       }
     }
   }
 
-  // Bonus if stealing is guaranteed and hex produces a scarce resource
   let stealBonus = 0;
   if (stealableOpps.size > 0) {
-    stealBonus = 12 + bestStealThreat * 1.4;
-    if (res) stealBonus += needWeights[res] * 2.0;
+    stealBonus = 12 + bestStealScore;
+    if (res) stealBonus += needWeights[res] * 1.8;
   }
 
-  // Desert hexes have 0 pips and no steals — only pick if every productive hex hurts us
   return oppImpact + stealBonus - selfPenalty;
 }
 
-export function chooseRobberVictim(state: ClientGameState, botId: string): string {
+export function chooseRobberVictim(
+  state: ClientGameState,
+  botId: string,
+  tracker?: CardTrackerState,
+): string {
   const candidates = state.robberCandidates;
   if (candidates.length <= 1) return candidates[0] ?? '';
 
   const needWeights = getResourceNeedWeights(state, botId);
+  const goalBonus = getDirectGoalResourceBonus(state, botId);
   let bestId = candidates[0];
   let bestScore = -1e9;
 
   for (const oppId of candidates) {
     const opp = state.players[oppId];
     if (!opp) continue;
-    let score = computeOpponentThreat(state, oppId, botId) * 3.0;
-    const profile = computeProductionProfile(state.board, opp.pieces, state.robberHexId);
-    // Prefer stealing from someone who produces resources we need
-    let neededShare = 0;
-    if (profile.totalPips > 0) {
+    let score = computeOpponentThreat(state, oppId, botId, tracker) * 2.6;
+
+    if (tracker) {
+      // Exact / Bayesian expected value of the card we will steal from oppId!
+      const dist = getStealDistribution(tracker, oppId);
+      let expectedStealUtility = 0;
       for (const r of RESOURCES) {
-        neededShare += (profile.pipsByResource[r] / profile.totalPips) * needWeights[r];
+        expectedStealUtility += dist[r] * (needWeights[r] * 3.2 + goalBonus[r] * 6.5);
       }
+      score += expectedStealUtility * 4.0;
+    } else {
+      const profile = computeProductionProfile(state.board, opp.pieces, state.robberHexId);
+      let neededShare = 0;
+      if (profile.totalPips > 0) {
+        for (const r of RESOURCES) {
+          neededShare += (profile.pipsByResource[r] / profile.totalPips) * needWeights[r];
+        }
+      }
+      score += neededShare * 4.0;
     }
-    score += neededShare * 4.0 + Math.min(6, opp.resourceCount) * 0.4;
+
+    score += Math.min(6, opp.resourceCount) * 0.35;
     if (score > bestScore) {
       bestScore = score;
       bestId = oppId;

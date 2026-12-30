@@ -3,10 +3,14 @@ import {
   createBotMemory,
   getActivePlayerId,
   getIncomingTradeOffers,
+  observeBotEvents,
+  reconcileTrackerWithPublicState,
+  redactEvent,
   redactState,
   sumResources,
   type BotMemory,
   type GameAction,
+  type GameEvent,
   type GameState,
 } from '@catan/shared';
 import type { ServerConfig } from '../config.js';
@@ -52,6 +56,30 @@ export class BotController {
 
   dispose(): void {
     this.reset();
+  }
+
+  /**
+   * Feeds strictly per-bot redacted events into every bot's CardTracker
+   * so bots remember exact & Bayesian opponent holdings without ever seeing hidden info.
+   */
+  observeEvents(state: GameState, events: readonly GameEvent[]): void {
+    if (state.phase === 'lobby') return;
+    for (const p of Object.values(state.players)) {
+      if (!p.isBot) continue;
+      const mem = this.getMemory(p.id);
+      const redactedEvents = events.map((ev) => redactEvent(ev, p.id));
+      observeBotEvents(mem.tracker, redactState(state, p.id), redactedEvents);
+    }
+  }
+
+  /** Reconciles every bot's tracker with a full snapshot (e.g. game start or crash restore). */
+  syncSnapshot(state: GameState): void {
+    if (state.phase === 'lobby') return;
+    for (const p of Object.values(state.players)) {
+      if (!p.isBot) continue;
+      const mem = this.getMemory(p.id);
+      reconcileTrackerWithPublicState(mem.tracker, redactState(state, p.id), p.id);
+    }
   }
 
   schedule(config: ServerConfig, callbacks: BotDriverCallbacks): void {

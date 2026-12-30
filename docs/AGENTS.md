@@ -36,7 +36,7 @@ This guide captures the project's **design philosophy, file layout, invariants, 
 - `rules/longestRoad.ts` — DFS longest-road calculation respecting opponent settlements/cities.
 - `rules/stateFactory.ts` — `createDefaultSettings`, `createLobbyState`, `createPlayerState`, `startGameState`.
 - `rules/redact.ts` — `ClientStatePatch`, `redactPatch`, `redactState`, `applyClientPatch`, `redactEvent`.
-- `bot/` — Pure, zero-cheat strategic Catan AI (`scoring.ts`, `planner.ts`, `index.ts`) operating strictly on redacted `ClientGameState`.
+- `bot/` — Pure, zero-cheat Grandmaster Catan AI (`tracker.ts`, `scoring.ts`, `trading.ts`, `planner.ts`, `search.ts`, `index.ts`) with exact/Bayesian opponent card counting, strict 7+ VP trade embargo & clever negotiation, snake-draft setup lookahead, exhaustive discard optimization, and multi-step beam search operating strictly on redacted `ClientGameState`.
 - `packages/shared/test/` — `board.test.ts` (10,000-seed board checks), `rules.test.ts` (full rules suite), and `bot.test.ts` (AI strategy & full-game tests).
 
 ### `packages/server/src/` (Node 20 `http` + `ws`)
