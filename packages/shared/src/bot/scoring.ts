@@ -23,6 +23,7 @@ import type {
 } from '../types.js';
 import {
   estimateOpponentHiddenVP,
+  getOpponentMaxPossibleVP,
   getOpponentUrgentNeeds,
   getStealDistribution,
   type CardTrackerState,
@@ -44,11 +45,20 @@ export interface VertexEvalInfo {
 }
 
 const BASE_RESOURCE_WEIGHT: Record<Resource, number> = {
-  grain: 1.18,
-  ore: 1.12,
-  brick: 1.08,
+  grain: 1.24,
+  ore: 1.22,
+  brick: 1.12,
   lumber: 1.06,
-  wool: 0.92,
+  wool: 0.86,
+};
+
+/** Robber denial weights: prioritize opponent City resources (Ore + Grain) over expansion/wool! */
+const ROBBER_RESOURCE_DENIAL_WEIGHT: Record<Resource, number> = {
+  ore: 1.38,
+  grain: 1.34,
+  brick: 0.92,
+  lumber: 0.88,
+  wool: 0.78,
 };
 
 export function getVertexHarbor(board: BoardData, vertexId: string): HarborType | null {
@@ -147,15 +157,19 @@ export function computeOpponentThreat(
   const pubVP = computePublicVPFromClient(state, oppId);
   const estHiddenVP = tracker ? estimateOpponentHiddenVP(tracker, state, oppId) : 0;
   const estTotalVP = pubVP + estHiddenVP;
+  const maxPossibleVP = getOpponentMaxPossibleVP(state, oppId, botId);
   const vpToWin = Math.max(0, targetVP - estTotalVP);
   const profile = computeProductionProfile(state.board, opp.pieces);
 
   let threat =
-    estTotalVP * 3.8 + profile.totalPips * 0.28 + opp.resourceCount * 0.35 + opp.devCardCount * 0.6;
+    estTotalVP * 3.9 + profile.totalPips * 0.28 + opp.resourceCount * 0.35 + opp.devCardCount * 0.6;
+
+  // Critical alert if opponent could literally win on their next turn with hidden VP cards!
+  if (maxPossibleVP >= targetVP) threat += 20;
 
   // Exponential urgency for leaders close to winning (including estimated hidden VP cards!)
-  if (vpToWin <= 1.1) threat += 32;
-  else if (vpToWin <= 2.1) threat += 18;
+  if (vpToWin <= 1.1) threat += 34;
+  else if (vpToWin <= 2.1) threat += 19;
   else if (vpToWin <= 3.1) threat += 8;
 
   // Bonus if opponent is close to Largest Army
@@ -202,30 +216,145 @@ function scoreHarborValue(harbor: HarborType | null, combinedPips: ResourceCount
   return 0.9 + prod * 0.65;
 }
 
-function estimateNearbyExpansionValue(
+function estimateNearbyExpansionStats(
   state: ClientGameState,
-  vertexId: string,
+  vertexIds: readonly string[],
   occupiedVertices: Map<string, unknown>,
-): number {
+): { best: number; second: number; count: number } {
   const board = state.board;
-  let bestNeighbor = 0;
+  const nearScores: number[] = [];
+  const nearSeen = new Set<string>();
 
-  // Check vertices 2 edges away (minimum legal settlement distance)
-  const visited = new Set<string>([vertexId]);
-  const ring1 = board.vertexToVertices[vertexId] ?? [];
-  for (const v1 of ring1) visited.add(v1);
-
-  for (const v1 of ring1) {
-    for (const v2 of board.vertexToVertices[v1] ?? []) {
-      if (visited.has(v2)) continue;
-      visited.add(v2);
-      if (!isDistanceRuleSatisfied(board, occupiedVertices, v2)) continue;
-      const info = getVertexInfo(board, v2);
-      const val = info.totalPips * 0.45 + (info.harbor ? 2.2 : 0) + info.distinctResources.size * 0.5;
-      if (val > bestNeighbor) bestNeighbor = val;
+  for (const vertexId of vertexIds) {
+    const ring1 = board.vertexToVertices[vertexId] ?? [];
+    for (const v1 of ring1) {
+      for (const v2 of board.vertexToVertices[v1] ?? []) {
+        if (v2 === vertexId || nearSeen.has(v2)) continue;
+        nearSeen.add(v2);
+        if (!isDistanceRuleSatisfied(board, occupiedVertices, v2)) continue;
+        const info = getVertexInfo(board, v2);
+        const val = info.totalPips + (info.harbor ? 2.6 : 0) + info.distinctResources.size * 0.6;
+        nearScores.push(val);
+      }
     }
   }
-  return bestNeighbor;
+
+  nearScores.sort((a, b) => b - a);
+  return {
+    best: nearScores[0] ?? 0,
+    second: nearScores[1] ?? 0,
+    count: nearScores.length,
+  };
+}
+
+/**
+ * Computes board-wide resource scarcity multipliers:
+ * resources with fewer total pips on the map are much more valuable to lock up in setup!
+ */
+export function computeBoardScarcityMultipliers(board: BoardData): Record<Resource, number> {
+  const totals = emptyResourceCounts();
+  let sumAll = 0;
+  for (const hId of board.hexOrder) {
+    const h = board.hexes[hId];
+    if (!h.numberToken) continue;
+    const r = TERRAIN_TO_RESOURCE[h.terrain];
+    if (!r) continue;
+    const pips = PIPS_BY_NUMBER[h.numberToken] ?? 0;
+    totals[r] += pips;
+    sumAll += pips;
+  }
+  const avg = Math.max(1, sumAll / 5);
+  const mults = emptyResourceCounts();
+  for (const r of RESOURCES) {
+    const ratio = totals[r] > 0 ? avg / totals[r] : 1.3;
+    mults[r] = Math.max(0.85, Math.min(1.32, 0.72 + 0.28 * ratio));
+  }
+  return mults;
+}
+
+/**
+ * Evaluates a player's entire opening empire (1 or 2 settlements) using proven
+ * tournament opening features:
+ * - Scarcity-weighted pips + resource diversity (`n_res`)
+ * - Matched production pairs: `min(wood, brick)`, `min(wheat, ore)`, `min(sheep, wheat, ore)`
+ * - Matching 2:1 port pips (`port2_pips`) + 3:1 port value
+ * - Expansion corridor quality (`best_open`, `second_open`, `n_open`)
+ * - Round-2 starting hand synergy!
+ */
+export function scoreOpeningEmpire(
+  state: ClientGameState,
+  settlementVertices: readonly string[],
+  occupiedVertices: Map<string, unknown>,
+  round2VertexId?: string | null,
+): number {
+  const board = state.board;
+  const scarcity = computeBoardScarcityMultipliers(board);
+  const pips = emptyResourceCounts();
+  const numbers = new Set<number>();
+  const resources = new Set<Resource>();
+  const ports = new Set<HarborType>();
+  let totalPips = 0;
+
+  for (const vId of settlementVertices) {
+    const info = getVertexInfo(board, vId);
+    for (const r of RESOURCES) {
+      pips[r] += info.pipsByResource[r];
+    }
+    totalPips += info.totalPips;
+    for (const n of info.distinctNumbers) numbers.add(n);
+    for (const r of info.distinctResources) resources.add(r);
+    if (info.harbor) ports.add(info.harbor);
+  }
+
+  let score = 0;
+
+  // 1. Scarcity- and role-weighted pips (Ore & Wheat highest, Sheep lowest)
+  for (const r of RESOURCES) {
+    score += pips[r] * BASE_RESOURCE_WEIGHT[r] * scarcity[r];
+  }
+
+  // 2. Resource diversity (strongest single predictor in opening logistic models!)
+  score += resources.size * 3.1;
+  if (settlementVertices.length >= 2) {
+    if (resources.size === 5) score += 3.8;
+    else if (resources.size === 4) score += 1.9;
+    if (pips.grain === 0) score -= 4.2;
+    if (pips.ore === 0 && pips.brick === 0) score -= 2.5;
+  }
+
+  // 3. Matched synergy engines: min(wood, brick), min(wheat, ore), min(sheep, wheat, ore)
+  const woodBrickPair = Math.min(pips.lumber, pips.brick);
+  const wheatOrePair = Math.min(pips.grain, pips.ore);
+  const devTriple = Math.min(pips.wool, pips.grain, pips.ore);
+  score += woodBrickPair * 0.95 + wheatOrePair * 0.92 + devTriple * 0.45;
+
+  // 4. Number diversity (smooths turn-to-turn income)
+  score += numbers.size * 0.42;
+
+  // 5. Harbor synergy (port2_pips + generic 3:1)
+  for (const h of ports) {
+    score += scoreHarborValue(h, pips, totalPips) * 0.95;
+  }
+
+  // 6. Nearby expansion corridor (best_open, second_open, n_open 2 edges away)
+  const exp = estimateNearbyExpansionStats(state, settlementVertices, occupiedVertices);
+  score += exp.best * 0.24 + exp.second * 0.14 + Math.min(5, exp.count) * 0.45;
+
+  // 7. Round 2 starting-hand synergy
+  if (round2VertexId) {
+    const r2 = getVertexInfo(board, round2VertexId);
+    if (r2.pipsByResource.lumber > 0 && r2.pipsByResource.brick > 0) score += 2.3;
+    if (r2.pipsByResource.ore > 0 && r2.pipsByResource.grain > 0 && r2.pipsByResource.wool > 0) {
+      score += 1.7;
+    }
+    const productiveHexCount = (board.vertexToHexes[round2VertexId] ?? []).filter((hId) => {
+      const h = board.hexes[hId];
+      return h && h.terrain !== 'desert' && h.numberToken !== null;
+    }).length;
+    if (productiveHexCount <= 1) score -= 2.5;
+  }
+
+  return score;
 }
 
 export function scoreSetupSettlementVertex(
@@ -234,93 +363,30 @@ export function scoreSetupSettlementVertex(
   vertexId: string,
   isRound2: boolean,
 ): number {
-  const board = state.board;
-  const info = getVertexInfo(board, vertexId);
   const synthState = clientStateToRuleState(state);
   const occupiedVerts = getAllOccupiedVertices(synthState);
-  const player = state.players[botId];
-  const existingPieces = player?.pieces ?? { settlements: [], cities: [], roads: [] };
-  const existingProfile = computeProductionProfile(board, existingPieces);
+  const nextOccupied = new Map(occupiedVerts);
+  nextOccupied.set(vertexId, { playerId: botId, kind: 'settlement' });
 
-  let score = 0;
+  const existing = state.players[botId]?.pieces.settlements ?? [];
+  const vertices = isRound2 ? [...existing, vertexId] : [vertexId];
 
-  // Weighted pip score
-  for (const r of RESOURCES) {
-    score += info.pipsByResource[r] * BASE_RESOURCE_WEIGHT[r];
-  }
+  let score = scoreOpeningEmpire(
+    state,
+    vertices,
+    nextOccupied,
+    isRound2 ? vertexId : null,
+  );
 
-  // Resource & number diversity on this vertex
-  score += info.distinctResources.size * 1.4;
-  score += info.distinctNumbers.size * 0.7;
-
-  // Penalize touching fewer than 2 productive hexes unless huge pips + port
-  const productiveHexCount = (board.vertexToHexes[vertexId] ?? []).filter((hId) => {
-    const h = board.hexes[hId];
-    return h && h.terrain !== 'desert' && h.numberToken !== null;
-  }).length;
-  if (productiveHexCount <= 1) {
-    score -= 2.5;
-  }
-
+  // Penalize isolated 1-hex coastal spots in Round 1 unless paired with a monster port
   if (!isRound2) {
-    // Round 1: prioritize raw production, diversity, strong Ore/Grain/Brick/Lumber, and nearby expansion
-    score += scoreHarborValue(info.harbor, info.pipsByResource, info.totalPips) * 0.5;
-    score += estimateNearbyExpansionValue(state, vertexId, occupiedVerts) * 0.35;
-
-    // Slight bonus for Brick+Lumber or Ore+Grain natural pairing
-    if (info.pipsByResource.brick > 0 && info.pipsByResource.lumber > 0) score += 1.2;
-    if (info.pipsByResource.ore > 0 && info.pipsByResource.grain > 0) score += 1.4;
-  } else {
-    // Round 2: strongly complement Round 1 settlement + starting hand synergy + harbor synergy
-    const combinedPips = emptyResourceCounts();
-    let combinedTotal = 0;
-    const combinedNumbers = new Set(existingProfile.distinctNumbers);
-    const combinedResources = new Set(existingProfile.distinctResources);
-
-    for (const r of RESOURCES) {
-      combinedPips[r] = existingProfile.pipsByResource[r] + info.pipsByResource[r];
-      combinedTotal += combinedPips[r];
-      if (info.pipsByResource[r] > 0) combinedResources.add(r);
+    const productiveHexCount = (state.board.vertexToHexes[vertexId] ?? []).filter((hId) => {
+      const h = state.board.hexes[hId];
+      return h && h.terrain !== 'desert' && h.numberToken !== null;
+    }).length;
+    if (productiveHexCount <= 1) {
+      score -= 3.2;
     }
-    for (const n of info.distinctNumbers) combinedNumbers.add(n);
-
-    // Huge bonus for covering missing resources
-    for (const r of RESOURCES) {
-      if (existingProfile.pipsByResource[r] === 0 && info.pipsByResource[r] > 0) {
-        score += 3.2 * BASE_RESOURCE_WEIGHT[r];
-      }
-    }
-
-    // Bonus for hitting 4 or 5 distinct resources overall
-    if (combinedResources.size === 5) score += 4.5;
-    else if (combinedResources.size === 4) score += 2.5;
-
-    // Penalty for having zero Grain or zero Ore+Brick+Lumber
-    if (combinedPips.grain === 0) score -= 3.5;
-
-    // Number diversity across both settlements
-    const newNumbers = [...info.distinctNumbers].filter((n) => !existingProfile.distinctNumbers.has(n)).length;
-    score += newNumbers * 0.9;
-
-    // Starting hand synergy (round 2 grants 1 card per adjacent productive hex)
-    const startsWithWood = info.pipsByResource.lumber > 0;
-    const startsWithBrick = info.pipsByResource.brick > 0;
-    const startsWithGrain = info.pipsByResource.grain > 0;
-    const startsWithWool = info.pipsByResource.wool > 0;
-    const startsWithOre = info.pipsByResource.ore > 0;
-    if (startsWithWood && startsWithBrick) score += 2.2; // immediate road!
-    if (startsWithOre && startsWithGrain && startsWithWool) score += 1.6; // immediate dev card!
-
-    // Harbor synergy with combined production (including existing settlement's harbor if any)
-    score += scoreHarborValue(info.harbor, combinedPips, combinedTotal) * 0.9;
-    const existingHarbor = existingPieces.settlements[0]
-      ? getVertexHarbor(board, existingPieces.settlements[0])
-      : null;
-    if (existingHarbor && existingHarbor !== 'generic') {
-      score += info.pipsByResource[existingHarbor] * 0.5;
-    }
-
-    score += estimateNearbyExpansionValue(state, vertexId, occupiedVerts) * 0.3;
   }
 
   return score;
@@ -656,16 +722,18 @@ export function scoreRobberHex(
     if (!occ) continue;
     const mult = occ.kind === 'city' ? 2 : 1;
     if (occ.playerId === botId) {
-      selfPenalty += (24 + pips * 8) * mult;
+      selfPenalty += (26 + pips * 8.5) * mult;
     } else {
       const threat = computeOpponentThreat(state, occ.playerId, botId, tracker);
-      oppImpact += threat * (pips + 0.5) * mult;
+      // City-resource robber targeting (Ore & Grain weighted ~1.35x vs ~0.85x on Wood/Brick/Wool)
+      const denialMult = res ? ROBBER_RESOURCE_DENIAL_WEIGHT[res] : 0.5;
+      oppImpact += threat * (pips + 0.5) * mult * denialMult;
 
       // Belief-aware urgent blocking: huge bonus for blocking the exact resource a rival needs to build!
       if (tracker && res && pips > 0) {
         const oppNeeds = getOpponentUrgentNeeds(tracker, state, occ.playerId);
         if (oppNeeds[res] > 0) {
-          oppImpact += oppNeeds[res] * pips * (2.5 + threat * 0.14) * mult;
+          oppImpact += oppNeeds[res] * pips * (2.8 + threat * 0.16) * mult;
         }
       }
 

@@ -2,6 +2,7 @@ import {
   BUILDING_COSTS,
   getBoardConfig,
   PIECE_LIMITS,
+  PIPS_BY_NUMBER,
   RESOURCES,
 } from '../board/config.js';
 import {
@@ -546,21 +547,25 @@ export function shouldPlayPreRollKnight(state: ClientGameState, botId: string): 
   const hasKnight = self.devCards.some((c) => c.type === 'knight' && c.boughtTurn < state.turnNumber);
   if (!hasKnight) return false;
 
-  const myVP = computeSelfTotalVP(state);
-  const targetVP = state.settings.targetVP;
-
-  // 1) Immediate Largest Army win check!
+  // 1) Immediately claims Largest Army (+2 VP) — strong pre-roll play!
   const wouldTakeArmy =
     state.largestArmyHolder !== botId &&
     self.playedKnights + 1 >= Math.max(3, state.largestArmyCount + 1);
-  if (wouldTakeArmy && myVP + 2 >= targetVP) return true;
+  if (wouldTakeArmy) return true;
 
-  // 2) Robber is currently sitting on one of our productive hexes -> clear it BEFORE rolling!
+  // 2) Robber blocks >= 3 effective pips of our production (city counts 2x!) — clear before rolling!
+  //    (Skip wasting pre-roll knight on tiny 1-2 pip hexes so we preserve 1-dev/turn flexibility)
   const robberHex = state.board.hexes[state.robberHexId];
   if (robberHex && robberHex.numberToken) {
-    const ownedVerts = new Set([...self.pieces.settlements, ...self.pieces.cities]);
-    const touchesUs = (state.board.hexToVertices[state.robberHexId] ?? []).some((v) => ownedVerts.has(v));
-    if (touchesUs) return true;
+    const pips = PIPS_BY_NUMBER[robberHex.numberToken] ?? 0;
+    const mySetts = new Set(self.pieces.settlements);
+    const myCities = new Set(self.pieces.cities);
+    let blockedPips = 0;
+    for (const v of state.board.hexToVertices[state.robberHexId] ?? []) {
+      if (myCities.has(v)) blockedPips += pips * 2;
+      else if (mySetts.has(v)) blockedPips += pips;
+    }
+    if (blockedPips >= 3) return true;
   }
 
   return false;

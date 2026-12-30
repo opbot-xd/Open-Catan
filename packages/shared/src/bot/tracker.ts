@@ -7,6 +7,7 @@ import {
 import { emptyResourceCounts } from '../rules/stateFactory.js';
 import type {
   ClientGameState,
+  DevCardType,
   GameEvent,
   Resource,
   ResourceCounts,
@@ -624,6 +625,60 @@ export function estimateOpponentHiddenVP(
   }
 
   return Math.min(5, expectedVP);
+}
+
+/**
+ * Computes the EXACT counts of each dev card type still unseen by `botId`
+ * (remaining in devDeck + held face-down by opponents), using 100% public info:
+ * totalDeckComposition - selfHeld - selfPlayed - sum(opponentsPlayed).
+ */
+export function getUnseenDevCounts(
+  state: ClientGameState,
+  botId: string,
+): Record<DevCardType, number> {
+  const comp = getBoardConfig(state.settings.boardSize).devDeckComposition;
+  const counts: Record<DevCardType, number> = {
+    knight: comp.knight,
+    vp: comp.vp,
+    roadBuilding: comp.roadBuilding,
+    yearOfPlenty: comp.yearOfPlenty,
+    monopoly: comp.monopoly,
+  };
+
+  // Subtract bot's own held dev cards
+  if (state.self && state.self.id === botId) {
+    for (const c of state.self.devCards) {
+      counts[c.type] = Math.max(0, counts[c.type] - 1);
+    }
+  }
+
+  // Subtract ALL publicly played non-VP dev cards across all players
+  for (const p of Object.values(state.players)) {
+    counts.knight = Math.max(0, counts.knight - (p.playedDevCards?.knight ?? p.playedKnights ?? 0));
+    counts.roadBuilding = Math.max(0, counts.roadBuilding - (p.playedDevCards?.roadBuilding ?? 0));
+    counts.yearOfPlenty = Math.max(0, counts.yearOfPlenty - (p.playedDevCards?.yearOfPlenty ?? 0));
+    counts.monopoly = Math.max(0, counts.monopoly - (p.playedDevCards?.monopoly ?? 0));
+  }
+
+  return counts;
+}
+
+/**
+ * Computes the exact upper bound on an opponent's possible VP right now,
+ * accounting for how many VP cards could still exist in the unseen pile.
+ */
+export function getOpponentMaxPossibleVP(
+  state: ClientGameState,
+  oppId: string,
+  botId: string,
+): number {
+  const opp = state.players[oppId];
+  if (!opp) return 0;
+  let pubVP = opp.pieces.settlements.length + opp.pieces.cities.length * 2;
+  if (state.longestRoadHolder === oppId) pubVP += 2;
+  if (state.largestArmyHolder === oppId) pubVP += 2;
+  const unseenVPs = getUnseenDevCounts(state, botId).vp;
+  return pubVP + Math.min(opp.devCardCount, unseenVPs);
 }
 
 /**

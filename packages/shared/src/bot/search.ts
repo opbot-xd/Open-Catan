@@ -3,11 +3,13 @@ import {
   PIECE_LIMITS,
   PIPS_BY_NUMBER,
   RESOURCES,
+  TERRAIN_TO_RESOURCE,
 } from '../board/config.js';
 import { computePlayerLongestRoad, updateLongestRoad } from '../rules/longestRoad.js';
 import {
   clientStateToRuleState,
   computeTotalVP,
+  getAllOccupiedEdges,
   getAllOccupiedVertices,
   getLegalCityVertices,
   getLegalRoadEdges,
@@ -34,6 +36,7 @@ import {
   getVertexHarbor,
   scoreCityVertex,
   scoreMidgameSettlementVertex,
+  scoreOpeningEmpire,
   scoreRoadEdge,
   scoreRobberHex,
   scoreSetupSettlementVertex,
@@ -42,6 +45,7 @@ import {
   estimateOpponentHiddenVP,
   getExpectedOpponentResource,
   getStealDistribution,
+  getUnseenDevCounts,
   type CardTrackerState,
 } from './tracker.js';
 
@@ -52,8 +56,20 @@ interface SimSearchNode {
   boughtResources: Set<Resource>;
   bonusEV: number;
   usesExpensiveMaritime: boolean;
+  builtSomething: boolean;
+  paidRoadWhenSpotOpen: boolean;
+  builtSettlement: boolean;
+  claimedLongestRoad: boolean;
   score: number;
 }
+
+const CITY_DENIAL_WEIGHT: Record<Resource, number> = {
+  ore: 1.35,
+  grain: 1.32,
+  brick: 0.9,
+  lumber: 0.88,
+  wool: 0.8,
+};
 
 /**
  * Ultra-fast state cloner for internal AI search that shares the immutable `board`
@@ -109,7 +125,11 @@ function fastSyncAwardsAndWin(sim: GameState, botId: string, checkLongestRoad: b
   }
 }
 
-function gameStateToClientView(sim: GameState, botId: string, basePlayers?: ClientGameState['players']): ClientGameState {
+function gameStateToClientView(
+  sim: GameState,
+  botId: string,
+  basePlayers?: ClientGameState['players'],
+): ClientGameState {
   const self = sim.players[botId] ?? null;
   const players: ClientGameState['players'] = {};
   for (const [id, p] of Object.entries(sim.players)) {
@@ -168,9 +188,138 @@ function gameStateToClientView(sim: GameState, botId: string, basePlayers?: Clie
 }
 
 /**
+ * Computes exact reachability-0, reachability-1, and reachability-2 settlement expansion scores.
+ */
+function computeReachabilityScores(
+  sim: GameState,
+  botId: string,
+): { reach0: number; reach1: number; reach2: number; openCount0: number } {
+  const self = sim.players[botId];
+  if (!self || self.pieces.settlements.length >= PIECE_LIMITS.settlements) {
+    return { reach0: 0, reach1: 0, reach2: 0, openCount0: 0 };
+  }
+
+  const occupiedVerts = getAllOccupiedVertices(sim);
+  const occupiedEdges = getAllOccupiedEdges(sim);
+
+  const vertexQuickVal = (vId: string): number => {
+    let pips = 0;
+    const seenRes = new Set<Resource>();
+    for (const hId of sim.board.vertexToHexes[vId] ?? []) {
+      const hex = sim.board.hexes[hId];
+      if (!hex?.numberToken) continue;
+      const r = TERRAIN_TO_RESOURCE[hex.terrain];
+      if (!r) continue;
+      pips += PIPS_BY_NUMBER[hex.numberToken] ?? 0;
+      seenRes.add(r);
+    }
+    return pips + seenRes.size * 0.9 + (getVertexHarbor(sim.board, vId) ? 2.4 : 0);
+  };
+
+  // Level 0: vertices touching our roads (not yet built on)
+  const level0 = new Set<string>([...self.pieces.settlements, ...self.pieces.cities]);
+  for (const eId of self.pieces.roads) {
+    const [v1, v2] = sim.board.edgeToVertices[eId];
+    level0.add(v1);
+    level0.add(v2);
+  }
+
+  let reach0 = 0;
+  let openCount0 = 0;
+  for (const v of level0) {
+    if (isDistanceRuleSatisfied(sim.board, occupiedVerts, v)) {
+      openCount0++;
+      const qv = vertexQuickVal(v);
+      if (qv > reach0) reach0 = qv;
+    }
+  }
+
+  const expandOneHop = (frontier: Set<string>, seen: Set<string>): { next: Set<string>; best: number } => {
+    const next = new Set<string>();
+    let best = 0;
+    for (const v of frontier) {
+      const occ = occupiedVerts.get(v);
+      if (occ && occ.playerId !== botId) continue;
+      for (const eId of sim.board.vertexToEdges[v] ?? []) {
+        const eOwner = occupiedEdges.get(eId);
+        if (eOwner && eOwner !== botId) continue;
+        const [v1, v2] = sim.board.edgeToVertices[eId];
+        const m = v1 === v ? v2 : v1;
+        if (seen.has(m)) continue;
+        const mOcc = occupiedVerts.get(m);
+        if (mOcc && mOcc.playerId !== botId) continue;
+        next.add(m);
+        if (isDistanceRuleSatisfied(sim.board, occupiedVerts, m)) {
+          const qv = vertexQuickVal(m);
+          if (qv > best) best = qv;
+        }
+      }
+    }
+    for (const m of next) seen.add(m);
+    return { next, best };
+  };
+
+  const seen = new Set(level0);
+  const hop1 = expandOneHop(level0, seen);
+  const hop2 = expandOneHop(hop1.next, seen);
+
+  return { reach0, reach1: hop1.best, reach2: hop2.best, openCount0 };
+}
+
+/**
+ * Exact expected value of buying a Dev Card right now using exact unseen deck composition
+ * (no cheating: derived purely from public played dev cards + bot's own held dev cards!).
+ */
+function computeExactDevCardDrawEV(
+  sim: GameState,
+  clientView: ClientGameState,
+  botId: string,
+): number {
+  const unseen = getUnseenDevCounts(clientView, botId);
+  const total =
+    unseen.knight + unseen.vp + unseen.roadBuilding + unseen.yearOfPlenty + unseen.monopoly;
+  if (total <= 0) return 10.0;
+
+  const self = sim.players[botId];
+  const totalVP = computeTotalVP(sim, botId);
+  const targetVP = sim.settings.targetVP;
+  const vpToWin = targetVP - totalVP;
+
+  // VP card value spikes massively when close to winning!
+  const vpVal = vpToWin <= 1 ? 68.0 : vpToWin <= 2 ? 44.0 : 34.0;
+
+  // Knight value surges when racing for Largest Army (+2 VP!)
+  const knightsOwnedOrPlayed =
+    self.playedKnights + self.devCards.filter((c) => c.type === 'knight').length;
+  const armyTarget = Math.max(3, sim.largestArmyCount + 1);
+  const racingArmy = sim.largestArmyHolder !== botId && knightsOwnedOrPlayed + 1 >= armyTarget;
+  const knightVal = racingArmy ? 22.0 : 12.5;
+
+  const rbVal = self.pieces.roads.length <= PIECE_LIMITS.roads - 2 ? 14.5 : 6.0;
+  const yopVal = 15.0;
+  const monoVal = 16.5;
+
+  const ev =
+    (unseen.vp * vpVal +
+      unseen.knight * knightVal +
+      unseen.roadBuilding * rbVal +
+      unseen.yearOfPlenty * yopVal +
+      unseen.monopoly * monoVal) /
+    total;
+
+  return ev;
+}
+
+/**
  * Comprehensive Grandmaster state evaluator for `botId`.
- * Evaluates VP trajectory, 36-dice production engine, harbor leverage,
- * Longest Road / Largest Army races, expansion tempo, hand synergy, and exact 7-roll discard risk.
+ * Combines tournament-proven features:
+ * - Immediate Victory & non-linear endgame VP curve
+ * - Effective production (unblocked) + variety + matched pairs + harbor leverage
+ * - Reachability-0 / 1 / 2 expansion corridors (disabled when at 5-settlement limit)
+ * - City-Guard & hand-to-build synergy + exact 7-roll discard risk
+ * - Longest Road / Largest Army race & defensive margin
+ * - Dev-owned accounting (rewards buying without taxing playing!)
+ * - Leading-opponent city-resource denial & hidden-VP threat awareness
  */
 export function evaluateFullBoardState(
   sim: GameState,
@@ -192,23 +341,26 @@ export function evaluateFullBoardState(
   let score = 0;
 
   // 2. Victory Points with non-linear endgame urgency
-  score += totalVP * 32;
+  score += totalVP * 34;
   const vpToWin = targetVP - totalVP;
-  if (vpToWin <= 1) score += 30;
-  else if (vpToWin <= 2) score += 14;
-  else if (vpToWin <= 3) score += 5;
+  if (vpToWin <= 1) score += 32;
+  else if (vpToWin <= 2) score += 15;
+  else if (vpToWin <= 3) score += 5.5;
 
-  // 3. Production Engine (unblocked pip yield + resource balance + harbor multiplier)
+  // 3. Production Engine (unblocked pip yield + matched engines + harbor multiplier)
   const profile = computeProductionProfile(sim.board, self.pieces, sim.robberHexId);
+  const atSettlementCap = self.pieces.settlements.length >= PIECE_LIMITS.settlements;
   const lateGame =
-    totalVP >= targetVP - 4 || self.pieces.settlements.length + self.pieces.cities.length >= 4;
+    atSettlementCap ||
+    totalVP >= targetVP - 4 ||
+    self.pieces.settlements.length + self.pieces.cities.length >= 4;
 
   const resWeights: Record<Resource, number> = {
-    grain: lateGame ? 1.48 : 1.24,
-    ore: lateGame ? 1.55 : 1.15,
-    brick: lateGame ? 0.85 : 1.16,
-    lumber: lateGame ? 0.85 : 1.16,
-    wool: lateGame ? 0.96 : 0.94,
+    grain: lateGame ? 1.54 : 1.26,
+    ore: lateGame ? 1.62 : 1.18,
+    brick: atSettlementCap ? 0.65 : lateGame ? 0.85 : 1.16,
+    lumber: atSettlementCap ? 0.65 : lateGame ? 0.85 : 1.16,
+    wool: lateGame ? 0.98 : 0.9,
   };
 
   for (const r of RESOURCES) {
@@ -216,93 +368,82 @@ export function evaluateFullBoardState(
     score += Math.min(p, 10) * 2.55 * resWeights[r] + Math.max(0, p - 10) * 1.35 * resWeights[r];
   }
 
-  score += profile.distinctResources.size * 4.2;
+  score += profile.distinctResources.size * 4.4;
   score += profile.distinctNumbers.size * 1.15;
 
-  if (profile.pipsByResource.grain === 0) score -= 6.0;
-  if (profile.pipsByResource.ore === 0 && lateGame) score -= 4.5;
+  // Matched synergy engines (wheat+ore city engine, wood+brick expansion engine)
+  score += Math.min(profile.pipsByResource.grain, profile.pipsByResource.ore) * (lateGame ? 1.1 : 0.65);
+  if (!atSettlementCap) {
+    score += Math.min(profile.pipsByResource.lumber, profile.pipsByResource.brick) * 0.6;
+  }
+
+  if (profile.pipsByResource.grain === 0) score -= 6.5;
+  if (profile.pipsByResource.ore === 0 && lateGame) score -= 5.0;
   if (
+    !atSettlementCap &&
     (profile.pipsByResource.brick === 0 || profile.pipsByResource.lumber === 0) &&
     self.pieces.settlements.length < 3
   ) {
     score -= 2.5;
   }
 
-  // Harbor liquidity bonus
+  // Harbor liquidity bonus (matching 2:1 port pips + 3:1 port)
   const rates = getMaritimeRates(sim, botId);
   let hasGeneric = false;
   for (const r of RESOURCES) {
     if (rates[r] === 2) {
-      score += 2.2 + profile.pipsByResource[r] * 1.15;
+      score += 2.5 + profile.pipsByResource[r] * 1.25;
     } else if (rates[r] === 3) {
       hasGeneric = true;
     }
   }
   if (hasGeneric) {
-    score += 2.5 + Math.min(7.5, profile.totalPips * 0.24);
+    score += 2.8 + Math.min(8.0, profile.totalPips * 0.25);
   }
 
-  // 4. Longest Road & Largest Army race dynamics
+  // 4. Longest Road & Largest Army race dynamics + defensive margin
   const myRoadLen = computePlayerLongestRoad(sim.board, sim.players, botId);
-  score += myRoadLen * 1.35;
+  let bestOppRoad = 0;
+  for (const oId of sim.turnOrder) {
+    if (oId === botId) continue;
+    const oLen = computePlayerLongestRoad(sim.board, sim.players, oId);
+    if (oLen > bestOppRoad) bestOppRoad = oLen;
+  }
+
+  score += myRoadLen * (atSettlementCap ? 1.75 : 1.2);
   if (sim.longestRoadHolder === botId) {
-    let bestOppRoad = 0;
-    for (const oId of sim.turnOrder) {
-      if (oId === botId) continue;
-      const oLen = computePlayerLongestRoad(sim.board, sim.players, oId);
-      if (oLen > bestOppRoad) bestOppRoad = oLen;
-    }
-    const margin = myRoadLen - bestOppRoad;
-    score += Math.min(3, margin) * 2.2;
+    // Keep up to a 2-road defensive cushion over the closest rival
+    const margin = Math.max(0, myRoadLen - bestOppRoad);
+    score += Math.min(2, margin) * 3.8;
   } else if (myRoadLen >= 4) {
     const needed = Math.max(5, sim.longestRoadLength + 1) - myRoadLen;
-    if (needed === 1) score += 7.5;
-    else if (needed === 2) score += 3.5;
+    if (needed === 1) score += 8.5;
+    else if (needed === 2) score += 4.0;
   }
 
-  score += self.playedKnights * 2.4;
+  // Largest Army race
+  const heldKnights = self.devCards.filter((c) => c.type === 'knight').length;
+  score += self.playedKnights * 2.8;
   if (sim.largestArmyHolder !== botId) {
     const knightsNeeded = Math.max(3, sim.largestArmyCount + 1) - self.playedKnights;
-    const heldKnights = self.devCards.filter((c) => c.type === 'knight').length;
-    if (knightsNeeded === 1 && heldKnights >= 1) score += 9.0;
-    else if (knightsNeeded === 2 && heldKnights >= 2) score += 4.5;
+    if (knightsNeeded === 1 && heldKnights >= 1) score += 10.5;
+    else if (knightsNeeded === 2 && heldKnights >= 2) score += 5.0;
+    else if (knightsNeeded === 1) score += 4.5;
   }
 
-  // 5. Expansion Readiness (live high-value legal settlement spots)
-  const legalSets = getLegalSettlementVertices(sim, botId, false);
+  // 5. Expansion Reachability (0 / 1 / 2 roads away; skipped once at 5-settlement cap!)
   const clientView = gameStateToClientView(sim, botId, options?.originalState?.players);
-  if (legalSets.length > 0 && self.pieces.settlements.length < PIECE_LIMITS.settlements) {
-    let bestSpot = 0;
-    for (const v of legalSets) {
-      const s = scoreMidgameSettlementVertex(clientView, botId, v);
-      if (s > bestSpot) bestSpot = s;
-    }
-    score += Math.min(14, bestSpot * 0.65) + Math.min(2, legalSets.length) * 1.4;
-  } else if (self.pieces.settlements.length < PIECE_LIMITS.settlements) {
-    const occupiedVerts = getAllOccupiedVertices(sim);
-    let bestNearby = 0;
-    const myVerts = new Set<string>([...self.pieces.settlements, ...self.pieces.cities]);
-    for (const eId of self.pieces.roads) {
-      const [v1, v2] = sim.board.edgeToVertices[eId];
-      myVerts.add(v1);
-      myVerts.add(v2);
-    }
-    for (const v of myVerts) {
-      for (const adj of sim.board.vertexToVertices[v] ?? []) {
-        if (!isDistanceRuleSatisfied(sim.board, occupiedVerts, adj)) continue;
-        let pips = 0;
-        for (const hId of sim.board.vertexToHexes[adj] ?? []) {
-          const hex = sim.board.hexes[hId];
-          if (hex?.numberToken) pips += PIPS_BY_NUMBER[hex.numberToken] ?? 0;
-        }
-        const harborBonus = getVertexHarbor(sim.board, adj) ? 3 : 0;
-        bestNearby = Math.max(bestNearby, pips + harborBonus);
-      }
-    }
-    score += bestNearby * 0.35;
+  const legalSets = getLegalSettlementVertices(sim, botId, false);
+  if (!atSettlementCap) {
+    const reach = computeReachabilityScores(sim, botId);
+    score +=
+      reach.reach0 * 0.62 +
+      Math.min(2, reach.openCount0) * 1.5 +
+      reach.reach1 * 0.34 +
+      reach.reach2 * 0.14;
   }
 
-  // 6. Remaining Hand Valuation + Build Synergy
+  // 6. Remaining Hand Valuation + City-Guard + Build Synergy
   const hand = self.resources;
   const handSize = sumResources(hand);
   const dynamicNeeds = getResourceNeedWeights(clientView, botId);
@@ -310,22 +451,23 @@ export function evaluateFullBoardState(
   for (const r of RESOURCES) {
     const cnt = hand[r];
     if (cnt <= 0) continue;
-    const eff = rates[r] === 2 ? cnt * 1.12 : Math.min(cnt, 3) + Math.max(0, cnt - 3) * 0.65;
+    const eff = rates[r] === 2 ? cnt * 1.15 : Math.min(cnt, 3) + Math.max(0, cnt - 3) * 0.62;
     score += eff * dynamicNeeds[r] * 1.85;
   }
 
+  // City-Guard: strongly preserve hands that are 0 or 1 card away from a City!
   const legalCities = getLegalCityVertices(sim, botId);
   if (legalCities.length > 0) {
     const missCity = getNeededResourcesForCost(hand, BUILDING_COSTS.city).length;
-    if (missCity === 0) score += 11.5;
-    else if (missCity === 1) score += 5.5;
-    else if (missCity === 2) score += 2.0;
+    if (missCity === 0) score += 13.5;
+    else if (missCity === 1) score += 6.8;
+    else if (missCity === 2) score += 2.2;
   }
-  if (legalSets.length > 0) {
+  if (!atSettlementCap && legalSets.length > 0) {
     const missSet = getNeededResourcesForCost(hand, BUILDING_COSTS.settlement).length;
-    if (missSet === 0) score += 9.5;
-    else if (missSet === 1) score += 4.5;
-    else if (missSet === 2) score += 1.6;
+    if (missSet === 0) score += 10.5;
+    else if (missSet === 1) score += 5.0;
+    else if (missSet === 2) score += 1.8;
   }
   if (sim.devDeck.length > 0) {
     const missDev = getNeededResourcesForCost(hand, BUILDING_COSTS.devCard).length;
@@ -338,31 +480,60 @@ export function evaluateFullBoardState(
     const otherTurns = Math.max(1, sim.turnOrder.length - 1);
     const probSeven = 1 - Math.pow(5 / 6, otherTurns);
     const expectedCardsLost = probSeven * Math.floor(handSize / 2);
-    score -= expectedCardsLost * 5.2;
+    score -= expectedCardsLost * 5.6;
   }
 
-  // 8. Unplayed Dev Cards Strategic Value
-  for (const dc of self.devCards) {
-    if (dc.type === 'vp') continue;
-    const playableNow = dc.boughtTurn < sim.turnNumber;
-    const readyMult = playableNow ? 1.0 : 0.85;
-    if (dc.type === 'knight') score += 5.0 * readyMult;
-    else if (dc.type === 'roadBuilding') score += 6.2 * readyMult;
-    else if (dc.type === 'yearOfPlenty') score += 7.2 * readyMult;
-    else if (dc.type === 'monopoly') score += 8.4 * readyMult;
+  // 8. Dev-Owned Accounting (rewards buying without taxing playing useful Knights/Progress cards!)
+  const totalPlayedNonVP =
+    (self.playedDevCards?.knight ?? self.playedKnights) +
+    (self.playedDevCards?.roadBuilding ?? 0) +
+    (self.playedDevCards?.yearOfPlenty ?? 0) +
+    (self.playedDevCards?.monopoly ?? 0);
+  const heldNonVP = self.devCards.filter((c) => c.type !== 'vp');
+  score += (totalPlayedNonVP + heldNonVP.length) * 3.8;
+
+  // Modest option-value for holding unplayed tactical cards until they unlock real value
+  for (const dc of heldNonVP) {
+    const readyMult = dc.boughtTurn < sim.turnNumber ? 1.0 : 0.85;
+    if (dc.type === 'knight') score += 2.4 * readyMult;
+    else if (dc.type === 'roadBuilding') score += 3.6 * readyMult;
+    else if (dc.type === 'yearOfPlenty') score += 4.6 * readyMult;
+    else if (dc.type === 'monopoly') score += 5.8 * readyMult;
   }
 
-  // 9. Opponent Disruption Bonus (breaking opponent Longest Road)
+  // 9. Opponent Disruption Bonus (breaking opponent Longest Road + suppressing leader city production!)
   if (
     options?.originalState?.longestRoadHolder &&
     options.originalState.longestRoadHolder !== botId
   ) {
     if (sim.longestRoadHolder !== options.originalState.longestRoadHolder) {
-      score += 26;
+      score += 28;
     }
   }
 
-  // 10. Leader Pressure Check
+  let topOppThreat = -1e9;
+  let topOppId: string | null = null;
+  for (const oId of sim.turnOrder) {
+    if (oId === botId) continue;
+    const t = computeOpponentThreat(clientView, oId, botId, tracker);
+    if (t > topOppThreat) {
+      topOppThreat = t;
+      topOppId = oId;
+    }
+  }
+  if (topOppId) {
+    const oppPieces = sim.players[topOppId]?.pieces;
+    if (oppPieces) {
+      const oppProd = computeProductionProfile(sim.board, oppPieces, sim.robberHexId);
+      let weightedOppProd = 0;
+      for (const r of RESOURCES) {
+        weightedOppProd += oppProd.pipsByResource[r] * CITY_DENIAL_WEIGHT[r];
+      }
+      // Penalizes leaving the leading opponent's high-pip Ore/Grain hexes unblocked
+      score -= weightedOppProd * 0.45;
+    }
+  }
+
   if (tracker) {
     for (const oId of sim.turnOrder) {
       if (oId === botId) continue;
@@ -415,9 +586,11 @@ function cloneClientPiecesOnly(state: ClientGameState): ClientGameState {
 }
 
 /**
- * Setup Round 1 Snake-Draft Lookahead & Round 2 Joint Settlement+Road Search.
- * Simulates opponents' top picks through the snake draft to choose the opening
- * settlement that produces the strongest combined 2-settlement empire!
+ * Counter-Opening Snake-Draft Lookahead!
+ * In Round 1, simulates intervening opponent picks through the snake draft and evaluates
+ * `myEmpire - 0.25 * strongestOpponentEmpire` so we both build the best 2-settlement
+ * synergy engine AND deny rivals monster openings.
+ * In Round 2, jointly scores combined empire + best setup road direction + opponent denial.
  */
 export function searchBestSetupSettlement(state: ClientGameState, botId: string): string | null {
   const synth = clientStateToRuleState(state);
@@ -447,7 +620,7 @@ export function searchBestSetupSettlement(state: ClientGameState, botId: string)
     return bestV;
   }
 
-  // Round 1 Snake-Draft Lookahead!
+  // Round 1 Counter-Opening Snake-Draft Lookahead
   const rankedCandidates = legal
     .map((v) => ({ v, base: scoreSetupSettlementVertex(state, botId, v, false) }))
     .sort((a, b) => b.base - a.base)
@@ -491,14 +664,29 @@ export function searchBestSetupSettlement(state: ClientGameState, botId: string)
 
     const myR2Synth = clientStateToRuleState(simState);
     const myR2Legal = getLegalSettlementVertices(myR2Synth, botId, true);
-    let bestR2 = 0;
+    let bestR2Score = 0;
+    let bestR2Vertex: string | null = null;
     for (const v2 of myR2Legal) {
       const s2 = scoreSetupSettlementVertex(simState, botId, v2, true);
-      if (s2 > bestR2) bestR2 = s2;
+      if (s2 > bestR2Score) {
+        bestR2Score = s2;
+        bestR2Vertex = v2;
+      }
     }
 
-    // Weight Round 1 strength strongly while rewarding Round 2 synergy & scarcity anticipation
-    const combined = cand.base * 1.0 + bestR2 * 0.48;
+    // Counter-opening evaluation: how strong is the strongest rival's opening?
+    const occAfter = getAllOccupiedVertices(myR2Synth);
+    if (bestR2Vertex) occAfter.set(bestR2Vertex, { playerId: botId, kind: 'settlement' });
+    let maxOppEmpire = 0;
+    for (const oId of state.turnOrder) {
+      if (oId === botId) continue;
+      const oSetts = simState.players[oId]?.pieces.settlements ?? [];
+      if (oSetts.length === 0) continue;
+      const oScore = scoreOpeningEmpire(simState, oSetts, occAfter, oSetts[1] ?? null);
+      if (oScore > maxOppEmpire) maxOppEmpire = oScore;
+    }
+
+    const combined = cand.base * 0.95 + bestR2Score * 0.52 - maxOppEmpire * 0.16;
     if (combined > bestCombined) {
       bestCombined = combined;
       bestV1 = cand.v;
@@ -521,7 +709,6 @@ export function searchBestDiscard(
   const self = state.self;
   if (!self || requiredCount <= 0) return {};
 
-  // Snapshot original hand before cloning so we never mutate `state.self.resources`!
   const origHand: ResourceCounts = { ...self.resources };
   const maxCounts = RESOURCES.map((r) => origHand[r]);
   const suffixCap = [0, 0, 0, 0, 0, 0];
@@ -601,7 +788,10 @@ export function searchBestRoadBuildingEdge(
     sim1.roadBuildingRemaining = Math.max(0, remaining - 1);
     fastSyncAwardsAndWin(sim1, botId, true);
 
-    if (sim1.roadBuildingRemaining <= 0 || sim1.players[botId].pieces.roads.length >= PIECE_LIMITS.roads) {
+    if (
+      sim1.roadBuildingRemaining <= 0 ||
+      sim1.players[botId].pieces.roads.length >= PIECE_LIMITS.roads
+    ) {
       const val = evaluateFullBoardState(sim1, botId, tracker, { originalState: state });
       if (val > bestVal) {
         bestVal = val;
@@ -664,7 +854,7 @@ function estimateMonopolyHaul(
     expectedCards += est;
     if (est > 0.25) {
       const threat = computeOpponentThreat(clientView, oId, botId, tracker);
-      leaderDamage += est * Math.min(2.5, threat * 0.06);
+      leaderDamage += est * Math.min(2.8, threat * 0.065);
     }
   }
   if (!tracker) {
@@ -680,8 +870,11 @@ function estimateMonopolyHaul(
 
 /**
  * Multi-Step Beam / Branch-and-Bound Turn Planner for `main` and `sbp`.
- * Explores full multi-action turn combos (Trades + Builds + Dev Cards + Longest Road / Largest Army)
- * using zero-board-clone simulation for blazing speed (<2ms per decision!).
+ * Includes:
+ * - Multi-step Trade Chains (`Trade -> Trade -> City/Settlement`) & `Road -> Settlement` combos
+ * - Exact Unseen Dev-Deck EV for `buyDevCard`
+ * - Road-Saving Discipline (penalizes paid roads when a settlement spot is already open!)
+ * - No-Aimless-Bank-Trade Gate (bank trades must unlock a build OR trim >7 cards!)
  */
 export function searchBestTurnPlan(
   state: ClientGameState,
@@ -694,13 +887,21 @@ export function searchBestTurnPlan(
   const rootSim = fastCloneSim(clientStateToRuleState(state), botId);
   const rootEval = evaluateFullBoardState(rootSim, botId, tracker, { originalState: state });
 
+  const rootSelf = rootSim.players[botId];
+  const rootHandSize = rootSelf ? sumResources(rootSelf.resources) : 0;
+  const rootHasOpenSetSpot =
+    rootSelf !== undefined &&
+    rootSelf.pieces.settlements.length < PIECE_LIMITS.settlements &&
+    getLegalSettlementVertices(rootSim, botId, false).length > 0;
+  const rootHeldLR = rootSim.longestRoadHolder === botId;
+
   let bestScore = rootEval;
   let bestAction: GameAction = fallbackEnd;
   let bestUsesExpensiveMaritime = false;
 
-  const MAX_DEPTH = 4;
-  const BEAM_WIDTH = 9;
-  const MAX_NODES = 200;
+  const MAX_DEPTH = 5;
+  const BEAM_WIDTH = 10;
+  const MAX_NODES = 240;
   let nodesEvaluated = 1;
 
   let frontier: SimSearchNode[] = [
@@ -711,13 +912,17 @@ export function searchBestTurnPlan(
       boughtResources: new Set(boughtThisTurn),
       bonusEV: 0,
       usesExpensiveMaritime: false,
+      builtSomething: false,
+      paidRoadWhenSpotOpen: false,
+      builtSettlement: false,
+      claimedLongestRoad: false,
       score: rootEval,
     },
   ];
 
   const seenFingerprints = new Set<string>();
 
-  const fingerprint = (sim: GameState, bonusEV: number): string => {
+  const fingerprint = (sim: GameState, bonusEV: number, builtSomething: boolean): string => {
     const p = sim.players[botId];
     return [
       p.resources.lumber,
@@ -732,6 +937,7 @@ export function searchBestTurnPlan(
       p.devCards.length,
       sim.longestRoadHolder ?? '',
       sim.largestArmyHolder ?? '',
+      builtSomething ? 1 : 0,
       Math.round(bonusEV),
     ].join('|');
   };
@@ -752,30 +958,59 @@ export function searchBestTurnPlan(
       const pushChild = (
         nextSim: GameState,
         action: GameAction,
-        boughtAdd: Resource | null,
-        addedEV: number,
-        expensiveMaritime: boolean,
+        opts: {
+          boughtAdd?: Resource | null;
+          addedEV?: number;
+          expensiveMaritime?: boolean;
+          isBuildOrDev?: boolean;
+          isPaidRoad?: boolean;
+          isSettlement?: boolean;
+        } = {},
       ) => {
         if (nodesEvaluated >= MAX_NODES) return;
-        const totalBonus = node.bonusEV + addedEV;
-        const fp = fingerprint(nextSim, totalBonus);
+        const totalBonus = node.bonusEV + (opts.addedEV ?? 0);
+        const builtSomething = node.builtSomething || Boolean(opts.isBuildOrDev);
+        const fp = fingerprint(nextSim, totalBonus, builtSomething);
         if (seenFingerprints.has(fp)) return;
         seenFingerprints.add(fp);
 
         nodesEvaluated++;
         const firstAct = node.firstAction ?? action;
-        const usesExp = node.usesExpensiveMaritime || expensiveMaritime;
-        const val =
+        const usesExp = node.usesExpensiveMaritime || Boolean(opts.expensiveMaritime);
+        const builtSettlement = node.builtSettlement || Boolean(opts.isSettlement);
+        const claimedLR =
+          node.claimedLongestRoad || (!rootHeldLR && nextSim.longestRoadHolder === botId);
+        const paidRoadWhenOpen =
+          node.paidRoadWhenSpotOpen || (Boolean(opts.isPaidRoad) && rootHasOpenSetSpot);
+
+        let val =
           evaluateFullBoardState(nextSim, botId, tracker, { originalState: state }) + totalBonus;
 
-        if (val > bestScore + 0.05) {
+        // Road-Saving Discipline: don't burn Wood+Brick on paid roads when we ALREADY have
+        // an open settlement spot unless it claims LR, builds a settlement this turn, or trims >7 cards!
+        if (
+          paidRoadWhenOpen &&
+          !builtSettlement &&
+          !claimedLR &&
+          rootHandSize <= 7 &&
+          val < 90_000
+        ) {
+          val -= 11.5;
+        }
+
+        // No-Aimless-Bank-Trade Gate: a pure bank trade with no build afterward is only valid
+        // as a terminal choice if we're trimming an >7-card hand (still kept in frontier for trade chains!)
+        const isAimlessBankTradeOnly =
+          firstAct.type === 'maritimeTrade' && !builtSomething && rootHandSize <= 7;
+
+        if (!isAimlessBankTradeOnly && val > bestScore + 0.05) {
           bestScore = val;
           bestAction = firstAct;
           bestUsesExpensiveMaritime = usesExp;
         }
 
         const nextBought = new Set(node.boughtResources);
-        if (boughtAdd) nextBought.add(boughtAdd);
+        if (opts.boughtAdd) nextBought.add(opts.boughtAdd);
 
         nextFrontier.push({
           simState: nextSim,
@@ -784,6 +1019,10 @@ export function searchBestTurnPlan(
           boughtResources: nextBought,
           bonusEV: totalBonus,
           usesExpensiveMaritime: usesExp,
+          builtSomething,
+          paidRoadWhenSpotOpen: paidRoadWhenOpen,
+          builtSettlement,
+          claimedLongestRoad: claimedLR,
           score: val,
         });
       };
@@ -803,7 +1042,7 @@ export function searchBestTurnPlan(
           np.pieces.settlements.splice(sIdx, 1);
           np.pieces.cities.push(c.v);
           fastSyncAwardsAndWin(nextSim, botId, false);
-          pushChild(nextSim, { type: 'buildCity', vertexId: c.v }, null, 0, false);
+          pushChild(nextSim, { type: 'buildCity', vertexId: c.v }, { isBuildOrDev: true });
         }
       }
 
@@ -818,11 +1057,15 @@ export function searchBestTurnPlan(
           fastPayCost(nextSim, botId, BUILDING_COSTS.settlement);
           nextSim.players[botId].pieces.settlements.push(s.v);
           fastSyncAwardsAndWin(nextSim, botId, true);
-          pushChild(nextSim, { type: 'buildSettlement', vertexId: s.v }, null, 0, false);
+          pushChild(
+            nextSim,
+            { type: 'buildSettlement', vertexId: s.v },
+            { isBuildOrDev: true, isSettlement: true },
+          );
         }
       }
 
-      // 3. Build Road (top 2 edges + any Longest Road taker)
+      // 3. Build Road (top 2 edges + any Longest Road taker or settlement-opener!)
       if (hasResources(self.resources, BUILDING_COSTS.road)) {
         const legalRoads = getLegalRoadEdges(sim, botId);
         if (legalRoads.length > 0) {
@@ -839,26 +1082,30 @@ export function searchBestTurnPlan(
             fastPayCost(nextSim, botId, BUILDING_COSTS.road);
             nextSim.players[botId].pieces.roads.push(r.e);
             fastSyncAwardsAndWin(nextSim, botId, true);
-            pushChild(nextSim, { type: 'buildRoad', edgeId: r.e }, null, 0, false);
+            pushChild(
+              nextSim,
+              { type: 'buildRoad', edgeId: r.e },
+              { isBuildOrDev: true, isPaidRoad: true },
+            );
           }
         }
       }
 
-      // 4. Buy Dev Card (expected value of unknown draw without peeking at devDeck!)
+      // 4. Buy Dev Card (exact unseen deck probability EV — no peeking!)
       if (sim.devDeck.length > 0 && hasResources(self.resources, BUILDING_COSTS.devCard)) {
         const nextSim = fastCloneSim(sim, botId);
         fastPayCost(nextSim, botId, BUILDING_COSTS.devCard);
         nextSim.devDeck.pop();
-        const totalVP = computeTotalVP(sim, botId);
-        const lateBonus = totalVP >= sim.settings.targetVP - 3 ? 4.2 : 0;
-        const devDrawEV = 12.0 + lateBonus;
-        pushChild(nextSim, { type: 'buyDevCard' }, null, devDrawEV, false);
+        const devDrawEV = computeExactDevCardDrawEV(sim, view, botId);
+        pushChild(nextSim, { type: 'buyDevCard' }, { addedEV: devDrawEV, isBuildOrDev: true });
       }
 
       // 5. Playable Dev Cards (at depth <= 1)
       if (canPlayDev && node.depth <= 1) {
         // 5a. Year of Plenty: test top 3 strategic pairs
-        const yopIdx = self.devCards.findIndex((c) => c.type === 'yearOfPlenty' && c.boughtTurn < sim.turnNumber);
+        const yopIdx = self.devCards.findIndex(
+          (c) => c.type === 'yearOfPlenty' && c.boughtTurn < sim.turnNumber,
+        );
         if (yopIdx !== -1) {
           const avail = RESOURCES.filter((r) => sim.bank[r] > 0);
           const candidatePairs: Array<{ pair: [Resource, Resource]; priority: number }> = [];
@@ -873,8 +1120,8 @@ export function searchBestTurnPlan(
               simH[r1]++;
               simH[r2]++;
               let p = needW[r1] + needW[r2];
-              if (getLegalCityVertices(sim, botId).length > 0 && hasResources(simH, BUILDING_COSTS.city)) p += 30;
-              if (getLegalSettlementVertices(sim, botId, false).length > 0 && hasResources(simH, BUILDING_COSTS.settlement)) p += 26;
+              if (getLegalCityVertices(sim, botId).length > 0 && hasResources(simH, BUILDING_COSTS.city)) p += 32;
+              if (getLegalSettlementVertices(sim, botId, false).length > 0 && hasResources(simH, BUILDING_COSTS.settlement)) p += 28;
               if (hasResources(simH, BUILDING_COSTS.devCard) && sim.devDeck.length > 0) p += 8;
               candidatePairs.push({ pair: [r1, r2], priority: p });
             }
@@ -885,22 +1132,29 @@ export function searchBestTurnPlan(
             const np = nextSim.players[botId];
             np.devCards.splice(yopIdx, 1);
             np.playedDevThisTurn = true;
+            np.playedDevCards.yearOfPlenty = (np.playedDevCards.yearOfPlenty ?? 0) + 1;
             for (const r of cp.pair) {
               if (nextSim.bank[r] > 0) {
                 nextSim.bank[r]--;
                 np.resources[r]++;
               }
             }
-            pushChild(nextSim, { type: 'playYearOfPlenty', resources: cp.pair }, null, 0, false);
+            pushChild(
+              nextSim,
+              { type: 'playYearOfPlenty', resources: cp.pair },
+              { isBuildOrDev: true },
+            );
           }
         }
 
         // 5b. Monopoly: simulate top 2 belief-backed resources!
-        const monoIdx = self.devCards.findIndex((c) => c.type === 'monopoly' && c.boughtTurn < sim.turnNumber);
+        const monoIdx = self.devCards.findIndex(
+          (c) => c.type === 'monopoly' && c.boughtTurn < sim.turnNumber,
+        );
         if (monoIdx !== -1) {
           const monoCands = RESOURCES.map((r) => {
             const est = estimateMonopolyHaul(sim, view, botId, r, tracker);
-            return { r, ...est, score: est.expectedCards * 2.5 + est.leaderDamage };
+            return { r, ...est, score: est.expectedCards * 2.6 + est.leaderDamage };
           })
             .filter((c) => c.expectedCards >= 1.4)
             .sort((a, b) => b.score - a.score)
@@ -911,15 +1165,22 @@ export function searchBestTurnPlan(
             const np = nextSim.players[botId];
             np.devCards.splice(monoIdx, 1);
             np.playedDevThisTurn = true;
+            np.playedDevCards.monopoly = (np.playedDevCards.monopoly ?? 0) + 1;
             const gainedInt = Math.floor(mc.expectedCards + 0.35);
             np.resources[mc.r] += gainedInt;
-            const fracBonus = (mc.expectedCards - gainedInt) * 2.0 + mc.leaderDamage * 2.2;
-            pushChild(nextSim, { type: 'playMonopoly', resource: mc.r }, null, fracBonus, false);
+            const fracBonus = (mc.expectedCards - gainedInt) * 2.0 + mc.leaderDamage * 2.3;
+            pushChild(
+              nextSim,
+              { type: 'playMonopoly', resource: mc.r },
+              { addedEV: fracBonus, isBuildOrDev: true },
+            );
           }
         }
 
         // 5c. Road Building: simulate placing best 2 free roads!
-        const rbIdx = self.devCards.findIndex((c) => c.type === 'roadBuilding' && c.boughtTurn < sim.turnNumber);
+        const rbIdx = self.devCards.findIndex(
+          (c) => c.type === 'roadBuilding' && c.boughtTurn < sim.turnNumber,
+        );
         if (
           rbIdx !== -1 &&
           self.pieces.roads.length < PIECE_LIMITS.roads &&
@@ -929,6 +1190,7 @@ export function searchBestTurnPlan(
           const np = nextSim.players[botId];
           np.devCards.splice(rbIdx, 1);
           np.playedDevThisTurn = true;
+          np.playedDevCards.roadBuilding = (np.playedDevCards.roadBuilding ?? 0) + 1;
           const freeCount = Math.min(2, PIECE_LIMITS.roads - np.pieces.roads.length);
           nextSim.roadBuildingRemaining = freeCount;
           for (let k = 0; k < freeCount; k++) {
@@ -940,17 +1202,20 @@ export function searchBestTurnPlan(
           }
           nextSim.roadBuildingRemaining = 0;
           fastSyncAwardsAndWin(nextSim, botId, true);
-          pushChild(nextSim, { type: 'playRoadBuilding' }, null, 0, false);
+          pushChild(nextSim, { type: 'playRoadBuilding' }, { isBuildOrDev: true });
         }
 
         // 5d. Knight: simulate moving robber to best belief hex + expected steal + Largest Army!
-        const kIdx = self.devCards.findIndex((c) => c.type === 'knight' && c.boughtTurn < sim.turnNumber);
+        const kIdx = self.devCards.findIndex(
+          (c) => c.type === 'knight' && c.boughtTurn < sim.turnNumber,
+        );
         if (kIdx !== -1) {
           const nextSim = fastCloneSim(sim, botId);
           const np = nextSim.players[botId];
           np.devCards.splice(kIdx, 1);
           np.playedDevThisTurn = true;
           np.playedKnights++;
+          np.playedDevCards.knight = (np.playedDevCards.knight ?? 0) + 1;
           if (
             np.playedKnights >= 3 &&
             (nextSim.largestArmyHolder === null || np.playedKnights > nextSim.largestArmyCount)
@@ -978,29 +1243,33 @@ export function searchBestTurnPlan(
           const adjStealable = new Set<string>();
           for (const vId of nextSim.board.hexToVertices[bestHex] ?? []) {
             const occ = occVerts.get(vId);
-            if (occ && occ.playerId !== botId && (state.players[occ.playerId]?.resourceCount ?? 0) > 0) {
+            if (
+              occ &&
+              occ.playerId !== botId &&
+              (state.players[occ.playerId]?.resourceCount ?? 0) > 0
+            ) {
               adjStealable.add(occ.playerId);
             }
           }
           if (adjStealable.size > 0) {
             const needW = getResourceNeedWeights(view, botId);
-            let bestCandEV = 2.2;
+            let bestCandEV = 2.4;
             for (const cid of adjStealable) {
               if (tracker) {
                 const dist = getStealDistribution(tracker, cid);
                 let ev = 0;
-                for (const r of RESOURCES) ev += dist[r] * needW[r] * 2.6;
+                for (const r of RESOURCES) ev += dist[r] * needW[r] * 2.7;
                 if (ev > bestCandEV) bestCandEV = ev;
               }
             }
             stealEV += bestCandEV;
           }
 
-          pushChild(nextSim, { type: 'playKnight' }, null, stealEV, false);
+          pushChild(nextSim, { type: 'playKnight' }, { addedEV: stealEV, isBuildOrDev: true });
         }
       }
 
-      // 6. Maritime / Harbor Trades (top 4 purposeful trades, no circular trades)
+      // 6. Maritime / Harbor Trades (supports 2-step Trade -> Trade -> City/Settlement chains!)
       if (canMaritime && node.depth <= 2) {
         const rates = getMaritimeRates(sim, botId);
         const tradable = RESOURCES.filter(
@@ -1010,6 +1279,8 @@ export function searchBestTurnPlan(
         if (tradable.length > 0) {
           const needW = getResourceNeedWeights(view, botId);
           const maritimeCands: Array<{ give: Resource; rate: number; get: Resource; prio: number }> = [];
+          const hasCitySpots = getLegalCityVertices(sim, botId).length > 0;
+          const hasSetSpots = getLegalSettlementVertices(sim, botId, false).length > 0;
 
           for (const giveRes of tradable.slice(0, 2)) {
             const rate = rates[giveRes];
@@ -1021,8 +1292,16 @@ export function searchBestTurnPlan(
                 [getRes]: self.resources[getRes] + 1,
               };
               let prio = needW[getRes] * 2 - rate * 0.7;
-              if (getLegalCityVertices(sim, botId).length > 0 && hasResources(simH, BUILDING_COSTS.city)) prio += 18;
-              if (getLegalSettlementVertices(sim, botId, false).length > 0 && hasResources(simH, BUILDING_COSTS.settlement)) prio += 15;
+              if (hasCitySpots) {
+                const miss = getNeededResourcesForCost(simH, BUILDING_COSTS.city).length;
+                if (miss === 0) prio += 22;
+                else if (miss === 1) prio += 9; // enables 2-step Trade -> Trade -> City!
+              }
+              if (hasSetSpots) {
+                const miss = getNeededResourcesForCost(simH, BUILDING_COSTS.settlement).length;
+                if (miss === 0) prio += 18;
+                else if (miss === 1) prio += 7; // enables 2-step Trade -> Trade -> Settlement!
+              }
               if (hasResources(simH, BUILDING_COSTS.devCard) && sim.devDeck.length > 0) prio += 6;
               if (hasResources(simH, BUILDING_COSTS.road) && getLegalRoadEdges(sim, botId).length > 0) prio += 4;
               maritimeCands.push({ give: giveRes, rate, get: getRes, prio });
@@ -1045,9 +1324,7 @@ export function searchBestTurnPlan(
                 giveAmount: mc.rate,
                 getResource: mc.get,
               },
-              mc.get,
-              0,
-              mc.rate >= 3,
+              { boughtAdd: mc.get, expensiveMaritime: mc.rate >= 3 },
             );
           }
         }

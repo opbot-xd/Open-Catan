@@ -10,8 +10,10 @@ import {
   getActivePlayerId,
   getExpectedOpponentResource,
   getLegalCityVertices,
+  getLegalRoadEdges,
   getLegalSettlementVertices,
   getProbOpponentHasResource,
+  getUnseenDevCounts,
   observeBotEvents,
   PLAYER_COLORS,
   redactEvent,
@@ -712,5 +714,92 @@ describe('Smart Catan Bot AI (@catan/shared/bot)', () => {
       type: 'declineTrade',
       offerId: 'harbor_dominated',
     });
+  });
+
+  it('enforces road-saving discipline when a legal settlement spot is open and no aimless bank trades under 7 cards, while finding 2-step Trade -> Trade -> City chains', () => {
+    let state = makeTestGame('discipline-and-chains-1', 3, 'standard');
+    const [b1] = state.turnOrder;
+    while (state.phase === 'setup') {
+      const active = getActivePlayerId(state)!;
+      const act = chooseSmartBotAction(redactState(state, active), active)!;
+      const res = applyAction(state, active, act);
+      if ('error' in res) throw new Error(res.error);
+      state = res.state;
+    }
+
+    // Build 1 road that actually opens a legal settlement vertex, then give b1 { lumber: 1, brick: 1, wool: 1 }
+    const openingEdge = getLegalRoadEdges(state, b1).find((e) => {
+      state.players[b1].pieces.roads.push(e);
+      const count = getLegalSettlementVertices(state, b1, false).length;
+      state.players[b1].pieces.roads.pop();
+      return count > 0;
+    })!;
+    expect(openingEdge).toBeTruthy();
+    state.players[b1].pieces.roads.push(openingEdge);
+    const openSetSpots = getLegalSettlementVertices(state, b1, false);
+    expect(openSetSpots.length).toBeGreaterThan(0);
+
+    state.turnIndex = 0;
+    state.phase = 'main';
+    state.players[b1].resources = { lumber: 1, brick: 1, wool: 1, grain: 0, ore: 0 };
+    // Road-saving: should NOT burn wood+brick on a random extra road when a settlement spot is already open!
+    const roadSavePlan = searchBestTurnPlan(redactState(state, b1), b1, new Set());
+    expect(roadSavePlan.action.type).toBe('endTurn');
+
+    // No-aimless-bank-trade: with 4 lumber + 1 ore (5 cards, <=7), trading 4:1 enables NO build -> should endTurn!
+    state.players[b1].resources = { lumber: 4, brick: 0, wool: 0, grain: 0, ore: 1 };
+    const noSpecTrade = searchBestTurnPlan(redactState(state, b1), b1, new Set());
+    expect(noSpecTrade.action.type).toBe('endTurn');
+
+    // 2-step Trade Chain: with 4 lumber + 4 brick + 2 grain + 1 ore -> Trade(4L->1O) -> Trade(4B->1O) -> Build City!
+    state.players[b1].resources = { lumber: 4, brick: 4, wool: 0, grain: 2, ore: 1 };
+    const chainPlan = searchBestTurnPlan(redactState(state, b1), b1, new Set());
+    expect(chainPlan.action.type).toBe('maritimeTrade');
+    if (chainPlan.action.type === 'maritimeTrade') {
+      expect(chainPlan.action.getResource).toBe('ore');
+    }
+  });
+
+  it('tracks exact unseen dev deck composition and follows sharp pre-roll knight discipline', () => {
+    let state = makeTestGame('dev-unseen-knight-1', 3, 'standard');
+    const [b1, b2] = state.turnOrder;
+    while (state.phase === 'setup') {
+      const active = getActivePlayerId(state)!;
+      const act = chooseSmartBotAction(redactState(state, active), active)!;
+      const res = applyAction(state, active, act);
+      if ('error' in res) throw new Error(res.error);
+      state = res.state;
+    }
+
+    // Mark all 14 knights & 6 progress cards publicly played across players -> all 5 unseen cards are VPs!
+    state.players[b1].playedKnights = 7;
+    state.players[b1].playedDevCards = { knight: 7, roadBuilding: 1, yearOfPlenty: 1, monopoly: 1 };
+    state.players[b2].playedKnights = 7;
+    state.players[b2].playedDevCards = { knight: 7, roadBuilding: 1, yearOfPlenty: 1, monopoly: 1 };
+    state.devDeck = ['vp', 'vp', 'vp', 'vp', 'vp'];
+    const unseen = getUnseenDevCounts(redactState(state, b1), b1);
+    expect(unseen.vp).toBe(5);
+    expect(unseen.knight).toBe(0);
+
+    // Pre-roll knight rule: robber on a 2-token (1 pip) hex touching b1 -> roll first!
+    // Robber on a 6/8-token (5 pips) hex touching b1 -> play pre-roll knight!
+    state.turnIndex = 0;
+    state.turnNumber = 6;
+    state.phase = 'roll';
+    state.largestArmyHolder = b1;
+    state.largestArmyCount = 7;
+    state.players[b1].playedDevThisTurn = false;
+    state.players[b1].devCards = [{ id: 'k1', type: 'knight', boughtTurn: 2 }];
+
+    const myVert = state.players[b1].pieces.settlements[0];
+    const adjHexId = state.board.vertexToHexes[myVert].find(
+      (hId) => state.board.hexes[hId].terrain !== 'desert',
+    )!;
+    state.robberHexId = adjHexId;
+    state.board.hexes[adjHexId].numberToken = 2; // only 1 pip blocked -> don't waste pre-roll knight
+    expect(chooseSmartBotAction(redactState(state, b1), b1)).toEqual({ type: 'rollDice' });
+
+    state.board.hexes[adjHexId].numberToken = 8; // 5 pips blocked -> clear with pre-roll knight!
+    expect(chooseSmartBotAction(redactState(state, b1), b1)).toEqual({ type: 'playKnight' });
   });
 });
