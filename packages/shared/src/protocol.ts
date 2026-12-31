@@ -93,6 +93,7 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
       balancedBoard: z.boolean().optional(),
       boardSize: BoardSizeSchema.optional(),
       boardSeed: z.string().min(1).max(64).optional(),
+      showBankStats: z.boolean().optional(),
     }),
   }),
   z.object({ type: z.literal('rerollBoard'), seed: z.string().max(64).optional() }),

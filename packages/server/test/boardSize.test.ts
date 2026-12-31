@@ -257,5 +257,55 @@ describe('Board size lobby selection & 4-player cap', () => {
     expect(started.state.board.hexOrder.length).toBe(19);
     expect(started.state.bank.lumber).toBe(19);
     expect(started.state.devDeckCount).toBe(25);
+    expect(started.state.settings.showBankStats).toBe(false);
+  });
+
+  it('defaults showBankStats to false and lets the host toggle it in the lobby', async () => {
+    const { url, roomCode } = await startTestServer('bank-stats-room');
+    const host = await connectPlayer(url, roomCode, 'Host');
+    cleanups.push(() => host.client.close());
+    const guest = await connectPlayer(url, roomCode, 'Guest');
+    cleanups.push(() => guest.client.close());
+    const p3 = await connectPlayer(url, roomCode, 'P3');
+    cleanups.push(() => p3.client.close());
+
+    expect(host.welcome.state.settings.showBankStats).toBe(false);
+    expect(guest.welcome.state.settings.showBankStats).toBe(false);
+
+    // Non-host attempt is ignored
+    guest.client.ws.send(
+      JSON.stringify({ type: 'lobbySettings', settings: { showBankStats: true } } satisfies ClientMessage),
+    );
+
+    // Host enables Show Bank Stats
+    const snapEnabled = waitForMessage(
+      guest.client.ws,
+      (m): m is Extract<ServerMessage, { type: 'snapshot' }> =>
+        m.type === 'snapshot' && m.state.settings.showBankStats === true,
+    );
+    host.client.ws.send(
+      JSON.stringify({ type: 'lobbySettings', settings: { showBankStats: true } } satisfies ClientMessage),
+    );
+    const enabled = await snapEnabled;
+    expect(enabled.state.settings.showBankStats).toBe(true);
+
+    // Ready up and start -> setting carries into active game
+    guest.client.ws.send(JSON.stringify({ type: 'ready', ready: true } satisfies ClientMessage));
+    p3.client.ws.send(JSON.stringify({ type: 'ready', ready: true } satisfies ClientMessage));
+    await waitForMessage(
+      host.client.ws,
+      (m): m is Extract<ServerMessage, { type: 'presence' }> =>
+        m.type === 'presence' &&
+        Boolean(m.players[guest.client.playerId]?.ready && m.players[p3.client.playerId]?.ready),
+    );
+
+    const startedSnap = waitForMessage(
+      host.client.ws,
+      (m): m is Extract<ServerMessage, { type: 'snapshot' }> =>
+        m.type === 'snapshot' && m.state.phase === 'order_roll',
+    );
+    host.client.ws.send(JSON.stringify({ type: 'startGame' } satisfies ClientMessage));
+    const started = await startedSnap;
+    expect(started.state.settings.showBankStats).toBe(true);
   });
 });

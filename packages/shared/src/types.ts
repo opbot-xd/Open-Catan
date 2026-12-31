@@ -103,6 +103,7 @@ export interface LobbySettings {
   boardSize: BoardSize; // default 'large'
   boardSeed: string;
   minPlayers: number; // default 3 (or DEBUG_MIN_PLAYERS)
+  showBankStats: boolean; // default false
 }
 
 export interface PlayerPieces {

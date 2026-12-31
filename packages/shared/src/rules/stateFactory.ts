@@ -56,6 +56,7 @@ export function createDefaultSettings(boardSeed = 'catan-1', minPlayers = 3): Lo
     boardSize: 'large',
     boardSeed,
     minPlayers,
+    showBankStats: false,
   };
 }
 
@@ -91,7 +92,11 @@ export function createPlayerState(
 
 export function createLobbyState(settings: LobbySettings): GameState {
   const boardSize: BoardSize = settings.boardSize ?? 'large';
-  const normalizedSettings: LobbySettings = { ...settings, boardSize };
+  const normalizedSettings: LobbySettings = {
+    ...settings,
+    boardSize,
+    showBankStats: Boolean(settings.showBankStats),
+  };
   const board = generateBoard(normalizedSettings.boardSeed, {
     balanced: normalizedSettings.balancedBoard,
     size: boardSize,
@@ -144,6 +149,7 @@ export function startGameState(
 ): { state: GameState; events: GameEvent[] } {
   const state = structuredClone(lobby);
   state.settings.boardSize = state.settings.boardSize ?? 'large';
+  state.settings.showBankStats = Boolean(state.settings.showBankStats);
   if (turnOrder.length > STANDARD_BOARD_MAX_PLAYERS && state.settings.boardSize === 'standard') {
     state.settings.boardSize = 'large';
     state.board = generateBoard(state.settings.boardSeed, {

@@ -68,6 +68,7 @@ export class GameRoom {
       this.state.settings.sbpAllowPlayDevCards = true;
       this.state.settings.balancedBoard = true;
       this.state.settings.boardSize = this.state.settings.boardSize ?? 'large';
+      this.state.settings.showBankStats = Boolean(this.state.settings.showBankStats);
       this.state.board.size =
         this.state.board.size ?? (this.state.board.hexOrder.length <= 19 ? 'standard' : 'large');
       this.state.settings.minPlayers = config.debugMinPlayers;

@@ -139,6 +139,24 @@ export const LobbyRulesPanel: React.FC<LobbyRulesPanelProps> = ({
         </span>
       </label>
 
+      <label
+        className="lobby-toggle-chip"
+        title="Show remaining bank resource and development deck counts during the game"
+      >
+        <input
+          type="checkbox"
+          disabled={!isHost}
+          checked={Boolean(settings.showBankStats)}
+          onChange={(e) =>
+            wsClient.send({
+              type: 'lobbySettings',
+              settings: { showBankStats: e.target.checked },
+            })
+          }
+        />
+        <span>Show Bank Stats</span>
+      </label>
+
       {sbpChecked && (
         <div
           style={{

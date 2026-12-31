@@ -320,55 +320,57 @@ export const SpectatorDock: React.FC<SpectatorDockProps> = ({
           />
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 7,
-            paddingTop: 2,
-          }}
-        >
-          <span
+        {gameState.settings.showBankStats && (
+          <div
             style={{
-              fontSize: 12,
-              fontWeight: 700,
-              letterSpacing: 0.5,
-              color: 'var(--text-muted)',
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 7,
+              paddingTop: 2,
             }}
           >
-            BANK
-          </span>
-          {RESOURCES.map((r) => (
             <span
-              key={r}
-              title={`${RESOURCE_LABEL[r]} in bank`}
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                padding: '2px 8px',
-                borderRadius: 999,
-                background: 'rgba(0,0,0,0.26)',
-                border: `1px solid ${RESOURCE_COLOR[r]}66`,
-                fontSize: 13,
+                fontSize: 12,
                 fontWeight: 700,
-                color: 'var(--parchment)',
+                letterSpacing: 0.5,
+                color: 'var(--text-muted)',
               }}
             >
-              <span
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: '50%',
-                  background: RESOURCE_COLOR[r],
-                  display: 'inline-block',
-                }}
-              />
-              {gameState.bank[r]}
+              BANK
             </span>
-          ))}
-        </div>
+            {RESOURCES.map((r) => (
+              <span
+                key={r}
+                title={`${RESOURCE_LABEL[r]} in bank`}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: 'rgba(0,0,0,0.26)',
+                  border: `1px solid ${RESOURCE_COLOR[r]}66`,
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: 'var(--parchment)',
+                }}
+              >
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: RESOURCE_COLOR[r],
+                    display: 'inline-block',
+                  }}
+                />
+                {gameState.bank[r]}
+              </span>
+            ))}
+          </div>
+        )}
 
         {activePlayer && (
           <div
