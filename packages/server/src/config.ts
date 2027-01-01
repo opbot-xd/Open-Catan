@@ -103,23 +103,28 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     geminiModelsDeep:
       overrides.geminiModelsDeep ??
       parseCsvEnv(process.env.GEMINI_MODELS_DEEP, [
+        'gemini-helium',
+        'gemini-4-hydrogen',
+        'gemini-3.5-flash-lite',
         'gemini-3-flash-preview',
-        'gemini-2.5-flash',
-        'gemini-2.5-flash-lite',
+        'gemini-3.1-flash-lite-preview',
       ]),
     geminiModelsTactical:
       overrides.geminiModelsTactical ??
       parseCsvEnv(process.env.GEMINI_MODELS_TACTICAL, [
+        'gemini-helium',
+        'gemini-4-hydrogen',
+        'gemini-3.5-flash-lite',
         'gemini-3-flash-preview',
-        'gemini-2.5-flash',
-        'gemini-2.5-flash-lite',
+        'gemini-3.1-flash-lite-preview',
       ]),
     geminiModelsQuick:
       overrides.geminiModelsQuick ??
       parseCsvEnv(process.env.GEMINI_MODELS_QUICK, [
+        'gemini-3.5-flash-lite',
+        'gemini-3.1-flash-lite-preview',
         'gemini-3-flash-preview',
-        'gemini-2.5-flash',
-        'gemini-2.5-flash-lite',
+        'gemini-4-hydrogen',
       ]),
     geminiRpmLimit: Math.max(
       1,
@@ -135,11 +140,11 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     ),
     geminiTimeoutMs: Math.max(
       1_000,
-      overrides.geminiTimeoutMs ?? Number(process.env.GEMINI_TIMEOUT_MS ?? 12_000),
+      overrides.geminiTimeoutMs ?? Number(process.env.GEMINI_TIMEOUT_MS ?? 18_000),
     ),
     geminiDeepTimeoutMs: Math.max(
       2_000,
-      overrides.geminiDeepTimeoutMs ?? Number(process.env.GEMINI_DEEP_TIMEOUT_MS ?? 22_000),
+      overrides.geminiDeepTimeoutMs ?? Number(process.env.GEMINI_DEEP_TIMEOUT_MS ?? 30_000),
     ),
   };
 }

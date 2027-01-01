@@ -236,6 +236,7 @@ export function renderLlmLogsHtml(snap: LlmLogsSnapshot): string {
     <div class="stat"><div class="label">Avg Latency</div><div class="val">${snap.stats.avgLatencyMs}ms</div></div>
     <div class="stat"><div class="label">Last 60s RPM</div><div class="val">${p ? `${p.recentRpmCount} / ${p.rpmLimit}` : 'n/a'}</div></div>
     <div class="stat"><div class="label">Active Cooldowns</div><div class="val" style="font-size:12px">${escapeHtml(cooldownText)}</div></div>
+    ${p?.discoveredModels && p.discoveredModels.length > 0 ? `<div class="stat" style="grid-column:span 2"><div class="label">Discovered Active Models</div><div class="val" style="font-size:11.5px;color:#86efac">${escapeHtml(p.discoveredModels.join(', '))}</div></div>` : ''}
     ${p?.lastError ? `<div class="stat" style="grid-column:span 2"><div class="label">Last Provider Error</div><div class="val" style="font-size:11.5px;color:#fca5a5">${escapeHtml(p.lastError)}</div></div>` : ''}
   </section>
   <main>

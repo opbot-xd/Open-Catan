@@ -944,7 +944,7 @@ export function buildLlmDecisionPrompt(
   if (menu.length === 0) return null;
 
   const banterRule = options.allowBanter
-    ? `Optionally include a witty 1-line "banter" (<= 90 chars) for table chat — NEVER mention your exact hand resources, hidden VP cards, or private dev cards in banter!`
+    ? `Include a short, fun 1-line Catan table-talk "banter" (<= 85 chars) matching your move — NEVER mention your exact hand resources, hidden VP cards, or private dev cards in banter!`
     : `Set "banter" to "".`;
 
   const systemPrompt = [

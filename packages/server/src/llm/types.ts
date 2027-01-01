@@ -16,6 +16,7 @@ export interface LlmProviderDiagnostics {
   keyCount: number;
   activeCooldowns: Array<{ keyIndex: number; model: string; remainingSec: number }>;
   rateLimits429: number;
+  discoveredModels?: string[];
   lastError?: string;
 }
 

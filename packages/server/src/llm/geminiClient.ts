@@ -13,6 +13,8 @@ export interface GeminiClientOptions {
   timeoutMs: number;
   deepTimeoutMs: number;
   includeThoughts?: boolean;
+  /** Automatically query GET /v1beta/models once to discover active models on this API key. */
+  autoDiscoverModels?: boolean;
   baseUrl?: string;
   fetchImpl?: typeof fetch;
 }
@@ -35,8 +37,19 @@ interface GeminiResponseJson {
   };
 }
 
+interface GeminiModelsListJson {
+  models?: Array<{
+    name?: string;
+    supportedGenerationMethods?: string[];
+  }>;
+}
+
+type RequestStyle = 'full' | 'no_thoughts_summary' | 'no_thinking' | 'plain_json';
+
 const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const BLOCKED_BANTER_RE = /\b(hidden vp|victory point card|my hand has|i hold \d+|secret vp)\b/i;
+const EXCLUDED_MODEL_RE =
+  /embedding|imagen|veo|tts|audio|live|aqa|robotics|computer-use|vision|learnlm|deep-research|nano-banana|image|exp-image|dialog|transcrib|bison|gecko/i;
 
 export function sanitizeBanter(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
@@ -55,8 +68,12 @@ export function buildThinkingConfig(
   includeThoughts = false,
 ): Record<string, unknown> | undefined {
   const lower = model.toLowerCase();
-  if (lower.startsWith('gemini-3') || lower.startsWith('gemini-4')) {
-    const level = tier === 'deep' ? 'high' : tier === 'tactical' ? 'medium' : 'low';
+  if (
+    lower.startsWith('gemini-3') ||
+    lower.startsWith('gemini-4') ||
+    /^gemini-(helium|hydrogen|neon|carbon|argon)/i.test(lower)
+  ) {
+    const level = tier === 'deep' ? 'medium' : 'low';
     return {
       thinkingLevel: level,
       ...(includeThoughts ? { includeThoughts: true } : {}),
@@ -76,6 +93,50 @@ function getMaxOutputTokens(tier: LlmDecisionTier): number {
   if (tier === 'deep') return 4096;
   if (tier === 'tactical') return 2560;
   return 1024;
+}
+
+/**
+ * Ranks discovered `generateContent` models for free-tier Catan reasoning:
+ * prefers newest Gemini 3+/4+ Flash thinking models first, then Flash-Lite / 2.5 Flash,
+ * then Gemma 3 large instruction models as a zero-cost emergency fallback.
+ */
+export function rankDiscoveredModels(
+  models: readonly string[],
+  tier: LlmDecisionTier,
+): string[] {
+  const scoreModel = (rawName: string): number => {
+    const m = rawName.toLowerCase();
+    if (EXCLUDED_MODEL_RE.test(m)) return -1000;
+    if (m.includes('1.0') || m.includes('1.5') || m.includes('2.0')) return -200;
+
+    // Extract major.minor version if present (e.g., gemini-3.5-flash -> 3.5)
+    const verMatch = m.match(/gemini-(\d+(?:\.\d+)?)/);
+    const ver = verMatch ? Number(verMatch[1]) : 0;
+
+    if (m.includes('flash') && !m.includes('lite')) {
+      let s = 100 + ver * 25;
+      if (m === 'gemini-flash-latest') s = 165;
+      if (m.includes('preview')) s -= 3;
+      return s;
+    }
+    if (m.includes('flash-lite') || (m.includes('flash') && m.includes('lite'))) {
+      let s = (tier === 'quick' ? 115 : 85) + ver * 22;
+      if (m === 'gemini-flash-lite-latest') s = tier === 'quick' ? 160 : 140;
+      if (m.includes('preview')) s -= 3;
+      return s;
+    }
+    if (m.includes('gemma-3-27b')) return 55;
+    if (m.includes('gemma-3-12b')) return 45;
+    if (m.includes('pro')) {
+      // Pro models often have strict/paid-only free quotas -> try after Flash models
+      return 30 + ver * 5;
+    }
+    return 10;
+  };
+
+  return [...new Set(models)]
+    .filter((m) => scoreModel(m) > 0)
+    .sort((a, b) => scoreModel(b) - scoreModel(a));
 }
 
 function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
@@ -137,10 +198,11 @@ function parseJsonChoice(
 
 /**
  * Native-fetch Gemini REST client with:
- * - 3-tier reasoning waterfall (auto-selecting `thinkingLevel` vs `thinkingBudget`)
- * - Global sliding-window RPM rate limiter + minimum inter-request gap
+ * - Automatic live model discovery (`GET /v1beta/models`) merged with 3-tier reasoning waterfall
+ * - Auto-selecting `thinkingLevel` (Gemini 3+) vs `thinkingBudget` (Gemini 2.5) + graceful 400 fallback
+ * - Global sliding-window RPM limiter + minimum gap (with instant slot refund on 404/403!)
  * - Multi-key rotation & per-(key, model) cooldowns on 429/403/404
- * - AbortSignal + per-request timeout safety
+ * - Complete per-attempt diagnostics for DEV `/logs`
  */
 export class GeminiDecisionProvider implements LlmDecisionProvider {
   private readonly apiKeys: string[];
@@ -150,11 +212,15 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
   private readonly timeoutMs: number;
   private readonly deepTimeoutMs: number;
   private readonly includeThoughts: boolean;
+  private readonly autoDiscoverModels: boolean;
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
 
   private readonly requestTimestamps: number[] = [];
   private readonly cooldownUntil = new Map<string, number>();
+  private discoveredModels: string[] = [];
+  private lastDiscoveryAt = 0;
+  private discoveryPromise: Promise<void> | null = null;
   private rateLimits429 = 0;
   private lastError: string | undefined;
   private lastRequestAt = 0;
@@ -173,6 +239,7 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
     this.timeoutMs = Math.max(1_000, options.timeoutMs);
     this.deepTimeoutMs = Math.max(this.timeoutMs, options.deepTimeoutMs);
     this.includeThoughts = Boolean(options.includeThoughts);
+    this.autoDiscoverModels = options.autoDiscoverModels ?? true;
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
   }
@@ -205,6 +272,7 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
       keyCount: this.apiKeys.length,
       activeCooldowns,
       rateLimits429: this.rateLimits429,
+      ...(this.discoveredModels.length > 0 ? { discoveredModels: this.discoveredModels.slice(0, 10) } : {}),
       ...(this.lastError ? { lastError: this.lastError } : {}),
     };
   }
@@ -222,7 +290,56 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
     this.cooldownUntil.set(this.cooldownKey(keyIdx, model), Date.now() + durationMs);
   }
 
-  private async acquireRateLimitSlot(signal?: AbortSignal): Promise<void> {
+  private async ensureModelsDiscovered(signal?: AbortSignal): Promise<void> {
+    if (!this.autoDiscoverModels || !this.isAvailable()) return;
+    if (Date.now() - this.lastDiscoveryAt < 30 * 60_000) return;
+
+    if (!this.discoveryPromise) {
+      this.discoveryPromise = (async () => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 5_000);
+        try {
+          const url = `${this.baseUrl}?key=${encodeURIComponent(this.apiKeys[0])}&pageSize=100`;
+          const res = await this.fetchImpl(url, { method: 'GET', signal: ctrl.signal });
+          if (!res.ok) return;
+          const json = (await res.json()) as GeminiModelsListJson;
+          const names = (json.models ?? [])
+            .filter((m) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
+            .map((m) => (m.name ?? '').replace(/^models\//, '').trim())
+            .filter(Boolean);
+          if (names.length > 0) {
+            this.discoveredModels = rankDiscoveredModels(names, 'deep');
+          }
+        } catch {
+          // Non-fatal: fall back to configured model list
+        } finally {
+          clearTimeout(timer);
+          this.lastDiscoveryAt = Date.now();
+          this.discoveryPromise = null;
+        }
+      })();
+    }
+
+    if (signal?.aborted) return;
+    await this.discoveryPromise;
+  }
+
+  private resolveModelsForTier(tier: LlmDecisionTier): string[] {
+    const configured = this.modelsByTier[tier];
+    if (this.discoveredModels.length === 0) {
+      return configured;
+    }
+    const discoveredSet = new Set(this.discoveredModels);
+    // Keep configured models that actually exist on this key (or are 'latest' aliases),
+    // then append any newly discovered ranked models for this tier!
+    const validConfigured = configured.filter(
+      (m) => discoveredSet.has(m) || m.endsWith('-latest'),
+    );
+    const rankedDiscovered = rankDiscoveredModels(this.discoveredModels, tier);
+    return [...new Set([...validConfigured, ...rankedDiscovered])];
+  }
+
+  private async acquireRateLimitSlot(signal?: AbortSignal): Promise<number> {
     const prev = this.slotQueue;
     let release!: () => void;
     this.slotQueue = new Promise<void>((r) => {
@@ -234,7 +351,6 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
       while (true) {
         if (signal?.aborted) throw new Error('Aborted');
         const now = Date.now();
-        // Prune timestamps older than 60s
         while (this.requestTimestamps.length > 0 && now - this.requestTimestamps[0] >= 60_000) {
           this.requestTimestamps.shift();
         }
@@ -250,7 +366,7 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
           const ts = Date.now();
           this.lastRequestAt = ts;
           this.requestTimestamps.push(ts);
-          return;
+          return ts;
         }
         await sleepAbortable(waitMs, signal);
       }
@@ -259,14 +375,44 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
     }
   }
 
+  private refundRateLimitSlot(ts: number): void {
+    const idx = this.requestTimestamps.lastIndexOf(ts);
+    if (idx !== -1) this.requestTimestamps.splice(idx, 1);
+    if (this.lastRequestAt === ts) {
+      this.lastRequestAt =
+        this.requestTimestamps.length > 0
+          ? this.requestTimestamps[this.requestTimestamps.length - 1]
+          : 0;
+    }
+  }
+
   private buildRequestBody(
     prompt: LlmDecisionPrompt,
     model: string,
-    includeThinking: boolean,
+    style: RequestStyle,
   ): Record<string, unknown> {
-    const thinkingConfig = includeThinking
-      ? buildThinkingConfig(model, prompt.tier, this.includeThoughts)
+    const isGemma = model.toLowerCase().startsWith('gemma');
+    if (style === 'plain_json' || isGemma) {
+      return {
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: `${prompt.systemPrompt}\n\n${prompt.userPrompt}` }],
+          },
+        ],
+        generationConfig: {
+          temperature: prompt.tier === 'deep' ? 0.35 : 0.45,
+          maxOutputTokens: 512,
+        },
+      };
+    }
+
+    const wantThinking = style === 'full' || style === 'no_thoughts_summary';
+    const wantThoughtSummary = style === 'full' && this.includeThoughts;
+    const thinkingConfig = wantThinking
+      ? buildThinkingConfig(model, prompt.tier, wantThoughtSummary)
       : undefined;
+
     return {
       systemInstruction: {
         parts: [{ text: prompt.systemPrompt }],
@@ -288,7 +434,7 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
             endTurnAfter: { type: 'BOOLEAN' },
             banter: { type: 'STRING' },
           },
-          required: ['choice'],
+          required: ['choice', 'banter'],
         },
         ...(thinkingConfig ? { thinkingConfig } : {}),
       },
@@ -299,9 +445,12 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
     keyIdx: number,
     model: string,
     prompt: LlmDecisionPrompt,
-    includeThinking: boolean,
+    style: RequestStyle,
     outerSignal?: AbortSignal,
-  ): Promise<{ ok: true; result: LlmChoiceResult } | { ok: false; status: number; retryWithoutThinking?: boolean }> {
+  ): Promise<
+    | { ok: true; result: LlmChoiceResult }
+    | { ok: false; status: number; errSummary: string; nextStyle?: RequestStyle }
+  > {
     const timeoutMs = prompt.tier === 'deep' ? this.deepTimeoutMs : this.timeoutMs;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -315,7 +464,7 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
       const res = await this.fetchImpl(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(this.buildRequestBody(prompt, model, includeThinking)),
+        body: JSON.stringify(this.buildRequestBody(prompt, model, style)),
         signal: ctrl.signal,
       });
 
@@ -326,25 +475,37 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
         } catch {
           // ignore
         }
+        const shortErr = errBody.replace(/\s+/g, ' ').trim().slice(0, 120);
+        const errSummary = `${model}[k${keyIdx + 1}] HTTP ${res.status}${shortErr ? `: ${shortErr}` : ''}`;
+
         if (res.status === 429) {
           this.rateLimits429++;
           const retryAfterHeader = res.headers.get('retry-after');
           const retrySec = retryAfterHeader ? Number(retryAfterHeader) : Number.NaN;
           const isDaily = /perday|daily|rpd/i.test(errBody);
-          const cooldownMs = Number.isFinite(retrySec) && retrySec > 0
-            ? Math.min(300_000, retrySec * 1000)
-            : isDaily
-              ? 15 * 60_000
-              : 65_000;
+          const cooldownMs =
+            Number.isFinite(retrySec) && retrySec > 0
+              ? Math.min(300_000, retrySec * 1000)
+              : isDaily
+                ? 15 * 60_000
+                : 65_000;
           this.markCooldown(keyIdx, model, cooldownMs);
+        } else if (res.status === 503 || res.status === 502) {
+          this.markCooldown(keyIdx, model, 90_000);
         } else if (res.status === 404 || res.status === 403) {
           this.markCooldown(keyIdx, model, 60 * 60_000);
-        } else if (res.status === 400 && includeThinking && /thinking|thought/i.test(errBody)) {
-          return { ok: false, status: 400, retryWithoutThinking: true };
+        } else if (res.status === 400) {
+          if (style === 'full' && this.includeThoughts && /thought|thinking/i.test(errBody)) {
+            return { ok: false, status: 400, errSummary, nextStyle: 'no_thoughts_summary' };
+          }
+          if ((style === 'full' || style === 'no_thoughts_summary') && /thinking|thought/i.test(errBody)) {
+            return { ok: false, status: 400, errSummary, nextStyle: 'no_thinking' };
+          }
+          if (style !== 'plain_json' && /schema|mime|system|instruction|json/i.test(errBody)) {
+            return { ok: false, status: 400, errSummary, nextStyle: 'plain_json' };
+          }
         }
-        const shortErr = errBody.replace(/\s+/g, ' ').trim().slice(0, 140);
-        this.lastError = `${model} [key#${keyIdx + 1}] HTTP ${res.status}${shortErr ? `: ${shortErr}` : ''}`;
-        return { ok: false, status: res.status };
+        return { ok: false, status: res.status, errSummary };
       }
 
       const json = (await res.json()) as GeminiResponseJson;
@@ -361,7 +522,7 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
         .trim();
 
       if (!nonThoughtText) {
-        return { ok: false, status: 500 };
+        return { ok: false, status: 500, errSummary: `${model}[k${keyIdx + 1}] empty response` };
       }
 
       const parsed = parseJsonChoice(
@@ -370,7 +531,11 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
         prompt.allowEndTurnAfter,
       );
       if (!parsed) {
-        return { ok: false, status: 422 };
+        return {
+          ok: false,
+          status: 422,
+          errSummary: `${model}[k${keyIdx + 1}] invalid JSON choice: ${nonThoughtText.slice(0, 80)}`,
+        };
       }
 
       return {
@@ -384,11 +549,12 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
         },
       };
     } catch (err) {
-      if (!outerSignal?.aborted) {
-        const msg = err instanceof Error ? err.message : String(err);
-        this.lastError = `${model} [key#${keyIdx + 1}] ${msg.slice(0, 140)}`;
-      }
-      return { ok: false, status: outerSignal?.aborted ? 499 : 504 };
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        status: outerSignal?.aborted ? 499 : 504,
+        errSummary: `${model}[k${keyIdx + 1}] ${msg.slice(0, 100)}`,
+      };
     } finally {
       clearTimeout(timer);
       outerSignal?.removeEventListener('abort', onOuterAbort);
@@ -401,12 +567,16 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
   ): Promise<LlmChoiceResult | null> {
     if (!this.isAvailable() || prompt.options.length === 0) return null;
 
-    const models = this.modelsByTier[prompt.tier];
+    await this.ensureModelsDiscovered(signal);
+    if (signal?.aborted) return null;
+
+    const models = this.resolveModelsForTier(prompt.tier);
     if (models.length === 0) return null;
 
     const keyCount = this.apiKeys.length;
     const startKey = this.roundRobinKeyIdx % keyCount;
     this.roundRobinKeyIdx = (this.roundRobinKeyIdx + 1) % keyCount;
+    const attemptErrors: string[] = [];
 
     for (const model of models) {
       for (let offset = 0; offset < keyCount; offset++) {
@@ -414,27 +584,48 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
         const keyIdx = (startKey + offset) % keyCount;
         if (this.isCooledDown(keyIdx, model, Date.now())) continue;
 
+        let slotTs: number;
         try {
-          await this.acquireRateLimitSlot(signal);
+          slotTs = await this.acquireRateLimitSlot(signal);
         } catch {
           return null;
         }
 
-        const attempt = await this.callModelOnce(keyIdx, model, prompt, true, signal);
-        if (attempt.ok) {
-          return attempt.result;
-        }
-        if (attempt.status === 499 || signal?.aborted) {
-          return null;
-        }
-        if (attempt.retryWithoutThinking) {
-          const retry = await this.callModelOnce(keyIdx, model, prompt, false, signal);
-          if (retry.ok) return retry.result;
-          if (retry.status === 499 || signal?.aborted) return null;
+        let style: RequestStyle = 'full';
+        while (true) {
+          const attempt = await this.callModelOnce(keyIdx, model, prompt, style, signal);
+          if (attempt.ok) {
+            return attempt.result;
+          }
+          if (attempt.status === 499 || signal?.aborted) {
+            this.refundRateLimitSlot(slotTs);
+            return null;
+          }
+          attemptErrors.push(attempt.errSummary);
+
+          // Non-quota failures (404/403/400/503/502) didn't consume RPM -> refund slot for 0ms failover!
+          if (
+            attempt.status === 404 ||
+            attempt.status === 403 ||
+            attempt.status === 400 ||
+            attempt.status === 503 ||
+            attempt.status === 502
+          ) {
+            this.refundRateLimitSlot(slotTs);
+          }
+
+          if (attempt.nextStyle) {
+            style = attempt.nextStyle;
+            continue;
+          }
+          break;
         }
       }
     }
 
+    if (attemptErrors.length > 0) {
+      this.lastError = attemptErrors.slice(0, 4).join(' | ');
+    }
     return null;
   }
 }

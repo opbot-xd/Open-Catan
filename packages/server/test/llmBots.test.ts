@@ -14,6 +14,7 @@ import { createCatanServer, type CatanServerHandle } from '../src/index.js';
 import {
   buildThinkingConfig,
   GeminiDecisionProvider,
+  rankDiscoveredModels,
   sanitizeBanter,
 } from '../src/llm/geminiClient.js';
 import type { LlmChoiceResult, LlmDecisionProvider } from '../src/llm/types.js';
@@ -110,8 +111,8 @@ describe('Gemini LLM Bot Provider & Room Integration', () => {
   });
 
   it('auto-selects thinkingLevel for Gemini 3+ and thinkingBudget for Gemini 2.5, captures thoughts, and rotates keys/models on 429', async () => {
-    expect(buildThinkingConfig('gemini-3-flash-preview', 'deep')).toEqual({ thinkingLevel: 'high' });
-    expect(buildThinkingConfig('gemini-3-flash-preview', 'tactical')).toEqual({ thinkingLevel: 'medium' });
+    expect(buildThinkingConfig('gemini-3-flash-preview', 'deep')).toEqual({ thinkingLevel: 'medium' });
+    expect(buildThinkingConfig('gemini-3-flash-preview', 'tactical')).toEqual({ thinkingLevel: 'low' });
     expect(buildThinkingConfig('gemini-3-flash-preview', 'quick', true)).toEqual({
       thinkingLevel: 'low',
       includeThoughts: true,
@@ -168,6 +169,7 @@ describe('Gemini LLM Bot Provider & Room Integration', () => {
       minGapMs: 0,
       timeoutMs: 3000,
       deepTimeoutMs: 5000,
+      autoDiscoverModels: false,
       fetchImpl: mockFetch,
     });
 
@@ -195,12 +197,95 @@ describe('Gemini LLM Bot Provider & Room Integration', () => {
     expect(calls).toHaveLength(3);
     expect(calls[0].url).toContain('gemini-3-flash-preview');
     expect((calls[0].body.generationConfig as Record<string, unknown>).thinkingConfig).toEqual({
-      thinkingLevel: 'high',
+      thinkingLevel: 'medium',
     });
     expect(calls[2].url).toContain('gemini-2.5-flash');
     expect((calls[2].body.generationConfig as Record<string, unknown>).thinkingConfig).toEqual({
       thinkingBudget: 2048,
     });
+  });
+
+  it('auto-discovers active models from /v1beta/models, refunds rate-limit slot on 404 (0ms switch), and logs all attempt errors', async () => {
+    expect(
+      rankDiscoveredModels(
+        [
+          'gemini-2.5-flash-tts',
+          'text-embedding-004',
+          'gemini-2.5-pro',
+          'gemini-3.1-flash-lite-preview',
+          'gemini-3-flash-preview',
+          'gemma-3-27b-it',
+        ],
+        'deep',
+      ),
+    ).toEqual([
+      'gemini-3-flash-preview',
+      'gemini-3.1-flash-lite-preview',
+      'gemma-3-27b-it',
+      'gemini-2.5-pro',
+    ]);
+
+    const seenUrls: string[] = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      seenUrls.push(url);
+      if (init?.method === 'GET') {
+        return new Response(
+          JSON.stringify({
+            models: [
+              { name: 'models/gemini-3-flash-preview', supportedGenerationMethods: ['generateContent'] },
+              { name: 'models/gemini-3.1-flash-lite-preview', supportedGenerationMethods: ['generateContent'] },
+              { name: 'models/imagen-3.0', supportedGenerationMethods: ['generateContent'] },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('gemini-3-flash-preview')) {
+        return new Response('model not found for new users', { status: 404 });
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            { content: { parts: [{ text: JSON.stringify({ choice: 0, endTurnAfter: false, banter: 'Discovered!' }) }] } },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    };
+
+    const provider = new GeminiDecisionProvider({
+      apiKeys: ['key_one'],
+      modelsByTier: {
+        deep: ['gemini-2.5-flash-lite'], // retired -> filtered out once discovery runs!
+        tactical: ['gemini-2.5-flash-lite'],
+        quick: ['gemini-2.5-flash-lite'],
+      },
+      rpmLimit: 8,
+      minGapMs: 4_000, // 4s gap: 404 refund ensures instant failover without 4s sleep!
+      timeoutMs: 3_000,
+      deepTimeoutMs: 5_000,
+      autoDiscoverModels: true,
+      fetchImpl: mockFetch,
+    });
+
+    const t0 = Date.now();
+    const res = await provider.chooseOption({
+      tier: 'deep',
+      phase: 'setup',
+      allowEndTurnAfter: false,
+      options: [{ index: 0, label: 'Spot 0', actions: [{ type: 'endTurn' }] }],
+      systemPrompt: 'sys',
+      userPrompt: 'usr',
+    });
+    const elapsed = Date.now() - t0;
+
+    expect(res?.modelUsed).toBe('gemini-3.1-flash-lite-preview');
+    expect(res?.banter).toBe('Discovered!');
+    // Must switch past 404 immediately (well under 4000ms minGapMs!)
+    expect(elapsed).toBeLessThan(1500);
+    expect(provider.getDiagnostics().discoveredModels).toContain('gemini-3.1-flash-lite-preview');
+    expect(seenUrls.some((u) => u.includes('gemini-2.5-flash-lite'))).toBe(false);
   });
 
   it('enforces lobby geminiMaxBots cap, plays a full automated game with a Gemini bot + banter, and falls back gracefully on provider outage', async () => {
