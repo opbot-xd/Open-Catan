@@ -238,12 +238,17 @@ describe('LLM Bot Menu & Zero-Choice Fast-Paths (@catan/shared/bot/llmMenu)', ()
       allowBanter: true,
     })!;
 
-    // Full intelligence sections are present
+    // Full intelligence sections + Grandmaster Algo Engine Advisor are present
     expect(prompt.userPrompt).toContain('=== GAME OVERVIEW ===');
+    expect(prompt.userPrompt).toContain('TURN ORDER (* = active):');
     expect(prompt.userPrompt).toContain('=== OPPONENTS (PUBLIC + CARD TRACKER DEDUCTIONS) ===');
+    expect(prompt.userPrompt).toContain('Economy Profile:');
     expect(prompt.userPrompt).toContain('=== HARBORS & PORT PROXIMITY ===');
     expect(prompt.userPrompt).toContain('=== FULL BOARD HEX MAP ===');
     expect(prompt.userPrompt).toContain('=== RECENT TABLE EVENTS ===');
+    expect(prompt.userPrompt).toContain('=== GRANDMASTER ALGO ENGINE ADVISOR');
+    expect(prompt.userPrompt).toContain('5-DEPTH BEAM SEARCH PICK:');
+    expect(prompt.userPrompt).toContain('<<< ALGO ENGINE TOP PICK');
     expect(prompt.userPrompt).toContain('CardTracker Est Hand: Ore:2.0 [min 2]');
     expect(prompt.userPrompt).toContain('Unseen pile:');
 

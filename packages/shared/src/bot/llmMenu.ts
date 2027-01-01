@@ -27,6 +27,10 @@ import type {
   ResourceCounts,
 } from '../types.js';
 import {
+  actionsMatch,
+  buildAlgoAdvisorBriefing,
+} from './llmAdvisor.js';
+import {
   buildFullIntelligenceBriefing,
   describeTwoHopPortsFromVertex,
   describeTwoHopTargets,
@@ -943,22 +947,72 @@ export function buildLlmDecisionPrompt(
 
   if (menu.length === 0) return null;
 
+  // Compute full Grandmaster Algo Engine quantitative briefing & guarantee its top pick is in OPTIONS!
+  const advice = buildAlgoAdvisorBriefing(
+    state,
+    botId,
+    tracker,
+    options.tradesOfferedThisTurn ?? 0,
+  );
+
+  let algoOptionIndex = -1;
+  if (advice.recommendedAction) {
+    algoOptionIndex = menu.findIndex(
+      (opt) => opt.actions.length === 1 && actionsMatch(opt.actions[0], advice.recommendedAction!),
+    );
+    // Also check if a 2-step macro starts with the recommended maritimeTrade
+    if (algoOptionIndex === -1 && advice.recommendedAction.type === 'maritimeTrade') {
+      algoOptionIndex = menu.findIndex(
+        (opt) => actionsMatch(opt.actions[0], advice.recommendedAction!),
+      );
+    }
+    // If algo's recommended legal move wasn't in our top-K shortlist, inject it right at the top!
+    if (algoOptionIndex === -1) {
+      const injectedLabel = describeInjectedAlgoAction(state, advice.recommendedAction);
+      if (injectedLabel) {
+        menu = [
+          {
+            index: 0,
+            label: injectedLabel,
+            actions: [advice.recommendedAction],
+            isEndAction:
+              advice.recommendedAction.type === 'endTurn' ||
+              advice.recommendedAction.type === 'passSbp',
+          },
+          ...menu.map((m, i) => ({ ...m, index: i + 1 })),
+        ];
+        algoOptionIndex = 0;
+      }
+    }
+  }
+
   const banterRule = options.allowBanter
     ? `Include a short, fun 1-line Catan table-talk "banter" (<= 85 chars) matching your move — NEVER mention your exact hand resources, hidden VP cards, or private dev cards in banter!`
     : `Set "banter" to "".`;
 
   const systemPrompt = [
-    `You are a Grandmaster Settlers of Catan player competing to win (first to ${state.settings.targetVP} VP).`,
-    `You are given the complete public board map, harbor ownership & proximity, opponent production profiles, recent table events, and a 100%-legal public CardTracker estimate of opponents' hands & urgent needs.`,
-    `Think deeply: race for Cities/Settlements/Largest Army/Longest Road, exploit ports, propose smart trades to opponents who hold what you need, strictly embargo 7+ VP leaders, avoid aimless 4:1 trades, and protect hands >7 from 7-rolls.`,
+    `You are an UNBEATABLE World-Champion Settlers of Catan Grandmaster playing to win (first to ${state.settings.targetVP} VP).`,
+    `You receive the COMPLETE public board hex map, harbor ownership & 2-hop proximity, every player's production/wants/surplus/road-length, exact bank stock & unseen dev deck counts, a 100%-legal public CardTracker estimate of opponents' hands, recent table events, AND the quantitative output of a 5-depth Beam Search / Snake-Draft Minimax Algo Engine.`,
+    `HOW TO PLAY UNBEATABLY:`,
+    `1) If the Algo Engine flags a GUARANTEED WINNING LINE, ALWAYS execute it immediately.`,
+    `2) Use the Algo Engine's exact quantitative scores (beam search, setup snake-draft lookahead, exhaustive discard optimizer, robber threat math) as your strong mathematical foundation — follow it unless you spot an even stronger strategic/diplomatic edge (like a port race, trade timing, or multi-turn synergy).`,
+    `3) STRICT ANTI-KINGMAKING: NEVER accept or propose trades that help any opponent at >=7 VP (public or estimated with hidden VP cards), or let a 6 VP opponent jump to 7+ VP.`,
+    `4) Protect hands >7 from 7-rolls, avoid aimless 4:1 trades, and maximize VP tempo (Cities, Settlements, Largest Army, Longest Road).`,
     `Respond ONLY with valid JSON matching the schema: {"choice": <integer index from OPTIONS>, "endTurnAfter": <boolean>, "banter": <short string>}.`,
     `Always choose a valid integer index from OPTIONS.`,
     banterRule,
   ].join(' ');
 
-  const optionsText = menu.map((m) => `${m.index}: ${m.label}`).join('\n');
+  const optionsText = menu
+    .map((m) => `${m.index}: ${m.label}${m.index === algoOptionIndex ? '  <<< ALGO ENGINE TOP PICK' : ''}`)
+    .join('\n');
   const userPrompt = [
     buildFullIntelligenceBriefing(state, botId, tracker, options.recentEvents),
+    '',
+    advice.briefing,
+    ...(algoOptionIndex >= 0
+      ? [`ALGO ENGINE MATCHED MENU OPTION: #${algoOptionIndex}${advice.isWinningLine ? ' (WINNING LINE!)' : ''}`]
+      : []),
     '',
     `=== DECISION ===`,
     situationHeader,
@@ -975,4 +1029,38 @@ export function buildLlmDecisionPrompt(
     systemPrompt,
     userPrompt,
   };
+}
+
+function describeInjectedAlgoAction(state: ClientGameState, action: GameAction): string | null {
+  const board = state.board;
+  switch (action.type) {
+    case 'placeSetupSettlement':
+      return `Settlement @ ${action.vertexId}: ${describeVertex(board, action.vertexId)}`;
+    case 'placeSetupRoad':
+      return `Road @ ${action.edgeId}`;
+    case 'buildCity':
+      return `Build City @ ${action.vertexId} (${describeVertex(board, action.vertexId)}) [+1 VP]`;
+    case 'buildSettlement':
+      return `Build Settlement @ ${action.vertexId} (${describeVertex(board, action.vertexId)}) [+1 VP]`;
+    case 'buildRoad':
+      return `Build Road @ ${action.edgeId}`;
+    case 'placeFreeRoad':
+      return `Free Road @ ${action.edgeId}`;
+    case 'moveRobber':
+      return `Robber -> ${action.hexId}`;
+    case 'discardCards':
+      return `Discard: ${formatResourceCounts(action.resources)}`;
+    case 'maritimeTrade':
+      return `Bank Trade ${action.giveAmount} ${RESOURCE_LABEL[action.giveResource]} -> 1 ${RESOURCE_LABEL[action.getResource]}`;
+    case 'offerTrade': {
+      const targetStr = action.toPlayerIds
+        ? action.toPlayerIds.map((id) => state.players[id]?.name ?? id).join(', ')
+        : 'Table';
+      return `Offer Trade to ${targetStr}: Give [${formatResourceCounts(action.give)}] -> Ask [${formatResourceCounts(action.get)}]`;
+    }
+    case 'playYearOfPlenty':
+      return `Play Year of Plenty -> take ${action.resources.map((r) => RESOURCE_LABEL[r]).join(' + ')}`;
+    default:
+      return null;
+  }
 }

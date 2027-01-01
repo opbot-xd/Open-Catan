@@ -103,20 +103,26 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     geminiModelsDeep:
       overrides.geminiModelsDeep ??
       parseCsvEnv(process.env.GEMINI_MODELS_DEEP, [
-        'gemini-3.5-flash',
+        'gemini-3.8-flash',
         'gemini-3.5-flash-lite',
+        'gemini-3-flash-preview',
+        'gemini-3.1-flash-lite',
       ]),
     geminiModelsTactical:
       overrides.geminiModelsTactical ??
       parseCsvEnv(process.env.GEMINI_MODELS_TACTICAL, [
-        'gemini-3.5-flash',
+        'gemini-3.8-flash',
         'gemini-3.5-flash-lite',
+        'gemini-3-flash-preview',
+        'gemini-3.1-flash-lite',
       ]),
     geminiModelsQuick:
       overrides.geminiModelsQuick ??
       parseCsvEnv(process.env.GEMINI_MODELS_QUICK, [
-        'gemini-3.5-flash',
         'gemini-3.5-flash-lite',
+        'gemini-3.8-flash',
+        'gemini-3-flash-preview',
+        'gemini-3.1-flash-lite',
       ]),
     geminiRpmLimit: Math.max(
       1,

@@ -329,7 +329,8 @@ describe('Gemini LLM Bot Provider & Room Integration', () => {
     const url = `ws://127.0.0.1:${srv.port}/ws`;
     const host = await connectClient(url, 'llm-room', 'Host');
 
-    expect(host.welcome.llmBotsAvailable).toBe(true);
+    try {
+      expect(host.welcome.llmBotsAvailable).toBe(true);
     expect(host.welcome.maxLlmBots).toBe(1);
 
     // Add 1 Gemini bot + try adding a 2nd (should be rejected by geminiMaxBots=1 cap!)
@@ -411,9 +412,11 @@ describe('Gemini LLM Bot Provider & Room Integration', () => {
     expect(logData.stats.llmCallsOk).toBeGreaterThanOrEqual(4);
     expect(logData.stats.fallbacks).toBeGreaterThanOrEqual(1);
     expect(logData.stats.zeroChoiceSkips).toBeGreaterThanOrEqual(1);
-    expect(logData.entries.some((e) => e.userPrompt?.includes('=== FULL BOARD HEX MAP ==='))).toBe(true);
-
-    await host.close();
+      expect(logData.entries.some((e) => e.userPrompt?.includes('=== FULL BOARD HEX MAP ==='))).toBe(true);
+      expect(logData.entries.some((e) => e.userPrompt?.includes('=== GRANDMASTER ALGO ENGINE ADVISOR'))).toBe(true);
+    } finally {
+      await host.close();
+    }
   });
 
   it('returns 404 on /logs when DEV mode is disabled', async () => {

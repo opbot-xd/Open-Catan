@@ -59,8 +59,14 @@ export class LlmLogStore {
       ...entry,
     };
     this.entries.push(full);
-    if (this.entries.length > this.maxEntries) {
-      this.entries.splice(0, this.entries.length - this.maxEntries);
+    while (this.entries.length > this.maxEntries) {
+      // Prefer evicting noisy zero-choice skips first so real Gemini decisions & thoughts stay inspectable!
+      const skipIdx = this.entries.findIndex((e) => e.status === 'zero_choice');
+      if (skipIdx !== -1) {
+        this.entries.splice(skipIdx, 1);
+      } else {
+        this.entries.shift();
+      }
     }
 
     switch (entry.status) {

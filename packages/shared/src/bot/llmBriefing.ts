@@ -340,9 +340,18 @@ export function buildFullIntelligenceBriefing(
       const embargo = isOpponentUnderTradeEmbargo(state, id, tracker);
       const oppProfile = computeProductionProfile(board, p.pieces, state.robberHexId);
       const oppRates = getMaritimeRates(synth, id);
+      const oppRoadLen = computePlayerLongestRoad(board, synth.players, id);
       const oppPorts = RESOURCES.filter((r) => oppRates[r] < 4)
         .map((r) => `${RESOURCE_LABEL[r]} ${oppRates[r]}:1`)
         .join(', ');
+
+      // Classify what this opponent produces in surplus vs lacks/wants!
+      const highProd = RESOURCES.filter((r) => oppProfile.pipsByResource[r] >= 6)
+        .sort((a, b) => oppProfile.pipsByResource[b] - oppProfile.pipsByResource[a])
+        .map((r) => RESOURCE_LABEL[r]);
+      const zeroOrScarce = RESOURCES.filter((r) => oppProfile.pipsByResource[r] <= 2)
+        .sort((a, b) => oppProfile.pipsByResource[a] - oppProfile.pipsByResource[b])
+        .map((r) => RESOURCE_LABEL[r]);
 
       const tags: string[] = [];
       if (state.longestRoadHolder === id) tags.push(`LR(${state.longestRoadLength})`);
@@ -351,8 +360,11 @@ export function buildFullIntelligenceBriefing(
 
       const prodLine = RESOURCES.map((r) => `${RESOURCE_LABEL[r]}:${oppProfile.pipsByResource[r]}p`).join(' ');
       const lines = [
-        `- ${p.name}: ${pubVP} public VP${estHiddenVP > 0.15 ? ` (est ~${(pubVP + estHiddenVP).toFixed(1)}, max ${maxVP})` : ''} | ${p.resourceCount} cards | ${p.devCardCount} unplayed devs | ${p.playedKnights} knights | ${p.pieces.settlements.length}S/${p.pieces.cities.length}C/${p.pieces.roads.length}R${tags.length ? ` [${tags.join(', ')}]` : ''}`,
+        `- ${p.name}: ${pubVP} public VP${estHiddenVP > 0.15 ? ` (est ~${(pubVP + estHiddenVP).toFixed(1)}, max ${maxVP})` : ''} | ${p.resourceCount} cards | ${p.devCardCount} unplayed devs | ${p.playedKnights} knights | RoadLen:${oppRoadLen} | ${p.pieces.settlements.length}S/${p.pieces.cities.length}C/${p.pieces.roads.length}R${tags.length ? ` [${tags.join(', ')}]` : ''}`,
         `  Production (${oppProfile.totalPips}p): ${prodLine}${oppPorts ? ` | Ports: ${oppPorts}` : ''}`,
+        ...(highProd.length > 0 || zeroOrScarce.length > 0
+          ? [`  Economy Profile: Abundant=[${highProd.join(', ') || 'none'}] | Starved/Wants=[${zeroOrScarce.join(', ') || 'none'}]`]
+          : []),
       ];
 
       if (tracker && p.resourceCount > 0) {
@@ -383,9 +395,14 @@ export function buildFullIntelligenceBriefing(
   const harborLines = buildHarborIntelLines(state, botId, occupiedVerts);
   const hexLines = buildBoardMapLines(state, botId, occupiedVerts);
 
+  const turnOrderStr = state.turnOrder
+    .map((id, i) => `${i + 1}.${id === botId ? 'YOU' : (state.players[id]?.name ?? id)}${i === state.turnIndex ? '*' : ''}`)
+    .join(' -> ');
+
   const sections: string[] = [
     `=== GAME OVERVIEW ===`,
     `TURN ${state.turnNumber} | PHASE: ${state.phase} | TARGET VP: ${state.settings.targetVP} | PLAYERS: ${state.turnOrder.length} | BOARD: ${state.settings.boardSize}`,
+    `TURN ORDER (* = active): ${turnOrderStr}`,
     `AWARDS: Longest Road = ${lrHolderName} (${state.longestRoadLength}) | Largest Army = ${laHolderName} (${state.largestArmyCount})`,
     `BANK STOCK: ${bankStr} | DEV DECK: ${state.devDeckCount} left (Unseen pile: ${unseenDevStr})`,
     `BOARD RESOURCE RICHNESS (! = bottleneck): ${boardPipsStr} | Archetype: ${analysis.dominantArchetype}`,
