@@ -54,10 +54,15 @@ const READABLE_ACTION_EVENTS: ReadonlySet<GameEvent['type']> = new Set<GameEvent
   'cardStolen',
 ]);
 
-/** Actions that leave `main`/`sbp` or wait for humans, so we should NOT auto-append `endTurn`. */
-const PHASE_TRANSITIONING_ACTIONS: ReadonlySet<GameAction['type']> = new Set<GameAction['type']>([
+/**
+ * Actions that either leave `main`/`sbp`, wait for human trade responses,
+ * or immediately grant new cards (so Gemini must inspect its new hand before ending turn!).
+ */
+const NO_AUTO_END_TURN_ACTIONS: ReadonlySet<GameAction['type']> = new Set<GameAction['type']>([
   'playKnight',
   'playRoadBuilding',
+  'playYearOfPlenty',
+  'playMonopoly',
   'offerTrade',
 ]);
 
@@ -394,7 +399,7 @@ export class BotController {
           choiceResult.endTurnAfter &&
           !chosenOption.isEndAction &&
           (latest.phase === 'main' || latest.phase === 'sbp') &&
-          !PHASE_TRANSITIONING_ACTIONS.has(lastAction.type);
+          !NO_AUTO_END_TURN_ACTIONS.has(lastAction.type);
         if (appendedEndTurn) {
           actionsToRun.push(latest.phase === 'main' ? { type: 'endTurn' } : { type: 'passSbp' });
         }
@@ -433,6 +438,7 @@ export class BotController {
     }
 
     // 4. Hard safety fallback: if Gemini failed/429/timed-out/rejected, use local smart bot!
+    const lastProviderErr = this.llmProvider.getDiagnostics?.().lastError;
     this.llmLogs?.record({
       turnNumber: latest.turnNumber,
       phase: latest.phase,
@@ -448,7 +454,7 @@ export class BotController {
       userPrompt: prompt.userPrompt,
       note: choiceResult
         ? 'Chosen option failed validation; fell back to local Smart Bot.'
-        : 'All Gemini models failed/timed-out/429; fell back to local Smart Bot.',
+        : `Gemini failed/429/timeout${lastProviderErr ? ` (${lastProviderErr})` : ''}; fell back to local Smart Bot.`,
     });
     callbacks.onBotStatus?.(botId, false);
     this.executeSmartTurn(latest, botId, config, callbacks);

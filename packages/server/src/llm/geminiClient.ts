@@ -156,6 +156,7 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
   private readonly requestTimestamps: number[] = [];
   private readonly cooldownUntil = new Map<string, number>();
   private rateLimits429 = 0;
+  private lastError: string | undefined;
   private lastRequestAt = 0;
   private slotQueue: Promise<void> = Promise.resolve();
   private roundRobinKeyIdx = 0;
@@ -204,6 +205,7 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
       keyCount: this.apiKeys.length,
       activeCooldowns,
       rateLimits429: this.rateLimits429,
+      ...(this.lastError ? { lastError: this.lastError } : {}),
     };
   }
 
@@ -337,9 +339,11 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
           this.markCooldown(keyIdx, model, cooldownMs);
         } else if (res.status === 404 || res.status === 403) {
           this.markCooldown(keyIdx, model, 60 * 60_000);
-        } else if (res.status === 400 && includeThinking && /thinking/i.test(errBody)) {
+        } else if (res.status === 400 && includeThinking && /thinking|thought/i.test(errBody)) {
           return { ok: false, status: 400, retryWithoutThinking: true };
         }
+        const shortErr = errBody.replace(/\s+/g, ' ').trim().slice(0, 140);
+        this.lastError = `${model} [key#${keyIdx + 1}] HTTP ${res.status}${shortErr ? `: ${shortErr}` : ''}`;
         return { ok: false, status: res.status };
       }
 
@@ -379,7 +383,11 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
           latencyMs: Date.now() - startedAt,
         },
       };
-    } catch {
+    } catch (err) {
+      if (!outerSignal?.aborted) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.lastError = `${model} [key#${keyIdx + 1}] ${msg.slice(0, 140)}`;
+      }
       return { ok: false, status: outerSignal?.aborted ? 499 : 504 };
     } finally {
       clearTimeout(timer);

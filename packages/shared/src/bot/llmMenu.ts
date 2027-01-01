@@ -5,7 +5,6 @@ import {
   RESOURCES,
   TERRAIN_TO_RESOURCE,
 } from '../board/config.js';
-import { computePlayerLongestRoad } from '../rules/longestRoad.js';
 import {
   clientStateToRuleState,
   getActivePlayerId,
@@ -20,18 +19,23 @@ import {
   sumResources,
 } from '../rules/queries.js';
 import type {
-  BoardData,
   ClientGameState,
   GameAction,
-  GameEvent,
   GamePhase,
-  HarborType,
+  GameState,
   Resource,
   ResourceCounts,
 } from '../types.js';
 import {
+  buildFullIntelligenceBriefing,
+  describeTwoHopPortsFromVertex,
+  describeTwoHopTargets,
+  describeVertex,
+  formatResourceCounts,
+  RESOURCE_LABEL,
+} from './llmBriefing.js';
+import {
   computeLongestRoadAfterEdge,
-  computeProductionProfile,
   computePublicVPFromClient,
   computeSelfTotalVP,
   getNeededResourcesForCost,
@@ -40,15 +44,15 @@ import {
 } from './scoring.js';
 import { analyzeBoardForSetup, classifyDraftSeat } from './setup.js';
 import {
-  estimateOpponentHiddenVP,
   getExpectedOpponentResource,
-  getOpponentMaxPossibleVP,
   getOpponentUrgentNeeds,
   getStealDistribution,
   getUnseenDevCounts,
   type CardTrackerState,
 } from './tracker.js';
 import { isOpponentUnderTradeEmbargo } from './trading.js';
+
+export { formatRedactedEventForLlm } from './llmBriefing.js';
 
 export type LlmDecisionTier = 'deep' | 'tactical' | 'quick';
 
@@ -77,167 +81,49 @@ export interface LlmMenuOptions {
   recentEvents?: readonly string[];
 }
 
-const RESOURCE_LABEL: Record<Resource, string> = {
-  lumber: 'Wood',
-  brick: 'Brick',
-  wool: 'Sheep',
-  grain: 'Wheat',
-  ore: 'Ore',
-};
-
-function formatHarborLabel(harbor: HarborType): string {
-  return harbor === 'generic' ? '3:1 Port' : `2:1 ${RESOURCE_LABEL[harbor]} Port`;
+interface RawMenuItem {
+  label: string;
+  actions: GameAction[];
+  isEndAction?: boolean;
 }
 
-function formatResourceCounts(counts: Partial<ResourceCounts>): string {
-  const parts: string[] = [];
-  for (const r of RESOURCES) {
-    const amt = counts[r] ?? 0;
-    if (amt > 0) parts.push(`${amt} ${RESOURCE_LABEL[r]}`);
-  }
-  return parts.length > 0 ? parts.join(', ') : 'none';
+interface RankedRoad {
+  edgeId: string;
+  lr: { before: number; after: number; takesLongestRoad: boolean };
+  score: number;
 }
 
-function getTwoHopVertices(board: BoardData, startVertexId: string): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const v1 of board.vertexToVertices[startVertexId] ?? []) {
-    for (const v2 of board.vertexToVertices[v1] ?? []) {
-      if (v2 === startVertexId || seen.has(v2)) continue;
-      seen.add(v2);
-      out.push(v2);
-    }
-  }
-  return out;
-}
-
-function describeVertex(board: BoardData, vertexId: string): string {
-  const info = getVertexInfo(board, vertexId);
-  const hexParts: string[] = [];
-  for (const hId of board.vertexToHexes[vertexId] ?? []) {
-    const h = board.hexes[hId];
-    if (!h) continue;
-    const res = TERRAIN_TO_RESOURCE[h.terrain];
-    if (!res || !h.numberToken) continue;
-    const pips = PIPS_BY_NUMBER[h.numberToken] ?? 0;
-    hexParts.push(`${h.numberToken}-${RESOURCE_LABEL[res]}(${pips}p)`);
-  }
-  const harbor = info.harbor ? formatHarborLabel(info.harbor) : null;
-  const base = `${info.totalPips}p [${hexParts.join(', ') || 'desert/coast'}]`;
-  return harbor ? `${base} + ${harbor}` : base;
-}
-
-function describeTwoHopPortsFromVertex(
-  board: BoardData,
-  occupiedVerts: Map<string, { playerId: string; kind: 'settlement' | 'city' }>,
-  vertexId: string,
-): string {
-  const ports = new Set<string>();
-  for (const v2 of getTwoHopVertices(board, vertexId)) {
-    if (!isDistanceRuleSatisfied(board, occupiedVerts, v2)) continue;
-    const h = getVertexHarbor(board, v2);
-    if (h) ports.add(formatHarborLabel(h));
-  }
-  return ports.size > 0 ? ` | 2-hop ports: ${[...ports].join(', ')}` : '';
-}
-
-function describeTwoHopTargets(
-  board: BoardData,
-  occupiedVerts: Map<string, { playerId: string; kind: 'settlement' | 'city' }>,
-  edgeId: string,
-  fromVertexId?: string | null,
-): string {
-  const pair = board.edgeToVertices[edgeId];
-  if (!pair) return '';
-  const endpoints = fromVertexId ? pair.filter((v) => v !== fromVertexId) : pair;
-  const found: Array<{ v: string; pips: number; harbor: string | null }> = [];
-  const seen = new Set<string>();
-
-  for (const ep of endpoints) {
-    if (isDistanceRuleSatisfied(board, occupiedVerts, ep) && !seen.has(ep)) {
-      seen.add(ep);
-      const info = getVertexInfo(board, ep);
-      found.push({
-        v: ep,
-        pips: info.totalPips,
-        harbor: info.harbor ? formatHarborLabel(info.harbor) : null,
-      });
-    }
-    for (const nextV of board.vertexToVertices[ep] ?? []) {
-      if (nextV === fromVertexId || seen.has(nextV)) continue;
-      seen.add(nextV);
-      if (!isDistanceRuleSatisfied(board, occupiedVerts, nextV)) continue;
-      const info = getVertexInfo(board, nextV);
-      found.push({
-        v: nextV,
-        pips: info.totalPips,
-        harbor: info.harbor ? formatHarborLabel(info.harbor) : null,
-      });
-    }
-  }
-
-  found.sort((a, b) => b.pips - a.pips);
-  const top = found.slice(0, 2);
-  if (top.length === 0) return 'no immediate open spot';
-  return top
-    .map((t) => `${t.v}(${t.pips}p${t.harbor ? `, ${t.harbor}` : ''})`)
-    .join(' / ');
-}
-
-/**
- * Formats a strictly REDACTED GameEvent into a compact 1-line summary for an LLM bot's
- * recent table-history context (never reveals hidden info).
- */
-export function formatRedactedEventForLlm(
-  ev: GameEvent,
+function rankLegalRoads(
   state: ClientGameState,
   botId: string,
-): string | null {
-  const nameOf = (id: string) => (id === botId ? 'You' : (state.players[id]?.name ?? id));
-  const t = `T${state.turnNumber}`;
-
-  switch (ev.type) {
-    case 'diceRolled':
-      return `${t}: ${nameOf(ev.roll.rollerId)} rolled ${ev.roll.total} (${ev.roll.d1}+${ev.roll.d2})`;
-    case 'setupSettlementPlaced':
-      return `${t}: ${nameOf(ev.playerId)} settled ${ev.vertexId}${ev.granted ? ` (+${formatResourceCounts(ev.granted)})` : ''}`;
-    case 'settlementBuilt':
-      return `${t}: ${nameOf(ev.playerId)} built Settlement @ ${ev.vertexId}`;
-    case 'cityBuilt':
-      return `${t}: ${nameOf(ev.playerId)} upgraded City @ ${ev.vertexId}`;
-    case 'roadBuilt':
-      return `${t}: ${nameOf(ev.playerId)} built ${ev.free ? 'free ' : ''}Road @ ${ev.edgeId}`;
-    case 'devCardBought':
-      return `${t}: ${nameOf(ev.playerId)} bought a Dev Card`;
-    case 'devCardPlayed':
-      return `${t}: ${nameOf(ev.playerId)} played ${ev.cardType}`;
-    case 'monopolyClaimed':
-      return `${t}: ${nameOf(ev.playerId)} played Monopoly on ${RESOURCE_LABEL[ev.resource]} (took ${ev.totalTaken})`;
-    case 'yearOfPlentyTaken':
-      return `${t}: ${nameOf(ev.playerId)} took ${ev.resources.map((r) => RESOURCE_LABEL[r]).join(' + ')} (YoP)`;
-    case 'maritimeTraded':
-      return `${t}: ${nameOf(ev.playerId)} bank-traded ${ev.giveAmount} ${RESOURCE_LABEL[ev.giveResource]} -> 1 ${RESOURCE_LABEL[ev.getResource]}`;
-    case 'tradeOffered':
-      return `${t}: ${nameOf(ev.offer.fromPlayerId)} offered [${formatResourceCounts(ev.offer.give)}] for [${formatResourceCounts(ev.offer.get)}]`;
-    case 'tradeAccepted':
-      return `${t}: ${nameOf(ev.toPlayerId)} accepted trade from ${nameOf(ev.fromPlayerId)}`;
-    case 'robberMoved': {
-      const hex = state.board.hexes[ev.hexId];
-      const res = hex ? TERRAIN_TO_RESOURCE[hex.terrain] : null;
-      const num = hex?.numberToken ?? '-';
-      return `${t}: ${nameOf(ev.playerId)} moved Robber -> ${ev.hexId} (${num}-${res ? RESOURCE_LABEL[res] : 'Desert'})`;
-    }
-    case 'cardStolen':
-      return `${t}: ${nameOf(ev.thiefId)} stole 1 card${ev.resource ? ` (${RESOURCE_LABEL[ev.resource]})` : ''} from ${nameOf(ev.victimId)}`;
-    case 'cardsDiscarded':
-      return `${t}: ${nameOf(ev.playerId)} discarded ${ev.count} cards`;
-    case 'longestRoadChanged':
-      return `${t}: Longest Road -> ${ev.holderId ? nameOf(ev.holderId) : 'none'} (${ev.length})`;
-    case 'largestArmyChanged':
-      return `${t}: Largest Army -> ${ev.holderId ? nameOf(ev.holderId) : 'none'} (${ev.count})`;
-    default:
-      return null;
-  }
+  legalRoads: readonly string[],
+  occupiedVerts: Map<string, { playerId: string; kind: 'settlement' | 'city' }>,
+): RankedRoad[] {
+  const board = state.board;
+  return legalRoads
+    .map((edgeId) => {
+      const lr = computeLongestRoadAfterEdge(state, botId, edgeId);
+      const pair = board.edgeToVertices[edgeId] ?? [];
+      let opensBestPips = 0;
+      let opensPort = false;
+      for (const ep of pair) {
+        if (isDistanceRuleSatisfied(board, occupiedVerts, ep)) {
+          const info = getVertexInfo(board, ep);
+          opensBestPips = Math.max(opensBestPips, info.totalPips);
+          if (info.harbor) opensPort = true;
+        }
+      }
+      return {
+        edgeId,
+        lr,
+        score:
+          (lr.takesLongestRoad ? 50 : 0) +
+          (lr.after - lr.before) * 4 +
+          opensBestPips +
+          (opensPort ? 4 : 0),
+      };
+    })
+    .sort((a, b) => b.score - a.score);
 }
 
 function generateDiscardCandidates(hand: ResourceCounts, required: number): Partial<ResourceCounts>[] {
@@ -298,20 +184,18 @@ function generateDiscardCandidates(hand: ResourceCounts, required: number): Part
   buildKeeping({ ore: 2, grain: 2 }, byAbundance);
   buildKeeping({ lumber: 1, brick: 1, grain: 1, wool: 1 }, byAbundance);
 
-  {
-    const rem = { ...hand };
-    const drop: Partial<ResourceCounts> = {};
-    let left = required;
-    while (left > 0) {
-      const sorted = [...RESOURCES].filter((r) => rem[r] > 0).sort((a, b) => rem[b] - rem[a]);
-      if (sorted.length === 0) break;
-      const r = sorted[0];
-      rem[r]--;
-      drop[r] = (drop[r] ?? 0) + 1;
-      left--;
-    }
-    pushValid(drop);
+  const rem = { ...hand };
+  const drop: Partial<ResourceCounts> = {};
+  let left = required;
+  while (left > 0) {
+    const sorted = [...RESOURCES].filter((r) => rem[r] > 0).sort((a, b) => rem[b] - rem[a]);
+    if (sorted.length === 0) break;
+    const r = sorted[0];
+    rem[r]--;
+    drop[r] = (drop[r] ?? 0) + 1;
+    left--;
   }
+  pushValid(drop);
 
   return candidates.slice(0, 8);
 }
@@ -406,22 +290,18 @@ export function getZeroChoiceBotAction(
   return null;
 }
 
-function buildMainOrSbpMenu(
+function appendDirectBuildOptions(
+  items: RawMenuItem[],
   state: ClientGameState,
   botId: string,
-  options: LlmMenuOptions,
-): LlmMenuOption[] {
-  const self = state.self;
-  if (!self) return [];
-  const isMain = state.phase === 'main';
-  const synth = clientStateToRuleState(state);
-  const occupiedVerts = getAllOccupiedVertices(synth);
+  legalCities: readonly string[],
+  legalSets: readonly string[],
+  rankedRoads: readonly RankedRoad[],
+  occupiedVerts: Map<string, { playerId: string; kind: 'settlement' | 'city' }>,
+): void {
+  const self = state.self!;
   const board = state.board;
-  const tracker = options.tracker;
-  const items: Array<{ label: string; actions: GameAction[]; isEndAction?: boolean }> = [];
 
-  // 1. Build City
-  const legalCities = getLegalCityVertices(synth, botId);
   if (legalCities.length > 0 && hasResources(self.resources, BUILDING_COSTS.city)) {
     const sorted = [...legalCities].sort(
       (a, b) => getVertexInfo(board, b).totalPips - getVertexInfo(board, a).totalPips,
@@ -434,8 +314,6 @@ function buildMainOrSbpMenu(
     }
   }
 
-  // 2. Build Settlement
-  const legalSets = getLegalSettlementVertices(synth, botId, false);
   if (legalSets.length > 0 && hasResources(self.resources, BUILDING_COSTS.settlement)) {
     const sorted = [...legalSets].sort(
       (a, b) => getVertexInfo(board, b).totalPips - getVertexInfo(board, a).totalPips,
@@ -448,52 +326,24 @@ function buildMainOrSbpMenu(
     }
   }
 
-  // 3. Build Road
-  const legalRoads = getLegalRoadEdges(synth, botId);
   if (
-    legalRoads.length > 0 &&
+    rankedRoads.length > 0 &&
     self.pieces.roads.length < PIECE_LIMITS.roads &&
     hasResources(self.resources, BUILDING_COSTS.road)
   ) {
-    const scoredRoads = legalRoads
-      .map((e) => {
-        const lr = computeLongestRoadAfterEdge(state, botId, e);
-        const pair = board.edgeToVertices[e] ?? [];
-        let opensBestPips = 0;
-        let opensPort = false;
-        for (const ep of pair) {
-          if (isDistanceRuleSatisfied(board, occupiedVerts, ep)) {
-            const info = getVertexInfo(board, ep);
-            opensBestPips = Math.max(opensBestPips, info.totalPips);
-            if (info.harbor) opensPort = true;
-          }
-        }
-        return {
-          e,
-          lr,
-          score:
-            (lr.takesLongestRoad ? 50 : 0) +
-            (lr.after - lr.before) * 4 +
-            opensBestPips +
-            (opensPort ? 4 : 0),
-        };
-      })
-      .sort((a, b) => b.score - a.score);
-
-    for (const r of scoredRoads.slice(0, 6)) {
+    for (const r of rankedRoads.slice(0, 6)) {
       const lrTag = r.lr.takesLongestRoad
         ? ' [CLAIMS LONGEST ROAD +2 VP!]'
         : r.lr.after > r.lr.before
           ? ` [Road len ${r.lr.before}->${r.lr.after}]`
           : '';
       items.push({
-        label: `Build Road @ ${r.e} -> ${describeTwoHopTargets(board, occupiedVerts, r.e)}${lrTag}`,
-        actions: [{ type: 'buildRoad', edgeId: r.e }],
+        label: `Build Road @ ${r.edgeId} -> ${describeTwoHopTargets(board, occupiedVerts, r.edgeId)}${lrTag}`,
+        actions: [{ type: 'buildRoad', edgeId: r.edgeId }],
       });
     }
   }
 
-  // 4. Buy Dev Card (with unseen VP/Knight odds!)
   if (state.devDeckCount > 0 && hasResources(self.resources, BUILDING_COSTS.devCard)) {
     const unseen = getUnseenDevCounts(state, botId);
     const totalUnseen = Math.max(
@@ -507,100 +357,183 @@ function buildMainOrSbpMenu(
       actions: [{ type: 'buyDevCard' }],
     });
   }
+}
 
-  // 5. Play Dev Cards
+function appendDevCardOptions(
+  items: RawMenuItem[],
+  state: ClientGameState,
+  botId: string,
+  hasLegalRoads: boolean,
+  tracker?: CardTrackerState,
+): void {
+  const self = state.self!;
+  const isMain = state.phase === 'main';
   const canPlayDev = isMain || state.settings.sbpAllowPlayDevCards;
-  if (canPlayDev && !self.playedDevThisTurn) {
-    const playableTypes = new Set(
-      self.devCards
-        .filter((c) => c.type !== 'vp' && c.boughtTurn < state.turnNumber)
-        .map((c) => c.type),
-    );
-    if (playableTypes.has('knight')) {
-      const takesArmy =
-        state.largestArmyHolder !== botId &&
-        self.playedKnights + 1 >= Math.max(3, state.largestArmyCount + 1);
-      items.push({
-        label: `Play Knight (move robber + steal${takesArmy ? ' — CLAIMS LARGEST ARMY +2 VP!' : ''})`,
-        actions: [{ type: 'playKnight' }],
-      });
-    }
-    if (playableTypes.has('roadBuilding') && legalRoads.length > 0 && self.pieces.roads.length < PIECE_LIMITS.roads) {
-      items.push({
-        label: `Play Road Building (place up to 2 free roads)`,
-        actions: [{ type: 'playRoadBuilding' }],
-      });
-    }
-    if (playableTypes.has('yearOfPlenty')) {
-      const avail = RESOURCES.filter((r) => state.bank[r] > 0);
-      if (avail.length > 0) {
-        const yopPairs: Array<[Resource, Resource]> = [];
-        const addPair = (a: Resource, b: Resource) => {
-          if (state.bank[a] < (a === b ? 2 : 1) || state.bank[b] < 1) return;
-          const key = [a, b].sort().join('+');
-          if (!yopPairs.some((p) => [...p].sort().join('+') === key)) {
-            yopPairs.push([a, b]);
-          }
-        };
-        for (const cost of [BUILDING_COSTS.city, BUILDING_COSTS.settlement, BUILDING_COSTS.road, BUILDING_COSTS.devCard]) {
-          const miss = getNeededResourcesForCost(self.resources, cost);
-          if (miss.length === 2) addPair(miss[0], miss[1]);
-          else if (miss.length === 1) addPair(miss[0], 'ore');
-        }
-        addPair('ore', 'grain');
-        addPair('lumber', 'brick');
-        for (const [a, b] of yopPairs.slice(0, 5)) {
-          items.push({
-            label: `Play Year of Plenty -> take ${RESOURCE_LABEL[a]} + ${RESOURCE_LABEL[b]}`,
-            actions: [{ type: 'playYearOfPlenty', resources: [a, b] }],
-          });
-        }
+  if (!canPlayDev || self.playedDevThisTurn) return;
+
+  const playableTypes = new Set(
+    self.devCards
+      .filter((c) => c.type !== 'vp' && c.boughtTurn < state.turnNumber)
+      .map((c) => c.type),
+  );
+
+  if (playableTypes.has('knight')) {
+    const takesArmy =
+      state.largestArmyHolder !== botId &&
+      self.playedKnights + 1 >= Math.max(3, state.largestArmyCount + 1);
+    items.push({
+      label: `Play Knight (move robber + steal${takesArmy ? ' — CLAIMS LARGEST ARMY +2 VP!' : ''})`,
+      actions: [{ type: 'playKnight' }],
+    });
+  }
+
+  if (playableTypes.has('roadBuilding') && hasLegalRoads && self.pieces.roads.length < PIECE_LIMITS.roads) {
+    items.push({
+      label: `Play Road Building (place up to 2 free roads)`,
+      actions: [{ type: 'playRoadBuilding' }],
+    });
+  }
+
+  if (playableTypes.has('yearOfPlenty')) {
+    const yopPairs: Array<[Resource, Resource]> = [];
+    const addPair = (a: Resource, b: Resource) => {
+      if (state.bank[a] < (a === b ? 2 : 1) || state.bank[b] < 1) return;
+      const key = [a, b].sort().join('+');
+      if (!yopPairs.some((p) => [...p].sort().join('+') === key)) {
+        yopPairs.push([a, b]);
       }
+    };
+    for (const cost of [BUILDING_COSTS.city, BUILDING_COSTS.settlement, BUILDING_COSTS.road, BUILDING_COSTS.devCard]) {
+      const miss = getNeededResourcesForCost(self.resources, cost);
+      if (miss.length === 2) addPair(miss[0], miss[1]);
+      else if (miss.length === 1) addPair(miss[0], 'ore');
     }
-    if (playableTypes.has('monopoly')) {
-      for (const r of RESOURCES) {
-        const estOppHeld = tracker
-          ? state.turnOrder
-              .filter((id) => id !== botId)
-              .reduce((sum, id) => sum + getExpectedOpponentResource(tracker, id, r), 0)
-          : null;
-        const estNote =
-          estOppHeld !== null ? `, tracker est ~${estOppHeld.toFixed(1)} held by opponents` : '';
-        items.push({
-          label: `Play Monopoly on ${RESOURCE_LABEL[r]} (bank has ${state.bank[r]} left${estNote})`,
-          actions: [{ type: 'playMonopoly', resource: r }],
-        });
-      }
+    addPair('ore', 'grain');
+    addPair('lumber', 'brick');
+    for (const [a, b] of yopPairs.slice(0, 5)) {
+      items.push({
+        label: `Play Year of Plenty -> take ${RESOURCE_LABEL[a]} + ${RESOURCE_LABEL[b]}`,
+        actions: [{ type: 'playYearOfPlenty', resources: [a, b] }],
+      });
     }
   }
 
-  // 6. 2-Step Compound Macros (Maritime Trade -> Immediate Build!) + Standalone Maritime Trades
-  const canMaritime = isMain || state.settings.sbpAllowMaritime;
-  if (canMaritime) {
-    const rates = getMaritimeRates(synth, botId);
-    const tradableGive = RESOURCES.filter((r) => self.resources[r] >= rates[r]);
-    const macroKeys = new Set<string>();
+  if (playableTypes.has('monopoly')) {
+    for (const r of RESOURCES) {
+      const estOppHeld = tracker
+        ? state.turnOrder
+            .filter((id) => id !== botId)
+            .reduce((sum, id) => sum + getExpectedOpponentResource(tracker, id, r), 0)
+        : null;
+      const estNote =
+        estOppHeld !== null ? `, tracker est ~${estOppHeld.toFixed(1)} held by opponents` : '';
+      items.push({
+        label: `Play Monopoly on ${RESOURCE_LABEL[r]} (bank has ${state.bank[r]} left${estNote})`,
+        actions: [{ type: 'playMonopoly', resource: r }],
+      });
+    }
+  }
+}
 
+function appendMaritimeAndMacroOptions(
+  items: RawMenuItem[],
+  state: ClientGameState,
+  botId: string,
+  synth: GameState,
+  legalCities: readonly string[],
+  legalSets: readonly string[],
+  rankedRoads: readonly RankedRoad[],
+): void {
+  const self = state.self!;
+  const isMain = state.phase === 'main';
+  if (!isMain && !state.settings.sbpAllowMaritime) return;
+
+  const board = state.board;
+  const rates = getMaritimeRates(synth, botId);
+  const tradableGive = RESOURCES.filter((r) => self.resources[r] >= rates[r]);
+  const macroKeys = new Set<string>();
+
+  const bestCity =
+    legalCities.length > 0
+      ? [...legalCities].sort(
+          (a, b) => getVertexInfo(board, b).totalPips - getVertexInfo(board, a).totalPips,
+        )[0]
+      : null;
+  const bestSet =
+    legalSets.length > 0
+      ? [...legalSets].sort(
+          (a, b) => getVertexInfo(board, b).totalPips - getVertexInfo(board, a).totalPips,
+        )[0]
+      : null;
+  const bestRoad =
+    rankedRoads.length > 0 && self.pieces.roads.length < PIECE_LIMITS.roads
+      ? rankedRoads[0].edgeId
+      : null;
+
+  for (const giveRes of tradableGive) {
+    const rate = rates[giveRes];
+    const afterSpend = { ...self.resources, [giveRes]: self.resources[giveRes] - rate };
+
+    const checkMacroGoal = (
+      goalName: string,
+      cost: Partial<ResourceCounts>,
+      buildAction: GameAction,
+    ) => {
+      const miss = getNeededResourcesForCost(afterSpend, cost);
+      if (miss.length !== 1) return;
+      const wantRes = miss[0];
+      if (wantRes === giveRes || state.bank[wantRes] <= 0) return;
+      const key = `${giveRes}->${wantRes}:${goalName}`;
+      if (macroKeys.has(key)) return;
+      macroKeys.add(key);
+      items.push({
+        label: `MACRO: Bank Trade ${rate} ${RESOURCE_LABEL[giveRes]} -> 1 ${RESOURCE_LABEL[wantRes]}, then ${goalName}`,
+        actions: [
+          {
+            type: 'maritimeTrade',
+            giveResource: giveRes,
+            giveAmount: rate,
+            getResource: wantRes,
+          },
+          buildAction,
+        ],
+      });
+    };
+
+    if (bestCity) {
+      checkMacroGoal(`Build City @ ${bestCity}`, BUILDING_COSTS.city, {
+        type: 'buildCity',
+        vertexId: bestCity,
+      });
+    }
+    if (bestSet) {
+      checkMacroGoal(`Build Settlement @ ${bestSet}`, BUILDING_COSTS.settlement, {
+        type: 'buildSettlement',
+        vertexId: bestSet,
+      });
+    }
+    if (bestRoad) {
+      checkMacroGoal(`Build Road @ ${bestRoad}`, BUILDING_COSTS.road, {
+        type: 'buildRoad',
+        edgeId: bestRoad,
+      });
+    }
+    if (state.devDeckCount > 0) {
+      checkMacroGoal('Buy Dev Card', BUILDING_COSTS.devCard, { type: 'buyDevCard' });
+    }
+  }
+
+  const handCount = sumResources(self.resources);
+  if (tradableGive.length > 0 && (handCount > 7 || macroKeys.size === 0)) {
+    let addedStandalone = 0;
     for (const giveRes of tradableGive) {
       const rate = rates[giveRes];
-      const afterSpend = { ...self.resources, [giveRes]: self.resources[giveRes] - rate };
-
-      const checkMacroGoal = (
-        goalName: string,
-        cost: Partial<ResourceCounts>,
-        makeBuildAction: () => GameAction | null,
-      ) => {
-        const miss = getNeededResourcesForCost(afterSpend, cost);
-        if (miss.length !== 1) return;
-        const wantRes = miss[0];
-        if (wantRes === giveRes || state.bank[wantRes] <= 0) return;
-        const buildAction = makeBuildAction();
-        if (!buildAction) return;
-        const key = `${giveRes}->${wantRes}:${goalName}`;
-        if (macroKeys.has(key)) return;
-        macroKeys.add(key);
+      const wants = RESOURCES.filter((r) => r !== giveRes && state.bank[r] > 0);
+      wants.sort((a, b) => self.resources[a] - self.resources[b]);
+      for (const wantRes of wants.slice(0, 2)) {
+        if (addedStandalone >= 4) break;
         items.push({
-          label: `MACRO: Bank Trade ${rate} ${RESOURCE_LABEL[giveRes]} -> 1 ${RESOURCE_LABEL[wantRes]}, then ${goalName}`,
+          label: `Bank Trade ${rate} ${RESOURCE_LABEL[giveRes]} -> 1 ${RESOURCE_LABEL[wantRes]}`,
           actions: [
             {
               type: 'maritimeTrade',
@@ -608,171 +541,152 @@ function buildMainOrSbpMenu(
               giveAmount: rate,
               getResource: wantRes,
             },
-            buildAction,
           ],
         });
-      };
-
-      if (legalCities.length > 0) {
-        const bestCity = [...legalCities].sort(
-          (a, b) => getVertexInfo(board, b).totalPips - getVertexInfo(board, a).totalPips,
-        )[0];
-        checkMacroGoal(`Build City @ ${bestCity}`, BUILDING_COSTS.city, () => ({
-          type: 'buildCity',
-          vertexId: bestCity,
-        }));
-      }
-      if (legalSets.length > 0) {
-        const bestSet = [...legalSets].sort(
-          (a, b) => getVertexInfo(board, b).totalPips - getVertexInfo(board, a).totalPips,
-        )[0];
-        checkMacroGoal(`Build Settlement @ ${bestSet}`, BUILDING_COSTS.settlement, () => ({
-          type: 'buildSettlement',
-          vertexId: bestSet,
-        }));
-      }
-      if (legalRoads.length > 0 && self.pieces.roads.length < PIECE_LIMITS.roads) {
-        checkMacroGoal(`Build Road @ ${legalRoads[0]}`, BUILDING_COSTS.road, () => ({
-          type: 'buildRoad',
-          edgeId: legalRoads[0],
-        }));
-      }
-      if (state.devDeckCount > 0) {
-        checkMacroGoal('Buy Dev Card', BUILDING_COSTS.devCard, () => ({ type: 'buyDevCard' }));
-      }
-    }
-
-    const handCount = sumResources(self.resources);
-    if (tradableGive.length > 0 && (handCount > 7 || macroKeys.size === 0)) {
-      let addedStandalone = 0;
-      for (const giveRes of tradableGive) {
-        const rate = rates[giveRes];
-        const wants = RESOURCES.filter((r) => r !== giveRes && state.bank[r] > 0);
-        wants.sort((a, b) => self.resources[a] - self.resources[b]);
-        for (const wantRes of wants.slice(0, 2)) {
-          if (addedStandalone >= 4) break;
-          items.push({
-            label: `Bank Trade ${rate} ${RESOURCE_LABEL[giveRes]} -> 1 ${RESOURCE_LABEL[wantRes]}`,
-            actions: [
-              {
-                type: 'maritimeTrade',
-                giveResource: giveRes,
-                giveAmount: rate,
-                getResource: wantRes,
-              },
-            ],
-          });
-          addedStandalone++;
-        }
+        addedStandalone++;
       }
     }
   }
+}
 
-  // 7. Tracker-Aware Outgoing Player Trade Offers (main phase only, max 1 offer/turn, embargo 7+ VP!)
+function appendOutgoingTradeOptions(
+  items: RawMenuItem[],
+  state: ClientGameState,
+  botId: string,
+  synth: GameState,
+  legalCities: readonly string[],
+  legalSets: readonly string[],
+  hasLegalRoads: boolean,
+  options: LlmMenuOptions,
+): void {
+  const self = state.self!;
   if (
-    isMain &&
-    (options.tradesOfferedThisTurn ?? 0) === 0 &&
-    sumResources(self.resources) >= 2
+    state.phase !== 'main' ||
+    (options.tradesOfferedThisTurn ?? 0) > 0 ||
+    sumResources(self.resources) < 2
   ) {
-    const eligibleTargets = state.turnOrder.filter((id) => {
-      if (id === botId) return false;
-      const p = state.players[id];
-      return p && p.resourceCount > 0 && !isOpponentUnderTradeEmbargo(state, id, tracker);
-    });
-
-    if (eligibleTargets.length > 0) {
-      const surplus = [...RESOURCES]
-        .filter((r) => self.resources[r] >= 1)
-        .sort((a, b) => self.resources[b] - self.resources[a]);
-      const neededGoals: Array<{ res: Resource; reason: string }> = [];
-      const seenWant = new Set<Resource>();
-
-      const addNeeded = (cost: Partial<ResourceCounts>, reason: string) => {
-        const miss = getNeededResourcesForCost(self.resources, cost);
-        if (miss.length === 1 && !seenWant.has(miss[0])) {
-          seenWant.add(miss[0]);
-          neededGoals.push({ res: miss[0], reason });
-        }
-      };
-      if (legalCities.length > 0) addNeeded(BUILDING_COSTS.city, 'City');
-      if (legalSets.length > 0) addNeeded(BUILDING_COSTS.settlement, 'Settlement');
-      if (state.devDeckCount > 0) addNeeded(BUILDING_COSTS.devCard, 'Dev');
-      if (legalRoads.length > 0) addNeeded(BUILDING_COSTS.road, 'Road');
-
-      let addedTrades = 0;
-      for (const { res: want, reason } of neededGoals) {
-        if (addedTrades >= 5) break;
-        const give =
-          surplus.find((r) => r !== want && self.resources[r] >= 2) ??
-          surplus.find((r) => r !== want);
-        if (!give) continue;
-
-        // If tracker identifies a specific opponent likely holding `want`, offer a laser-targeted 1:1!
-        const likelyHolders = tracker
-          ? eligibleTargets
-              .map((id) => ({ id, est: getExpectedOpponentResource(tracker, id, want) }))
-              .filter((x) => x.est >= 0.6)
-              .sort((a, b) => b.est - a.est)
-          : [];
-
-        if (likelyHolders.length > 0) {
-          const top = likelyHolders[0];
-          const targetName = state.players[top.id]?.name ?? top.id;
-          items.push({
-            label: `Offer 1:1 Trade to ${targetName} (est ${top.est.toFixed(1)} ${RESOURCE_LABEL[want]}): Give 1 ${RESOURCE_LABEL[give]} -> Ask 1 ${RESOURCE_LABEL[want]} (for ${reason})`,
-            actions: [
-              {
-                type: 'offerTrade',
-                toPlayerIds: [top.id],
-                give: { [give]: 1 },
-                get: { [want]: 1 },
-              },
-            ],
-          });
-          addedTrades++;
-        }
-
-        // Also offer table-wide (all non-embargoed players)
-        if (addedTrades < 5 && (likelyHolders.length === 0 || eligibleTargets.length > 1)) {
-          items.push({
-            label: `Offer 1:1 Trade to Table (non-leaders): Give 1 ${RESOURCE_LABEL[give]} -> Ask 1 ${RESOURCE_LABEL[want]} (for ${reason})`,
-            actions: [
-              {
-                type: 'offerTrade',
-                toPlayerIds: eligibleTargets,
-                give: { [give]: 1 },
-                get: { [want]: 1 },
-              },
-            ],
-          });
-          addedTrades++;
-        }
-
-        // If we have abundant surplus (>= 3) and want a critical City/Settlement card, allow a 2:1 sweet offer!
-        if (
-          addedTrades < 5 &&
-          (reason === 'City' || reason === 'Settlement') &&
-          self.resources[give] >= 3
-        ) {
-          const targetIds = likelyHolders.length > 0 ? likelyHolders.map((h) => h.id) : eligibleTargets;
-          items.push({
-            label: `Offer 2:1 Sweet Trade: Give 2 ${RESOURCE_LABEL[give]} -> Ask 1 ${RESOURCE_LABEL[want]} (for ${reason})`,
-            actions: [
-              {
-                type: 'offerTrade',
-                toPlayerIds: targetIds,
-                give: { [give]: 2 },
-                get: { [want]: 1 },
-              },
-            ],
-          });
-          addedTrades++;
-        }
-      }
-    }
+    return;
   }
 
-  // 8. End Turn / Pass SBP
+  const tracker = options.tracker;
+  const rates = getMaritimeRates(synth, botId);
+  const eligibleTargets = state.turnOrder.filter((id) => {
+    if (id === botId) return false;
+    const p = state.players[id];
+    return p && p.resourceCount > 0 && !isOpponentUnderTradeEmbargo(state, id, tracker);
+  });
+  if (eligibleTargets.length === 0) return;
+
+  const surplus = [...RESOURCES]
+    .filter((r) => self.resources[r] >= 1)
+    .sort((a, b) => self.resources[b] - self.resources[a]);
+  const neededGoals: Array<{ res: Resource; reason: string }> = [];
+  const seenWant = new Set<Resource>();
+
+  const addNeeded = (cost: Partial<ResourceCounts>, reason: string) => {
+    const miss = getNeededResourcesForCost(self.resources, cost);
+    if (miss.length === 1 && !seenWant.has(miss[0])) {
+      seenWant.add(miss[0]);
+      neededGoals.push({ res: miss[0], reason });
+    }
+  };
+  if (legalCities.length > 0) addNeeded(BUILDING_COSTS.city, 'City');
+  if (legalSets.length > 0) addNeeded(BUILDING_COSTS.settlement, 'Settlement');
+  if (state.devDeckCount > 0) addNeeded(BUILDING_COSTS.devCard, 'Dev');
+  if (hasLegalRoads) addNeeded(BUILDING_COSTS.road, 'Road');
+
+  let addedTrades = 0;
+  for (const { res: want, reason } of neededGoals) {
+    if (addedTrades >= 5) break;
+    const give =
+      surplus.find((r) => r !== want && self.resources[r] >= 2) ??
+      surplus.find((r) => r !== want);
+    if (!give) continue;
+
+    const likelyHolders = tracker
+      ? eligibleTargets
+          .map((id) => ({ id, est: getExpectedOpponentResource(tracker, id, want) }))
+          .filter((x) => x.est >= 0.6)
+          .sort((a, b) => b.est - a.est)
+      : [];
+
+    if (likelyHolders.length > 0) {
+      const top = likelyHolders[0];
+      const targetName = state.players[top.id]?.name ?? top.id;
+      items.push({
+        label: `Offer 1:1 Trade to ${targetName} (est ${top.est.toFixed(1)} ${RESOURCE_LABEL[want]}): Give 1 ${RESOURCE_LABEL[give]} -> Ask 1 ${RESOURCE_LABEL[want]} (for ${reason})`,
+        actions: [
+          {
+            type: 'offerTrade',
+            toPlayerIds: [top.id],
+            give: { [give]: 1 },
+            get: { [want]: 1 },
+          },
+        ],
+      });
+      addedTrades++;
+    }
+
+    if (addedTrades < 5 && (likelyHolders.length === 0 || eligibleTargets.length > 1)) {
+      items.push({
+        label: `Offer 1:1 Trade to Table (non-leaders): Give 1 ${RESOURCE_LABEL[give]} -> Ask 1 ${RESOURCE_LABEL[want]} (for ${reason})`,
+        actions: [
+          {
+            type: 'offerTrade',
+            toPlayerIds: eligibleTargets,
+            give: { [give]: 1 },
+            get: { [want]: 1 },
+          },
+        ],
+      });
+      addedTrades++;
+    }
+
+    // Only offer a 2:1 sweet player trade if NOT dominated by our own 2:1 harbor!
+    const bankBeatsTwoForOne = rates[give] <= 2 && state.bank[want] > 0;
+    if (
+      addedTrades < 5 &&
+      !bankBeatsTwoForOne &&
+      (reason === 'City' || reason === 'Settlement') &&
+      self.resources[give] >= 3
+    ) {
+      const targetIds = likelyHolders.length > 0 ? likelyHolders.map((h) => h.id) : eligibleTargets;
+      items.push({
+        label: `Offer 2:1 Sweet Trade: Give 2 ${RESOURCE_LABEL[give]} -> Ask 1 ${RESOURCE_LABEL[want]} (for ${reason})`,
+        actions: [
+          {
+            type: 'offerTrade',
+            toPlayerIds: targetIds,
+            give: { [give]: 2 },
+            get: { [want]: 1 },
+          },
+        ],
+      });
+      addedTrades++;
+    }
+  }
+}
+
+function buildMainOrSbpMenu(
+  state: ClientGameState,
+  botId: string,
+  options: LlmMenuOptions,
+): LlmMenuOption[] {
+  if (!state.self) return [];
+  const isMain = state.phase === 'main';
+  const synth = clientStateToRuleState(state);
+  const occupiedVerts = getAllOccupiedVertices(synth);
+  const legalCities = getLegalCityVertices(synth, botId);
+  const legalSets = getLegalSettlementVertices(synth, botId, false);
+  const legalRoads = getLegalRoadEdges(synth, botId);
+  const rankedRoads = rankLegalRoads(state, botId, legalRoads, occupiedVerts);
+
+  const items: RawMenuItem[] = [];
+  appendDirectBuildOptions(items, state, botId, legalCities, legalSets, rankedRoads, occupiedVerts);
+  appendDevCardOptions(items, state, botId, rankedRoads.length > 0, options.tracker);
+  appendMaritimeAndMacroOptions(items, state, botId, synth, legalCities, legalSets, rankedRoads);
+  appendOutgoingTradeOptions(items, state, botId, synth, legalCities, legalSets, rankedRoads.length > 0, options);
+
   items.push({
     label: isMain ? 'End Turn' : 'Pass Special Building Phase',
     actions: [isMain ? { type: 'endTurn' } : { type: 'passSbp' }],
@@ -803,214 +717,6 @@ export function classifyDecisionTier(state: ClientGameState, botId: string): Llm
   return 'tactical';
 }
 
-function buildHarborIntelLines(
-  state: ClientGameState,
-  botId: string,
-  occupiedVerts: Map<string, { playerId: string; kind: 'settlement' | 'city' }>,
-): string[] {
-  const board = state.board;
-  const nameOf = (id: string) => (id === botId ? 'You' : (state.players[id]?.name ?? id));
-  const lines: string[] = [];
-
-  for (const h of board.harbors) {
-    const owners = new Set<string>();
-    const nearby = new Set<string>();
-    let anyOpen = false;
-
-    for (const pv of [h.v1, h.v2]) {
-      const occ = occupiedVerts.get(pv);
-      if (occ) {
-        owners.add(nameOf(occ.playerId));
-      } else if (isDistanceRuleSatisfied(board, occupiedVerts, pv)) {
-        anyOpen = true;
-        for (const nv of getTwoHopVertices(board, pv)) {
-          const nOcc = occupiedVerts.get(nv);
-          if (nOcc) nearby.add(nameOf(nOcc.playerId));
-        }
-      }
-    }
-
-    const status =
-      owners.size > 0
-        ? `OWNED by ${[...owners].join(', ')}`
-        : anyOpen
-          ? `OPEN${nearby.size > 0 ? ` (2-hop nearby: ${[...nearby].join(', ')})` : ''}`
-          : 'BLOCKED';
-    lines.push(`- ${formatHarborLabel(h.type)} (${h.v1}/${h.v2}): ${status}`);
-  }
-  return lines;
-}
-
-function buildBoardMapLines(
-  state: ClientGameState,
-  botId: string,
-  occupiedVerts: Map<string, { playerId: string; kind: 'settlement' | 'city' }>,
-): string[] {
-  const board = state.board;
-  const nameOf = (id: string) => (id === botId ? 'You' : (state.players[id]?.name ?? id));
-  const lines: string[] = [];
-
-  for (const hId of board.hexOrder) {
-    const h = board.hexes[hId];
-    if (!h) continue;
-    const res = TERRAIN_TO_RESOURCE[h.terrain];
-    const pips = h.numberToken ? (PIPS_BY_NUMBER[h.numberToken] ?? 0) : 0;
-    const robberTag = hId === state.robberHexId ? ' [ROBBER]' : '';
-    const occupants: string[] = [];
-    for (const v of board.hexToVertices[hId] ?? []) {
-      const occ = occupiedVerts.get(v);
-      if (occ) {
-        occupants.push(`${nameOf(occ.playerId)}(${occ.kind === 'city' ? 'C' : 'S'}@${v})`);
-      }
-    }
-    const desc = res
-      ? `${h.numberToken}-${RESOURCE_LABEL[res]}(${pips}p)`
-      : 'Desert';
-    lines.push(
-      `- ${hId}: ${desc}${robberTag}${occupants.length > 0 ? ` | ${occupants.join(', ')}` : ''}`,
-    );
-  }
-  return lines;
-}
-
-function buildFullIntelligenceBriefing(
-  state: ClientGameState,
-  botId: string,
-  options: LlmMenuOptions,
-): string {
-  const self = state.self!;
-  const board = state.board;
-  const synth = clientStateToRuleState(state);
-  const occupiedVerts = getAllOccupiedVertices(synth);
-  const tracker = options.tracker;
-
-  const myProfile = computeProductionProfile(board, self.pieces, state.robberHexId);
-  const myVP = computeSelfTotalVP(state);
-  const hiddenVP = self.devCards.filter((c) => c.type === 'vp').length;
-  const rates = getMaritimeRates(synth, botId);
-  const myRoadLen = computePlayerLongestRoad(board, synth.players, botId);
-  const unseenDevs = getUnseenDevCounts(state, botId);
-  const analysis = analyzeBoardForSetup(state);
-
-  const bankStr = RESOURCES.map((r) => `${RESOURCE_LABEL[r]}:${state.bank[r]}`).join(' ');
-  const boardPipsStr = RESOURCES.map((r) => {
-    const tag = analysis.bottleneckScore[r] >= 1.1 ? '!' : '';
-    return `${RESOURCE_LABEL[r]}:${analysis.pipsByResource[r]}p${tag}`;
-  }).join(' ');
-  const unseenDevStr = `Kn:${unseenDevs.knight} VP:${unseenDevs.vp} RB:${unseenDevs.roadBuilding} YoP:${unseenDevs.yearOfPlenty} Mono:${unseenDevs.monopoly}`;
-
-  const lrHolderName = state.longestRoadHolder
-    ? state.longestRoadHolder === botId
-      ? 'You'
-      : (state.players[state.longestRoadHolder]?.name ?? state.longestRoadHolder)
-    : 'None';
-  const laHolderName = state.largestArmyHolder
-    ? state.largestArmyHolder === botId
-      ? 'You'
-      : (state.players[state.largestArmyHolder]?.name ?? state.largestArmyHolder)
-    : 'None';
-
-  const handCount = sumResources(self.resources);
-  const unplayedDevs = self.devCards
-    .map((c) => `${c.type}${c.boughtTurn >= state.turnNumber && c.type !== 'vp' ? '(new)' : ''}`)
-    .join(', ');
-  const myProdStr = RESOURCES.map((r) => `${RESOURCE_LABEL[r]}:${myProfile.pipsByResource[r]}p`).join(' ');
-  const myPortsStr = RESOURCES.filter((r) => rates[r] < 4)
-    .map((r) => `${RESOURCE_LABEL[r]} ${rates[r]}:1`)
-    .join(', ');
-
-  // Own immediate legal settlement spots (0 roads away)
-  const myOpenSpots = getLegalSettlementVertices(synth, botId, false)
-    .slice(0, 4)
-    .map((v) => `${v}(${describeVertex(board, v)})`)
-    .join('; ');
-
-  // Detailed Opponent Dossier (100% public + CardTracker beliefs!)
-  const oppBlocks = state.turnOrder
-    .filter((id) => id !== botId)
-    .map((id) => {
-      const p = state.players[id];
-      if (!p) return '';
-      const pubVP = computePublicVPFromClient(state, id);
-      const estHiddenVP = tracker ? estimateOpponentHiddenVP(tracker, state, id) : 0;
-      const maxVP = getOpponentMaxPossibleVP(state, id, botId);
-      const embargo = isOpponentUnderTradeEmbargo(state, id, tracker);
-      const oppProfile = computeProductionProfile(board, p.pieces, state.robberHexId);
-      const oppRates = getMaritimeRates(synth, id);
-      const oppPorts = RESOURCES.filter((r) => oppRates[r] < 4)
-        .map((r) => `${RESOURCE_LABEL[r]} ${oppRates[r]}:1`)
-        .join(', ');
-
-      const tags: string[] = [];
-      if (state.longestRoadHolder === id) tags.push(`LR(${state.longestRoadLength})`);
-      if (state.largestArmyHolder === id) tags.push(`LA(${state.largestArmyCount})`);
-      if (embargo) tags.push('TRADE EMBARGO >=7VP!');
-
-      const prodLine = RESOURCES.map((r) => `${RESOURCE_LABEL[r]}:${oppProfile.pipsByResource[r]}p`).join(' ');
-      const lines = [
-        `- ${p.name}: ${pubVP} public VP${estHiddenVP > 0.15 ? ` (est ~${(pubVP + estHiddenVP).toFixed(1)}, max ${maxVP})` : ''} | ${p.resourceCount} cards | ${p.devCardCount} unplayed devs | ${p.playedKnights} knights | ${p.pieces.settlements.length}S/${p.pieces.cities.length}C/${p.pieces.roads.length}R${tags.length ? ` [${tags.join(', ')}]` : ''}`,
-        `  Production (${oppProfile.totalPips}p): ${prodLine}${oppPorts ? ` | Ports: ${oppPorts}` : ''}`,
-      ];
-
-      if (tracker && p.resourceCount > 0) {
-        const belief = tracker.beliefs[id];
-        if (belief) {
-          const estParts = RESOURCES.filter((r) => belief.expected[r] >= 0.15)
-            .sort((a, b) => belief.expected[b] - belief.expected[a])
-            .map((r) => {
-              const minTag = belief.min[r] >= 1 ? ` [min ${belief.min[r]}]` : '';
-              return `${RESOURCE_LABEL[r]}:${belief.expected[r].toFixed(1)}${minTag}`;
-            });
-          if (estParts.length > 0) {
-            lines.push(`  CardTracker Est Hand: ${estParts.join(', ')}`);
-          }
-          const needs = getOpponentUrgentNeeds(tracker, state, id);
-          const urgentParts = RESOURCES.filter((r) => needs[r] >= 0.5)
-            .sort((a, b) => needs[b] - needs[a])
-            .map((r) => RESOURCE_LABEL[r]);
-          if (urgentParts.length > 0) {
-            lines.push(`  Urgent Needs (avoid trading / block with robber): ${urgentParts.join(', ')}`);
-          }
-        }
-      }
-      return lines.join('\n');
-    })
-    .filter(Boolean);
-
-  const harborLines = buildHarborIntelLines(state, botId, occupiedVerts);
-  const hexLines = buildBoardMapLines(state, botId, occupiedVerts);
-
-  const sections: string[] = [
-    `=== GAME OVERVIEW ===`,
-    `TURN ${state.turnNumber} | PHASE: ${state.phase} | TARGET VP: ${state.settings.targetVP} | PLAYERS: ${state.turnOrder.length} | BOARD: ${state.settings.boardSize}`,
-    `AWARDS: Longest Road = ${lrHolderName} (${state.longestRoadLength}) | Largest Army = ${laHolderName} (${state.largestArmyCount})`,
-    `BANK STOCK: ${bankStr} | DEV DECK: ${state.devDeckCount} left (Unseen pile: ${unseenDevStr})`,
-    `BOARD RESOURCE RICHNESS (! = bottleneck): ${boardPipsStr} | Archetype: ${analysis.dominantArchetype}`,
-    '',
-    `=== YOUR EMPIRE (${self.name}) ===`,
-    `VP: ${myVP} total (${myVP - hiddenVP} public + ${hiddenVP} hidden VP cards) | Pieces: ${self.pieces.settlements.length}/5 S, ${self.pieces.cities.length}/4 C, ${self.pieces.roads.length}/15 R | Your Road Len: ${myRoadLen} | Played Knights: ${self.playedKnights}`,
-    `YOUR HAND (${handCount} cards${handCount > 7 ? ' — OVER 7 DISCARD RISK!' : ''}): ${formatResourceCounts(self.resources)}`,
-    `YOUR PRODUCTION (${myProfile.totalPips}p): ${myProdStr}${myPortsStr ? ` | Your Ports: ${myPortsStr}` : ' | Ports: none (4:1)'}`,
-    `YOUR DEV CARDS: ${unplayedDevs || 'none'}${self.playedDevThisTurn ? ' (already played a dev this turn)' : ''}`,
-    ...(myOpenSpots ? [`YOUR OPEN SETTLEMENT SPOTS (0 roads away): ${myOpenSpots}`] : []),
-    '',
-    `=== OPPONENTS (PUBLIC + CARD TRACKER DEDUCTIONS) ===`,
-    ...oppBlocks,
-    '',
-    `=== HARBORS & PORT PROXIMITY ===`,
-    ...harborLines,
-    '',
-    `=== FULL BOARD HEX MAP ===`,
-    ...hexLines,
-  ];
-
-  if (options.recentEvents && options.recentEvents.length > 0) {
-    sections.push('', `=== RECENT TABLE EVENTS ===`, ...options.recentEvents.slice(-14));
-  }
-
-  return sections.join('\n');
-}
-
 /**
  * Builds the complete redacted prompt + enumerated legal-action menu for Gemini.
  * Returns `null` if no legal decision is required for `botId`.
@@ -1034,7 +740,6 @@ export function buildLlmDecisionPrompt(
   let situationHeader = '';
   let allowEndTurnAfter = false;
 
-  // 1. Discard phase
   if (state.phase === 'discard') {
     const req = state.discardRequired[botId];
     if (!req || req <= 0) return null;
@@ -1045,23 +750,18 @@ export function buildLlmDecisionPrompt(
       actions: [{ type: 'discardCards', resources: c }],
     }));
     situationHeader = `A 7 was rolled! You must discard exactly ${req} cards. Keep cards that build Cities, Settlements, or Dev Cards and dump abundant/re-earnable surplus.`;
-  }
-  // 2. Incoming trade offer (main phase)
-  else if (state.phase === 'main' && getIncomingTradeOffers(state, botId).length > 0) {
+  } else if (state.phase === 'main' && getIncomingTradeOffers(state, botId).length > 0) {
     const offer = getIncomingTradeOffers(state, botId)[0];
     const proposer = state.players[offer.fromPlayerId];
     const proposerVP = computePublicVPFromClient(state, offer.fromPlayerId);
     const embargo = isOpponentUnderTradeEmbargo(state, offer.fromPlayerId, tracker);
 
-    // Check if our own harbor already beats this trade
     const myRates = getMaritimeRates(synth, botId);
     let giveTotal = 0;
     let harborCredits = 0;
     for (const r of RESOURCES) {
       const amt = offer.get[r] ?? 0;
-      if (amt > 0) {
-        harborCredits += Math.floor(amt / myRates[r]);
-      }
+      if (amt > 0) harborCredits += Math.floor(amt / myRates[r]);
       giveTotal += offer.give[r] ?? 0;
     }
     const harborDominated = giveTotal > 0 && harborCredits >= giveTotal;
@@ -1180,20 +880,25 @@ export function buildLlmDecisionPrompt(
             }
           }
           return { hId, res, num: hex.numberToken, pips, touchesSelf, oppScore, oppDesc };
-        })
-        .filter((x) => !x.touchesSelf && x.oppDesc.length > 0)
-        .sort((a, b) => b.oppScore - a.oppScore);
+        });
 
-      const chosenHexes = hexEntries.slice(0, 14);
-      if (chosenHexes.length === 0) {
-        const fallbackHex = board.hexOrder.find((h) => h !== state.robberHexId) ?? board.hexOrder[0];
-        menu = [{ index: 0, label: `Move Robber -> ${fallbackHex}`, actions: [{ type: 'moveRobber', hexId: fallbackHex }] }];
-      } else {
-        menu = chosenHexes.map((x, index) => ({
+      const oppClean = hexEntries
+        .filter((x) => !x.touchesSelf && x.oppDesc.length > 0)
+        .sort((a, b) => b.oppScore - a.oppScore)
+        .slice(0, 14);
+
+      if (oppClean.length > 0) {
+        menu = oppClean.map((x, index) => ({
           index,
           label: `Robber -> ${x.hId} (${x.num ?? '-'}-${x.res ? RESOURCE_LABEL[x.res] : 'Desert'}, ${x.pips}p) | Hits: ${x.oppDesc.join('; ')}`,
           actions: [{ type: 'moveRobber', hexId: x.hId }],
         }));
+      } else {
+        // Fallback: prefer neutral hexes not touching self before self-touching hexes
+        const neutral = hexEntries.filter((x) => !x.touchesSelf);
+        const fallback = (neutral.length > 0 ? neutral : hexEntries)[0];
+        const fallbackHex = fallback?.hId ?? board.hexOrder.find((h) => h !== state.robberHexId) ?? board.hexOrder[0];
+        menu = [{ index: 0, label: `Move Robber -> ${fallbackHex}`, actions: [{ type: 'moveRobber', hexId: fallbackHex }] }];
       }
       situationHeader = `ROBBER MOVE: Block the biggest leader's strongest Ore/Wheat/high-pip hex (especially URGENT NEED hexes) and maximize expected steal value!`;
     } else if (state.phase === 'robber_steal') {
@@ -1219,18 +924,12 @@ export function buildLlmDecisionPrompt(
     } else if (state.phase === 'road_building') {
       const legalRoads = getLegalRoadEdges(synth, botId);
       if (legalRoads.length === 0) return null;
-      const sorted = legalRoads
-        .map((e) => {
-          const lr = computeLongestRoadAfterEdge(state, botId, e);
-          return { e, lr, score: (lr.takesLongestRoad ? 50 : 0) + (lr.after - lr.before) * 5 };
-        })
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 12);
+      const ranked = rankLegalRoads(state, botId, legalRoads, occupiedVerts).slice(0, 12);
       situationHeader = `FREE ROAD (${state.roadBuildingRemaining} left): Choose best road edge for expansion, port access, or Longest Road.`;
-      menu = sorted.map((r, index) => ({
+      menu = ranked.map((r, index) => ({
         index,
-        label: `Free Road @ ${r.e} -> ${describeTwoHopTargets(board, occupiedVerts, r.e)}${r.lr.takesLongestRoad ? ' [LONGEST ROAD +2 VP!]' : ''}`,
-        actions: [{ type: 'placeFreeRoad', edgeId: r.e }],
+        label: `Free Road @ ${r.edgeId} -> ${describeTwoHopTargets(board, occupiedVerts, r.edgeId)}${r.lr.takesLongestRoad ? ' [LONGEST ROAD +2 VP!]' : ''}`,
+        actions: [{ type: 'placeFreeRoad', edgeId: r.edgeId }],
       }));
     } else if (state.phase === 'main' || state.phase === 'sbp') {
       menu = buildMainOrSbpMenu(state, botId, options);
@@ -1259,7 +958,7 @@ export function buildLlmDecisionPrompt(
 
   const optionsText = menu.map((m) => `${m.index}: ${m.label}`).join('\n');
   const userPrompt = [
-    buildFullIntelligenceBriefing(state, botId, options),
+    buildFullIntelligenceBriefing(state, botId, tracker, options.recentEvents),
     '',
     `=== DECISION ===`,
     situationHeader,
