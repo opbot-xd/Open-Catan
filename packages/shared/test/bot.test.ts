@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  analyzeBoardForSetup,
   applyAction,
+  buildStrategyProfile,
   chooseSmartBotAction,
   createBotMemory,
   createDefaultSettings,
@@ -15,10 +17,13 @@ import {
   getProbOpponentHasResource,
   getUnseenDevCounts,
   observeBotEvents,
+  pickStrategicSetupRoad,
   PLAYER_COLORS,
   redactEvent,
   redactState,
+  scoreStrategicOpeningEmpire,
   searchBestTurnPlan,
+  selectSetupStrategy,
   startGameState,
   sumResources,
   type BotMemory,
@@ -801,5 +806,198 @@ describe('Smart Catan Bot AI (@catan/shared/bot)', () => {
 
     state.board.hexes[adjHexId].numberToken = 8; // 5 pips blocked -> clear with pre-roll knight!
     expect(chooseSmartBotAction(redactState(state, b1), b1)).toEqual({ type: 'playKnight' });
+  });
+
+  it('detects board archetypes (OWS vs Road/Expansion) and single-hex scarcity bottlenecks dynamically', () => {
+    // 1. OWS-heavy board: Ore/Grain/Wool on 6/8/5, Wood/Brick on 2/3/11/12
+    const owsState = makeTestGame('arch-ows-1', 4, 'standard');
+    for (const hId of owsState.board.hexOrder) {
+      const h = owsState.board.hexes[hId];
+      if (h.terrain === 'mountains' || h.terrain === 'fields') h.numberToken = 8;
+      else if (h.terrain === 'pasture') h.numberToken = 5;
+      else if (h.terrain === 'forest' || h.terrain === 'hills') h.numberToken = 2;
+    }
+    const owsView = redactState(owsState, owsState.turnOrder[0]);
+    const owsAnalysis = analyzeBoardForSetup(owsView);
+    expect(owsAnalysis.dominantArchetype).toBe('ows');
+    expect(selectSetupStrategy(owsView, owsState.turnOrder[0], owsAnalysis).archetype).toBe('ows');
+
+    // 2. Road/Expansion board: Wood/Brick on 6/8, Ore starved on 2
+    const roadState = makeTestGame('arch-road-1', 4, 'standard');
+    for (const hId of roadState.board.hexOrder) {
+      const h = roadState.board.hexes[hId];
+      if (h.terrain === 'forest' || h.terrain === 'hills') h.numberToken = 8;
+      else if (h.terrain === 'fields') h.numberToken = 5;
+      else if (h.terrain === 'pasture') h.numberToken = 4;
+      else if (h.terrain === 'mountains') h.numberToken = 2;
+    }
+    const roadView = redactState(roadState, roadState.turnOrder[0]);
+    const roadAnalysis = analyzeBoardForSetup(roadView);
+    expect(roadAnalysis.dominantArchetype).toBe('road_expansion');
+
+    // 3. Single-hex Grain bottleneck: only ONE fields hex gets an 8, all others get 2
+    const bottleState = makeTestGame('arch-bottle-1', 4, 'standard');
+    let firstField = true;
+    for (const hId of bottleState.board.hexOrder) {
+      const h = bottleState.board.hexes[hId];
+      if (h.terrain === 'fields') {
+        h.numberToken = firstField ? 8 : 2;
+        firstField = false;
+      } else if (h.terrain !== 'desert') {
+        h.numberToken = 5;
+      }
+    }
+    const bottleAnalysis = analyzeBoardForSetup(redactState(bottleState, bottleState.turnOrder[0]));
+    expect(bottleAnalysis.strongHexCount.grain).toBe(1);
+    expect(bottleAnalysis.bottleneckScore.grain).toBeGreaterThan(1.5);
+  });
+
+  it('uses last-pick joint (v1, v2) search to lock a killer 2:1 port + matching resource cluster combo', () => {
+    const state = makeTestGame('last-pick-port-1', 4, 'standard');
+    const [b1, b2, b3, b4] = state.turnOrder;
+    const lumberHarbor = state.board.harbors.find((h) => h.type === 'lumber')!;
+
+    // Make the board a huge Lumber + 2:1 Lumber Port showcase:
+    // Put 2 adjacent high-pip forest hexes (6 & 8) inland and moderate numbers elsewhere
+    for (const hId of state.board.hexOrder) {
+      const h = state.board.hexes[hId];
+      if (h.terrain === 'forest') h.numberToken = 8;
+      else if (h.terrain === 'desert') h.numberToken = null;
+      else h.numberToken = 3;
+    }
+    // Give one vertex adjacent to lumberHarbor.v1's hex a 5 grain so the port isn't completely barren
+    const portHex = (state.board.vertexToHexes[lumberHarbor.v1] ?? []).find(
+      (hId) => state.board.hexes[hId].terrain !== 'desert',
+    );
+    if (portHex) state.board.hexes[portHex].numberToken = 5;
+
+    // Advance setup to b4 (last pick!) by placing b1, b2, b3 on non-lumber-port spots
+    const forbidden = new Set<string>([
+      lumberHarbor.v1,
+      lumberHarbor.v2,
+      ...(state.board.vertexToVertices[lumberHarbor.v1] ?? []),
+      ...(state.board.vertexToVertices[lumberHarbor.v2] ?? []),
+    ]);
+    for (const pId of [b1, b2, b3]) {
+      const legal = getLegalSettlementVertices(state, pId, true).filter(
+        (v) => !forbidden.has(v) && getVertexInfo(state.board, v).pipsByResource.lumber === 0,
+      );
+      const chosenV = legal[0] ?? getLegalSettlementVertices(state, pId, true)[0];
+      let res = applyAction(state, pId, { type: 'placeSetupSettlement', vertexId: chosenV });
+      if ('error' in res) throw new Error(res.error);
+      let next = res.state;
+      const e = getLegalRoadEdges(next, pId, chosenV)[0];
+      res = applyAction(next, pId, { type: 'placeSetupRoad', edgeId: e });
+      if ('error' in res) throw new Error(res.error);
+      next = res.state;
+      Object.assign(state, next);
+    }
+
+    expect(getActivePlayerId(state)).toBe(b4);
+    expect(state.setup?.round).toBe(1);
+
+    // Let b4 execute its back-to-back Round 1 + Round 2 picks!
+    const pickedVerts: string[] = [];
+    for (let step = 0; step < 4; step++) {
+      const act = chooseSmartBotAction(redactState(state, b4), b4)!;
+      if (act.type === 'placeSetupSettlement') pickedVerts.push(act.vertexId);
+      const res = applyAction(state, b4, act);
+      if ('error' in res) throw new Error(res.error);
+      Object.assign(state, res.state);
+    }
+
+    expect(pickedVerts).toHaveLength(2);
+    const totalLumberPips = pickedVerts.reduce(
+      (sum, v) => sum + getVertexInfo(state.board, v).pipsByResource.lumber,
+      0,
+    );
+    const ownsOrReachesLumberPort = pickedVerts.some((v) => {
+      if (v === lumberHarbor.v1 || v === lumberHarbor.v2) return true;
+      for (const n1 of state.board.vertexToVertices[v] ?? []) {
+        for (const n2 of state.board.vertexToVertices[n1] ?? []) {
+          if (n2 === lumberHarbor.v1 || n2 === lumberHarbor.v2) return true;
+        }
+      }
+      return false;
+    });
+    expect(totalLumberPips).toBeGreaterThanOrEqual(8);
+    expect(ownsOrReachesLumberPort).toBe(true);
+  });
+
+  it('points initial setup road toward a reachable matching 2:1 port and penalizes double-sitting on the same 6/8 hex', () => {
+    const state = makeTestGame('setup-road-port-1', 4, 'standard');
+    const [b1] = state.turnOrder;
+    const lumberHarbor = state.board.harbors.find((h) => h.type === 'lumber')!;
+
+    // Find an inland vertex 2 hops away from lumberHarbor.v1 that touches a forest hex
+    let startV: string | null = null;
+    let edgeTowardPort: string | null = null;
+    for (const midV of state.board.vertexToVertices[lumberHarbor.v1] ?? []) {
+      for (const candV of state.board.vertexToVertices[midV] ?? []) {
+        if (candV === lumberHarbor.v1 || candV === lumberHarbor.v2) continue;
+        const e = (state.board.vertexToEdges[candV] ?? []).find((eId) => {
+          const [u, w] = state.board.edgeToVertices[eId];
+          return (u === candV && w === midV) || (w === candV && u === midV);
+        });
+        if (e) {
+          startV = candV;
+          edgeTowardPort = e;
+          break;
+        }
+      }
+      if (startV) break;
+    }
+    expect(startV).toBeTruthy();
+    expect(edgeTowardPort).toBeTruthy();
+
+    // Give startV massive lumber production (2 forest hexes with 8 & 6) and make other hexes weak (2)
+    for (const hId of state.board.hexOrder) {
+      const h = state.board.hexes[hId];
+      if (h.terrain !== 'desert') h.numberToken = 2;
+    }
+    for (const hId of state.board.vertexToHexes[startV!] ?? []) {
+      state.board.hexes[hId].terrain = 'forest';
+      state.board.hexes[hId].numberToken = 8;
+    }
+    state.players[b1].pieces.settlements = [startV!];
+
+    const chosenEdge = pickStrategicSetupRoad(redactState(state, b1), b1, startV!);
+    expect(chosenEdge).toBe(edgeTowardPort);
+
+    // Robber-magnet check: verify same-hex double-sitting penalty reduces opening score
+    const view = redactState(state, b1);
+    const analysis = analyzeBoardForSetup(view);
+    const balProf = buildStrategyProfile('balanced', 'middle');
+    const sharedHexId = (state.board.vertexToHexes[startV!] ?? [])[0];
+    const hexVerts = state.board.hexToVertices[sharedHexId] ?? [];
+    // Pick two non-adjacent vertices on the same 8-hex
+    const vA = hexVerts[0];
+    const vB = hexVerts.find((v) => v !== vA && !(state.board.vertexToVertices[vA] ?? []).includes(v))!;
+    // Find an equivalent-pip vertex NOT on sharedHexId
+    const otherHexId = state.board.hexOrder.find(
+      (h) => h !== sharedHexId && state.board.hexes[h].terrain !== 'desert',
+    )!;
+    state.board.hexes[otherHexId].terrain = 'forest';
+    state.board.hexes[otherHexId].numberToken = 8;
+    const vOther = (state.board.hexToVertices[otherHexId] ?? []).find(
+      (v) =>
+        v !== vA &&
+        !(state.board.vertexToVertices[vA] ?? []).includes(v) &&
+        !(state.board.vertexToHexes[v] ?? []).includes(sharedHexId) &&
+        getVertexInfo(state.board, v).totalPips === getVertexInfo(state.board, vB).totalPips,
+    );
+    if (vOther) {
+      const occSame = new Map<string, { playerId: string; kind: 'settlement' | 'city' }>([
+        [vA, { playerId: b1, kind: 'settlement' }],
+        [vB, { playerId: b1, kind: 'settlement' }],
+      ]);
+      const occSplit = new Map<string, { playerId: string; kind: 'settlement' | 'city' }>([
+        [vA, { playerId: b1, kind: 'settlement' }],
+        [vOther, { playerId: b1, kind: 'settlement' }],
+      ]);
+      const sameHexScore = scoreStrategicOpeningEmpire(view, b1, [vA, vB], occSame, analysis, balProf);
+      const splitHexScore = scoreStrategicOpeningEmpire(view, b1, [vA, vOther], occSplit, analysis, balProf);
+      expect(splitHexScore).toBeGreaterThan(sameHexScore);
+    }
   });
 });

@@ -38,6 +38,7 @@ import {
   chooseCleverTradeOffer,
   evaluateSmartIncomingTrade,
 } from './trading.js';
+import { pickStrategicSetupRoad } from './setup.js';
 import {
   createCardTracker,
   type CardTrackerState,
@@ -641,6 +642,9 @@ export function pickBestRoadEdge(
   botId: string,
   mustTouchVertexId?: string | null,
 ): string | null {
+  if (state.phase === 'setup' && mustTouchVertexId) {
+    return pickStrategicSetupRoad(state, botId, mustTouchVertexId);
+  }
   const synthState = clientStateToRuleState(state);
   const legal = getLegalRoadEdges(synthState, botId, mustTouchVertexId);
   if (legal.length === 0) return null;

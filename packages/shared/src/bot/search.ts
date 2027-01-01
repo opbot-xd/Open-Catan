@@ -36,11 +36,10 @@ import {
   getVertexHarbor,
   scoreCityVertex,
   scoreMidgameSettlementVertex,
-  scoreOpeningEmpire,
   scoreRoadEdge,
   scoreRobberHex,
-  scoreSetupSettlementVertex,
 } from './scoring.js';
+import { searchStrategicSetupSettlement } from './setup.js';
 import {
   estimateOpponentHiddenVP,
   getExpectedOpponentResource,
@@ -555,145 +554,16 @@ export function evaluateFullBoardState(
 }
 
 /**
- * Shallowly clones only `players[id].pieces` on ClientGameState (sharing immutable `board`!).
- */
-function cloneClientPiecesOnly(state: ClientGameState): ClientGameState {
-  const players: ClientGameState['players'] = {};
-  for (const [id, p] of Object.entries(state.players)) {
-    players[id] = {
-      ...p,
-      pieces: {
-        settlements: p.pieces.settlements.slice(),
-        cities: p.pieces.cities.slice(),
-        roads: p.pieces.roads.slice(),
-      },
-    };
-  }
-  return {
-    ...state,
-    players,
-    self: state.self
-      ? {
-          ...state.self,
-          pieces: players[state.self.id]?.pieces ?? {
-            settlements: state.self.pieces.settlements.slice(),
-            cities: state.self.pieces.cities.slice(),
-            roads: state.self.pieces.roads.slice(),
-          },
-        }
-      : null,
-  };
-}
-
-/**
- * Counter-Opening Snake-Draft Lookahead!
- * In Round 1, simulates intervening opponent picks through the snake draft and evaluates
- * `myEmpire - 0.25 * strongestOpponentEmpire` so we both build the best 2-settlement
- * synergy engine AND deny rivals monster openings.
- * In Round 2, jointly scores combined empire + best setup road direction + opponent denial.
+ * Board-Adaptive, Seat-Aware Setup Settlement Search.
+ * Delegates to the strategic setup engine (`setup.ts`):
+ * - Analyzes board topology (OWS vs Road/Expansion vs 2:1 Port Specialist vs Balanced,
+ *   hex concentration bottlenecks, 1-settlement-away port corridors, robber-magnet risk)
+ * - Last seat: exact joint (v1, v2) back-to-back combo search across both R1/R2 orderings
+ * - Earlier seats: seat-weighted snake-draft lookahead + counter-opening denial
+ * - Round 2: joint settlement + strategic setup road + starting-hand tempo optimization
  */
 export function searchBestSetupSettlement(state: ClientGameState, botId: string): string | null {
-  const synth = clientStateToRuleState(state);
-  const legal = getLegalSettlementVertices(synth, botId, true);
-  if (legal.length === 0) return null;
-  if (legal.length === 1) return legal[0];
-
-  const isRound2 = state.setup?.round === 2;
-
-  if (isRound2) {
-    let bestV = legal[0];
-    let bestScore = -1e9;
-    for (const v of legal) {
-      let s = scoreSetupSettlementVertex(state, botId, v, true);
-      const adjEdges = state.board.vertexToEdges[v] ?? [];
-      let bestRoadScore = 0;
-      for (const eId of adjEdges) {
-        const rs = scoreRoadEdge(state, botId, eId, v);
-        if (rs > bestRoadScore) bestRoadScore = rs;
-      }
-      s += bestRoadScore * 0.22;
-      if (s > bestScore) {
-        bestScore = s;
-        bestV = v;
-      }
-    }
-    return bestV;
-  }
-
-  // Round 1 Counter-Opening Snake-Draft Lookahead
-  const rankedCandidates = legal
-    .map((v) => ({ v, base: scoreSetupSettlementVertex(state, botId, v, false) }))
-    .sort((a, b) => b.base - a.base)
-    .slice(0, 8);
-
-  const myIdx = state.turnOrder.indexOf(botId);
-  const n = state.turnOrder.length;
-  const interveningPicks: Array<{ playerId: string; isRound2: boolean }> = [];
-  if (myIdx !== -1 && n > 1) {
-    for (let i = myIdx + 1; i < n; i++) {
-      interveningPicks.push({ playerId: state.turnOrder[i], isRound2: false });
-    }
-    for (let i = n - 1; i > myIdx; i--) {
-      interveningPicks.push({ playerId: state.turnOrder[i], isRound2: true });
-    }
-  }
-
-  let bestV1 = rankedCandidates[0].v;
-  let bestCombined = -1e9;
-
-  for (const cand of rankedCandidates) {
-    const simState = cloneClientPiecesOnly(state);
-    simState.players[botId].pieces.settlements.push(cand.v);
-
-    for (const pick of interveningPicks) {
-      const oppSynth = clientStateToRuleState(simState);
-      const oppLegal = getLegalSettlementVertices(oppSynth, pick.playerId, true);
-      if (oppLegal.length === 0) break;
-
-      let oppBestV = oppLegal[0];
-      let oppBestS = -1e9;
-      for (const ov of oppLegal) {
-        const os = scoreSetupSettlementVertex(simState, pick.playerId, ov, pick.isRound2);
-        if (os > oppBestS) {
-          oppBestS = os;
-          oppBestV = ov;
-        }
-      }
-      simState.players[pick.playerId].pieces.settlements.push(oppBestV);
-    }
-
-    const myR2Synth = clientStateToRuleState(simState);
-    const myR2Legal = getLegalSettlementVertices(myR2Synth, botId, true);
-    let bestR2Score = 0;
-    let bestR2Vertex: string | null = null;
-    for (const v2 of myR2Legal) {
-      const s2 = scoreSetupSettlementVertex(simState, botId, v2, true);
-      if (s2 > bestR2Score) {
-        bestR2Score = s2;
-        bestR2Vertex = v2;
-      }
-    }
-
-    // Counter-opening evaluation: how strong is the strongest rival's opening?
-    const occAfter = getAllOccupiedVertices(myR2Synth);
-    if (bestR2Vertex) occAfter.set(bestR2Vertex, { playerId: botId, kind: 'settlement' });
-    let maxOppEmpire = 0;
-    for (const oId of state.turnOrder) {
-      if (oId === botId) continue;
-      const oSetts = simState.players[oId]?.pieces.settlements ?? [];
-      if (oSetts.length === 0) continue;
-      const oScore = scoreOpeningEmpire(simState, oSetts, occAfter, oSetts[1] ?? null);
-      if (oScore > maxOppEmpire) maxOppEmpire = oScore;
-    }
-
-    const combined = cand.base * 0.95 + bestR2Score * 0.52 - maxOppEmpire * 0.16;
-    if (combined > bestCombined) {
-      bestCombined = combined;
-      bestV1 = cand.v;
-    }
-  }
-
-  return bestV1;
+  return searchStrategicSetupSettlement(state, botId);
 }
 
 /**

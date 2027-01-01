@@ -56,6 +56,22 @@ export {
   searchBestTurnPlan,
 } from './search.js';
 export {
+  analyzeBoardForSetup,
+  buildStrategyProfile,
+  classifyDraftSeat,
+  pickStrategicSetupRoad,
+  scoreStrategicOpeningEmpire,
+  scoreStrategicSetupRoad,
+  scoreStrategicSetupVertex,
+  searchStrategicSetupSettlement,
+  selectSetupStrategy,
+  type BoardSetupAnalysis,
+  type DraftSeatRole,
+  type PortClusterOpportunity,
+  type SetupArchetype,
+  type SetupStrategyProfile,
+} from './setup.js';
+export {
   chooseCleverTradeOffer,
   evaluateSmartIncomingTrade,
   isOpponentUnderTradeEmbargo,
