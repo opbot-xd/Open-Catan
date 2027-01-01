@@ -1,5 +1,9 @@
 import type { LlmDecisionPrompt, LlmDecisionTier } from '@catan/shared';
-import type { LlmChoiceResult, LlmDecisionProvider } from './types.js';
+import type {
+  LlmChoiceResult,
+  LlmDecisionProvider,
+  LlmProviderDiagnostics,
+} from './types.js';
 
 export interface GeminiClientOptions {
   apiKeys: readonly string[];
@@ -8,6 +12,7 @@ export interface GeminiClientOptions {
   minGapMs: number;
   timeoutMs: number;
   deepTimeoutMs: number;
+  includeThoughts?: boolean;
   baseUrl?: string;
   fetchImpl?: typeof fetch;
 }
@@ -47,23 +52,30 @@ export function sanitizeBanter(raw: unknown): string | undefined {
 export function buildThinkingConfig(
   model: string,
   tier: LlmDecisionTier,
+  includeThoughts = false,
 ): Record<string, unknown> | undefined {
   const lower = model.toLowerCase();
   if (lower.startsWith('gemini-3') || lower.startsWith('gemini-4')) {
-    const level = tier === 'deep' ? 'high' : tier === 'tactical' ? 'low' : 'minimal';
-    return { thinkingLevel: level };
+    const level = tier === 'deep' ? 'high' : tier === 'tactical' ? 'medium' : 'low';
+    return {
+      thinkingLevel: level,
+      ...(includeThoughts ? { includeThoughts: true } : {}),
+    };
   }
   if (lower.startsWith('gemini-2.5')) {
-    const budget = tier === 'deep' ? 2048 : tier === 'tactical' ? 512 : 256;
-    return { thinkingBudget: budget };
+    const budget = tier === 'deep' ? 2048 : tier === 'tactical' ? 1024 : 512;
+    return {
+      thinkingBudget: budget,
+      ...(includeThoughts ? { includeThoughts: true } : {}),
+    };
   }
   return undefined;
 }
 
 function getMaxOutputTokens(tier: LlmDecisionTier): number {
   if (tier === 'deep') return 4096;
-  if (tier === 'tactical') return 1536;
-  return 768;
+  if (tier === 'tactical') return 2560;
+  return 1024;
 }
 
 function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
@@ -137,11 +149,13 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
   private readonly minGapMs: number;
   private readonly timeoutMs: number;
   private readonly deepTimeoutMs: number;
+  private readonly includeThoughts: boolean;
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
 
   private readonly requestTimestamps: number[] = [];
   private readonly cooldownUntil = new Map<string, number>();
+  private rateLimits429 = 0;
   private lastRequestAt = 0;
   private slotQueue: Promise<void> = Promise.resolve();
   private roundRobinKeyIdx = 0;
@@ -157,12 +171,40 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
     this.minGapMs = Math.max(0, options.minGapMs);
     this.timeoutMs = Math.max(1_000, options.timeoutMs);
     this.deepTimeoutMs = Math.max(this.timeoutMs, options.deepTimeoutMs);
+    this.includeThoughts = Boolean(options.includeThoughts);
     this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
   }
 
   isAvailable(): boolean {
     return this.apiKeys.length > 0;
+  }
+
+  getDiagnostics(): LlmProviderDiagnostics {
+    const now = Date.now();
+    while (this.requestTimestamps.length > 0 && now - this.requestTimestamps[0] >= 60_000) {
+      this.requestTimestamps.shift();
+    }
+    const activeCooldowns: LlmProviderDiagnostics['activeCooldowns'] = [];
+    for (const [key, until] of this.cooldownUntil.entries()) {
+      if (until > now) {
+        const sep = key.indexOf(':');
+        const keyIndex = Number(key.slice(0, sep));
+        const model = key.slice(sep + 1);
+        activeCooldowns.push({
+          keyIndex,
+          model,
+          remainingSec: Math.ceil((until - now) / 1000),
+        });
+      }
+    }
+    return {
+      recentRpmCount: this.requestTimestamps.length,
+      rpmLimit: this.rpmLimit,
+      keyCount: this.apiKeys.length,
+      activeCooldowns,
+      rateLimits429: this.rateLimits429,
+    };
   }
 
   private cooldownKey(keyIdx: number, model: string): string {
@@ -220,7 +262,9 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
     model: string,
     includeThinking: boolean,
   ): Record<string, unknown> {
-    const thinkingConfig = includeThinking ? buildThinkingConfig(model, prompt.tier) : undefined;
+    const thinkingConfig = includeThinking
+      ? buildThinkingConfig(model, prompt.tier, this.includeThoughts)
+      : undefined;
     return {
       systemInstruction: {
         parts: [{ text: prompt.systemPrompt }],
@@ -261,6 +305,7 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     const onOuterAbort = () => ctrl.abort();
     outerSignal?.addEventListener('abort', onOuterAbort, { once: true });
+    const startedAt = Date.now();
 
     try {
       const apiKey = this.apiKeys[keyIdx];
@@ -280,6 +325,7 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
           // ignore
         }
         if (res.status === 429) {
+          this.rateLimits429++;
           const retryAfterHeader = res.headers.get('retry-after');
           const retrySec = retryAfterHeader ? Number(retryAfterHeader) : Number.NaN;
           const isDaily = /perday|daily|rpd/i.test(errBody);
@@ -299,6 +345,11 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
 
       const json = (await res.json()) as GeminiResponseJson;
       const parts = json.candidates?.[0]?.content?.parts ?? [];
+      const thoughts = parts
+        .filter((p) => p.thought && typeof p.text === 'string')
+        .map((p) => p.text ?? '')
+        .join('\n')
+        .trim();
       const nonThoughtText = parts
         .filter((p) => !p.thought && typeof p.text === 'string')
         .map((p) => p.text ?? '')
@@ -323,6 +374,9 @@ export class GeminiDecisionProvider implements LlmDecisionProvider {
         result: {
           ...parsed,
           modelUsed: model,
+          ...(thoughts ? { thoughts } : {}),
+          rawResponse: nonThoughtText,
+          latencyMs: Date.now() - startedAt,
         },
       };
     } catch {

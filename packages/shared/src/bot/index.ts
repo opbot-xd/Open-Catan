@@ -80,6 +80,7 @@ export {
 export {
   buildLlmDecisionPrompt,
   classifyDecisionTier,
+  formatRedactedEventForLlm,
   getZeroChoiceBotAction,
   type LlmDecisionPrompt,
   type LlmDecisionTier,

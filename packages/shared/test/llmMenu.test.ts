@@ -4,12 +4,16 @@ import {
   buildLlmDecisionPrompt,
   chooseSmartBotAction,
   classifyDecisionTier,
+  createBotMemory,
   createDefaultSettings,
   createLobbyState,
   createPlayerState,
+  formatRedactedEventForLlm,
   getActivePlayerId,
   getZeroChoiceBotAction,
+  observeBotEvents,
   PLAYER_COLORS,
+  redactEvent,
   redactState,
   startGameState,
   type GameState,
@@ -183,5 +187,77 @@ describe('LLM Bot Menu & Zero-Choice Fast-Paths (@catan/shared/bot/llmMenu)', ()
       const res = applyAction(state, b1, opt.actions[0]);
       expect('state' in res).toBe(true);
     }
+  });
+
+  it('includes full map hexes, harbor proximity, CardTracker beliefs, targeted trades, and recent redacted events without leaking hidden info', () => {
+    let state = makeGame('llm-rich-intel-1', 3);
+    const [b1, b2, b3] = state.turnOrder;
+    const mem = createBotMemory();
+    const recentLog: string[] = [];
+
+    while (state.phase === 'setup') {
+      const active = getActivePlayerId(state)!;
+      const act = chooseSmartBotAction(redactState(state, active), active)!;
+      const res = applyAction(state, active, act);
+      if ('error' in res) throw new Error(res.error);
+      state = res.state;
+      const redacted = redactState(state, b1);
+      const redEvents = res.events.map((ev) => redactEvent(ev, b1));
+      observeBotEvents(mem.tracker, redacted, redEvents);
+      for (const ev of redEvents) {
+        const line = formatRedactedEventForLlm(ev, redacted, b1);
+        if (line) recentLog.push(line);
+      }
+    }
+
+    // b1 needs 1 Ore for a City (has 2 Ore, 2 Wheat, 3 Wood); tracker knows b2 holds 2 Ore, b3 holds 0!
+    state.turnIndex = 0;
+    state.turnNumber = 7;
+    state.phase = 'main';
+    state.players[b1].resources = { lumber: 3, brick: 0, wool: 0, grain: 2, ore: 2 };
+    state.players[b2].resources = { lumber: 0, brick: 0, wool: 0, grain: 1, ore: 2 };
+    state.players[b3].resources = { lumber: 0, brick: 2, wool: 0, grain: 0, ore: 0 };
+    state.players[b2].devCards = [{ id: 'opp_secret_vp_99', type: 'vp', boughtTurn: 2 }];
+
+    mem.tracker.beliefs[b2] = {
+      expected: { lumber: 0, brick: 0, wool: 0, grain: 1, ore: 2 },
+      min: { lumber: 0, brick: 0, wool: 0, grain: 1, ore: 2 },
+      max: { lumber: 0, brick: 0, wool: 0, grain: 1, ore: 2 },
+      unplayedDevTurns: [2],
+    };
+    mem.tracker.beliefs[b3] = {
+      expected: { lumber: 0, brick: 2, wool: 0, grain: 0, ore: 0 },
+      min: { lumber: 0, brick: 2, wool: 0, grain: 0, ore: 0 },
+      max: { lumber: 0, brick: 2, wool: 0, grain: 0, ore: 0 },
+      unplayedDevTurns: [],
+    };
+
+    const prompt = buildLlmDecisionPrompt(redactState(state, b1), b1, {
+      tracker: mem.tracker,
+      recentEvents: recentLog,
+      allowBanter: true,
+    })!;
+
+    // Full intelligence sections are present
+    expect(prompt.userPrompt).toContain('=== GAME OVERVIEW ===');
+    expect(prompt.userPrompt).toContain('=== OPPONENTS (PUBLIC + CARD TRACKER DEDUCTIONS) ===');
+    expect(prompt.userPrompt).toContain('=== HARBORS & PORT PROXIMITY ===');
+    expect(prompt.userPrompt).toContain('=== FULL BOARD HEX MAP ===');
+    expect(prompt.userPrompt).toContain('=== RECENT TABLE EVENTS ===');
+    expect(prompt.userPrompt).toContain('CardTracker Est Hand: Ore:2.0 [min 2]');
+    expect(prompt.userPrompt).toContain('Unseen pile:');
+
+    // Laser-targeted trade option specifically targets b2 (who tracker knows holds Ore!)
+    const targetedTrade = prompt.options.find(
+      (o) =>
+        o.actions[0].type === 'offerTrade' &&
+        o.actions[0].toPlayerIds?.length === 1 &&
+        o.actions[0].toPlayerIds[0] === b2 &&
+        o.actions[0].get.ore === 1,
+    );
+    expect(targetedTrade).toBeTruthy();
+
+    // Still zero hidden-info leakage!
+    expect(prompt.userPrompt).not.toContain('opp_secret_vp_99');
   });
 });

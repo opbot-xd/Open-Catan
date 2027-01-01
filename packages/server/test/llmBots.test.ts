@@ -109,11 +109,19 @@ describe('Gemini LLM Bot Provider & Room Integration', () => {
     for (const d of tmpDirs.splice(0)) await fs.rm(d, { recursive: true, force: true });
   });
 
-  it('auto-selects thinkingLevel for Gemini 3+ and thinkingBudget for Gemini 2.5, filters thoughts, and rotates keys/models on 429', async () => {
+  it('auto-selects thinkingLevel for Gemini 3+ and thinkingBudget for Gemini 2.5, captures thoughts, and rotates keys/models on 429', async () => {
     expect(buildThinkingConfig('gemini-3-flash-preview', 'deep')).toEqual({ thinkingLevel: 'high' });
-    expect(buildThinkingConfig('gemini-3-flash-preview', 'tactical')).toEqual({ thinkingLevel: 'low' });
+    expect(buildThinkingConfig('gemini-3-flash-preview', 'tactical')).toEqual({ thinkingLevel: 'medium' });
+    expect(buildThinkingConfig('gemini-3-flash-preview', 'quick', true)).toEqual({
+      thinkingLevel: 'low',
+      includeThoughts: true,
+    });
     expect(buildThinkingConfig('gemini-2.5-flash', 'deep')).toEqual({ thinkingBudget: 2048 });
-    expect(buildThinkingConfig('gemini-2.5-flash-lite', 'quick')).toEqual({ thinkingBudget: 256 });
+    expect(buildThinkingConfig('gemini-2.5-flash', 'tactical')).toEqual({ thinkingBudget: 1024 });
+    expect(buildThinkingConfig('gemini-2.5-flash-lite', 'quick', true)).toEqual({
+      thinkingBudget: 512,
+      includeThoughts: true,
+    });
     expect(sanitizeBanter('Nice roll!\nLet us trade.')).toBe('Nice roll! Let us trade.');
     expect(sanitizeBanter('My hand has 3 hidden VP cards')).toBeUndefined();
 
@@ -176,12 +184,14 @@ describe('Gemini LLM Bot Provider & Room Integration', () => {
     };
 
     const result = await provider.chooseOption(dummyPrompt);
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       choiceIndex: 1,
       endTurnAfter: true,
       banter: 'City time!',
       modelUsed: 'gemini-2.5-flash',
+      thoughts: 'Let me think about Ore and Wheat...',
     });
+    expect(provider.getDiagnostics().rateLimits429).toBe(1);
     expect(calls).toHaveLength(3);
     expect(calls[0].url).toContain('gemini-3-flash-preview');
     expect((calls[0].body.generationConfig as Record<string, unknown>).thinkingConfig).toEqual({
@@ -210,6 +220,7 @@ describe('Gemini LLM Bot Provider & Room Integration', () => {
           endTurnAfter: prompt.allowEndTurnAfter,
           banter: llmCalls <= 2 ? 'Bold strategy on this board!' : undefined,
           modelUsed: 'mock-gemini',
+          thoughts: 'Mock reasoning chain: maximize Ore and Wheat pips.',
         };
       },
     };
@@ -219,6 +230,7 @@ describe('Gemini LLM Bot Provider & Room Integration', () => {
         port: 0,
         roomCode: 'llm-room',
         dataDir: tmpDir,
+        devMode: true,
         debugMinPlayers: 3,
         botActionDelayMs: 6,
         botTradeResponseMs: 12,
@@ -298,6 +310,39 @@ describe('Gemini LLM Bot Provider & Room Integration', () => {
     expect(host.botStatuses.some((s) => s.thinking === true)).toBe(true);
     expect(host.botStatuses.some((s) => s.banter === 'Bold strategy on this board!')).toBe(true);
 
+    // Verify DEV /logs route returns HTML inspector + JSON telemetry with captured thoughts & prompts!
+    const htmlRes = await fetch(`http://127.0.0.1:${srv.port}/logs`);
+    expect(htmlRes.status).toBe(200);
+    const html = await htmlRes.text();
+    expect(html).toContain('Catan Gemini Bot Inspector (DEV /logs)');
+    expect(html).toContain('Mock reasoning chain: maximize Ore and Wheat pips.');
+
+    const jsonRes = await fetch(`http://127.0.0.1:${srv.port}/logs?format=json`);
+    expect(jsonRes.status).toBe(200);
+    const logData = (await jsonRes.json()) as {
+      stats: { llmCallsOk: number; fallbacks: number; zeroChoiceSkips: number };
+      entries: Array<{ status: string; userPrompt?: string }>;
+    };
+    expect(logData.stats.llmCallsOk).toBeGreaterThanOrEqual(4);
+    expect(logData.stats.fallbacks).toBeGreaterThanOrEqual(1);
+    expect(logData.stats.zeroChoiceSkips).toBeGreaterThanOrEqual(1);
+    expect(logData.entries.some((e) => e.userPrompt?.includes('=== FULL BOARD HEX MAP ==='))).toBe(true);
+
     await host.close();
+  });
+
+  it('returns 404 on /logs when DEV mode is disabled', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'catan-no-dev-'));
+    tmpDirs.push(tmpDir);
+    const srv = await createCatanServer({
+      port: 0,
+      roomCode: 'prod-room',
+      dataDir: tmpDir,
+      devMode: false,
+    });
+    handles.push(srv);
+
+    const res = await fetch(`http://127.0.0.1:${srv.port}/logs`);
+    expect(res.status).toBe(404);
   });
 });

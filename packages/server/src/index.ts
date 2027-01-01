@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { SHARED_VERSION } from '@catan/shared';
 import { loadConfig, type ServerConfig } from './config.js';
+import { renderLlmLogsHtml } from './llm/llmLogs.js';
 import type { LlmDecisionProvider } from './llm/types.js';
 import { RoomPersistence } from './persist.js';
 import { GameRoom } from './room.js';
@@ -48,6 +49,33 @@ export async function createCatanServer(
           stateVersion: room.getStateSnapshot().stateVersion,
         }),
       );
+      return;
+    }
+
+    if (reqPath === '/logs') {
+      if (!config.devMode) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not found');
+        return;
+      }
+      const parsedUrl = new URL(req.url || '/logs', 'http://localhost');
+      const wantsJson =
+        parsedUrl.searchParams.get('format') === 'json' ||
+        (req.headers.accept ?? '').includes('application/json');
+      const snap = room.getLlmLogsSnapshot();
+      if (wantsJson) {
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(JSON.stringify(snap, null, 2));
+      } else {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(renderLlmLogsHtml(snap));
+      }
       return;
     }
 

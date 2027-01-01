@@ -24,6 +24,7 @@ import {
 } from '@catan/shared';
 import { type ServerConfig } from './config.js';
 import { GeminiDecisionProvider } from './llm/geminiClient.js';
+import { LlmLogStore, type LlmLogsSnapshot } from './llm/llmLogs.js';
 import type { LlmDecisionProvider } from './llm/types.js';
 import type { PersistedRoomSnapshot, RoomPersistence } from './persist.js';
 import { autoDiscardPlayer, autoResolveTurn } from './room/autoResolve.js';
@@ -55,6 +56,7 @@ export class GameRoom {
   private readonly clients = new Set<ClientConn>();
   private readonly socketsByPlayerId = new Map<string, ClientConn>();
   private readonly timers = new RoomTimers();
+  private readonly llmLogs = new LlmLogStore(120);
   private readonly llmProvider: LlmDecisionProvider;
   private readonly botController: BotController;
   private readonly authLimiter: AuthRateLimiter;
@@ -79,8 +81,9 @@ export class GameRoom {
         minGapMs: config.geminiMinGapMs,
         timeoutMs: config.geminiTimeoutMs,
         deepTimeoutMs: config.geminiDeepTimeoutMs,
+        includeThoughts: config.devMode,
       });
-    this.botController = new BotController(this.llmProvider);
+    this.botController = new BotController(this.llmProvider, config.devMode ? this.llmLogs : null);
     if (restored) {
       this.state = restored.state;
       this.state.settings.sbpAllowMaritime = true;
@@ -120,6 +123,11 @@ export class GameRoom {
 
   getStateSnapshot(): GameState {
     return this.state;
+  }
+
+  getLlmLogsSnapshot(): LlmLogsSnapshot {
+    const diag = this.llmProvider.getDiagnostics ? this.llmProvider.getDiagnostics() : null;
+    return this.llmLogs.getSnapshot(diag);
   }
 
   private createSnapshotPayload(): PersistedRoomSnapshot {

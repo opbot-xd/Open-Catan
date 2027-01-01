@@ -3,6 +3,7 @@ import {
   chooseSmartBotAction,
   createBotMemory,
   evaluateSmartIncomingTrade,
+  formatRedactedEventForLlm,
   getActivePlayerId,
   getIncomingTradeOffers,
   getZeroChoiceBotAction,
@@ -17,6 +18,7 @@ import {
   type GameState,
 } from '@catan/shared';
 import type { ServerConfig } from '../config.js';
+import type { LlmLogStore } from '../llm/llmLogs.js';
 import type { LlmDecisionProvider } from '../llm/types.js';
 
 export interface BotDriverCallbacks {
@@ -63,13 +65,17 @@ export class BotController {
   private timer: NodeJS.Timeout | null = null;
   private readonly memories = new Map<string, BotMemory>();
   private readonly pendingActionsByBot = new Map<string, GameAction[]>();
+  private readonly recentEventsByBot = new Map<string, string[]>();
   private readonly lastBanterTurnByBot = new Map<string, number>();
   private readonly tradeOfferOpenedAt = new Map<string, number>();
   private inFlightLlm: InFlightLlmRequest | null = null;
   private lastDiceRollAt = 0;
   private lastVisibleActionAt = 0;
 
-  constructor(private readonly llmProvider?: LlmDecisionProvider | null) {}
+  constructor(
+    private readonly llmProvider?: LlmDecisionProvider | null,
+    private readonly llmLogs?: LlmLogStore | null,
+  ) {}
 
   private getMemory(botId: string): BotMemory {
     let mem = this.memories.get(botId);
@@ -101,6 +107,7 @@ export class BotController {
     this.abortInFlight(callbacks);
     this.memories.clear();
     this.pendingActionsByBot.clear();
+    this.recentEventsByBot.clear();
     this.lastBanterTurnByBot.clear();
     this.tradeOfferOpenedAt.clear();
     this.lastDiceRollAt = 0;
@@ -133,8 +140,24 @@ export class BotController {
     for (const p of Object.values(state.players)) {
       if (!p.isBot) continue;
       const mem = this.getMemory(p.id);
+      const redactedState = redactState(state, p.id);
       const redactedEvents = events.map((ev) => redactEvent(ev, p.id));
-      observeBotEvents(mem.tracker, redactState(state, p.id), redactedEvents);
+      observeBotEvents(mem.tracker, redactedState, redactedEvents);
+
+      if (p.botKind === 'llm') {
+        let log = this.recentEventsByBot.get(p.id);
+        if (!log) {
+          log = [];
+          this.recentEventsByBot.set(p.id, log);
+        }
+        for (const ev of redactedEvents) {
+          const line = formatRedactedEventForLlm(ev, redactedState, p.id);
+          if (line) log.push(line);
+        }
+        if (log.length > 20) {
+          log.splice(0, log.length - 20);
+        }
+      }
     }
   }
 
@@ -256,6 +279,8 @@ export class BotController {
       this.pendingActionsByBot.delete(botId);
     }
 
+    const botName = snapshot.players[botId]?.name ?? botId;
+
     // 1. Execute queued macro / follow-up action first (zero extra LLM calls!)
     const queued = this.pendingActionsByBot.get(botId);
     if (queued && queued.length > 0) {
@@ -263,7 +288,17 @@ export class BotController {
         const nextAct = queued.shift()!;
         if (queued.length === 0) this.pendingActionsByBot.delete(botId);
         const ok = callbacks.executeBotAction(botId, nextAct);
-        if (ok) return;
+        if (ok) {
+          this.llmLogs?.record({
+            turnNumber: snapshot.turnNumber,
+            phase: snapshot.phase,
+            botId,
+            botName,
+            status: 'macro_step',
+            chosenLabel: `${nextAct.type} (queued follow-up, 0 API calls)`,
+          });
+          return;
+        }
         // Macro step became invalid -> clear rest of queue and re-decide cleanly
         this.pendingActionsByBot.delete(botId);
       } else {
@@ -272,14 +307,25 @@ export class BotController {
     }
 
     const redacted = redactState(snapshot, botId);
+    reconcileTrackerWithPublicState(mem.tracker, redacted, botId);
     const menuOpts = {
       tradesOfferedThisTurn: mem.tradesOfferedThisTurn,
       allowBanter: this.shouldAllowBanter(snapshot, botId),
+      tracker: mem.tracker,
+      recentEvents: this.recentEventsByBot.get(botId),
     };
 
     // 2. Zero-choice deterministic fast-path (skips Gemini when there is no real decision!)
     const zeroChoice = getZeroChoiceBotAction(redacted, botId, menuOpts);
     if (zeroChoice) {
+      this.llmLogs?.record({
+        turnNumber: snapshot.turnNumber,
+        phase: snapshot.phase,
+        botId,
+        botName,
+        status: 'zero_choice',
+        chosenLabel: `${zeroChoice.type} (auto fast-path, 0 API calls)`,
+      });
       const ok = callbacks.executeBotAction(botId, zeroChoice);
       if (!ok) callbacks.fallbackResolveBot(botId);
       return;
@@ -295,6 +341,7 @@ export class BotController {
     const controller = new AbortController();
     this.inFlightLlm = { botId, version: scheduledVersion, controller };
     callbacks.onBotStatus?.(botId, true);
+    const callStartedAt = Date.now();
 
     let choiceResult = null;
     try {
@@ -307,6 +354,8 @@ export class BotController {
       }
     }
 
+    const elapsedMs = choiceResult?.latencyMs ?? Date.now() - callStartedAt;
+
     // Verify state did not move while Gemini was thinking
     const latest = callbacks.getState();
     if (
@@ -315,6 +364,17 @@ export class BotController {
       latest.phase === 'gameover' ||
       latest.stateVersion !== scheduledVersion
     ) {
+      this.llmLogs?.record({
+        turnNumber: snapshot.turnNumber,
+        phase: snapshot.phase,
+        botId,
+        botName,
+        status: 'aborted',
+        tier: prompt.tier,
+        modelUsed: choiceResult?.modelUsed,
+        latencyMs: elapsedMs,
+        note: 'State changed while Gemini was thinking; stale response discarded.',
+      });
       callbacks.onBotStatus?.(botId, false);
       return;
     }
@@ -330,12 +390,12 @@ export class BotController {
 
         const actionsToRun = chosenOption.actions.slice();
         const lastAction = actionsToRun[actionsToRun.length - 1];
-        if (
+        const appendedEndTurn =
           choiceResult.endTurnAfter &&
           !chosenOption.isEndAction &&
           (latest.phase === 'main' || latest.phase === 'sbp') &&
-          !PHASE_TRANSITIONING_ACTIONS.has(lastAction.type)
-        ) {
+          !PHASE_TRANSITIONING_ACTIONS.has(lastAction.type);
+        if (appendedEndTurn) {
           actionsToRun.push(latest.phase === 'main' ? { type: 'endTurn' } : { type: 'passSbp' });
         }
 
@@ -348,12 +408,48 @@ export class BotController {
         }
 
         const ok = callbacks.executeBotAction(botId, firstAction);
-        if (ok) return;
+        if (ok) {
+          this.llmLogs?.record({
+            turnNumber: latest.turnNumber,
+            phase: latest.phase,
+            botId,
+            botName,
+            status: 'ok',
+            tier: prompt.tier,
+            modelUsed: choiceResult.modelUsed,
+            latencyMs: elapsedMs,
+            chosenLabel: chosenOption.label,
+            endTurnAfter: appendedEndTurn,
+            banter,
+            thoughts: choiceResult.thoughts,
+            rawResponse: choiceResult.rawResponse,
+            systemPrompt: prompt.systemPrompt,
+            userPrompt: prompt.userPrompt,
+          });
+          return;
+        }
         this.pendingActionsByBot.delete(botId);
       }
     }
 
     // 4. Hard safety fallback: if Gemini failed/429/timed-out/rejected, use local smart bot!
+    this.llmLogs?.record({
+      turnNumber: latest.turnNumber,
+      phase: latest.phase,
+      botId,
+      botName,
+      status: 'fallback',
+      tier: prompt.tier,
+      modelUsed: choiceResult?.modelUsed,
+      latencyMs: elapsedMs,
+      thoughts: choiceResult?.thoughts,
+      rawResponse: choiceResult?.rawResponse,
+      systemPrompt: prompt.systemPrompt,
+      userPrompt: prompt.userPrompt,
+      note: choiceResult
+        ? 'Chosen option failed validation; fell back to local Smart Bot.'
+        : 'All Gemini models failed/timed-out/429; fell back to local Smart Bot.',
+    });
     callbacks.onBotStatus?.(botId, false);
     this.executeSmartTurn(latest, botId, config, callbacks);
   }

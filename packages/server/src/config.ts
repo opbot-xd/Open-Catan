@@ -8,6 +8,7 @@ export interface ServerConfig {
   port: number;
   dataDir: string;
   publicUrl: string;
+  devMode: boolean;
   debugMinPlayers: number;
   trustProxy: boolean;
   authMaxFailures: number;
@@ -77,6 +78,9 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     port: Number(process.env.PORT || 8080),
     dataDir: path.resolve(process.env.DATA_DIR || './data'),
     publicUrl: process.env.PUBLIC_URL || 'http://localhost:8080',
+    devMode:
+      overrides.devMode ??
+      (process.env.DEV === 'true' || process.env.DEV === '1'),
     debugMinPlayers: Math.max(1, Math.min(8, Number(process.env.DEBUG_MIN_PLAYERS || 3))),
     trustProxy: process.env.TRUST_PROXY === 'true' || process.env.TRUST_PROXY === '1',
     authMaxFailures: 20,
@@ -113,8 +117,9 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     geminiModelsQuick:
       overrides.geminiModelsQuick ??
       parseCsvEnv(process.env.GEMINI_MODELS_QUICK, [
-        'gemini-2.5-flash-lite',
+        'gemini-3-flash-preview',
         'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
       ]),
     geminiRpmLimit: Math.max(
       1,
