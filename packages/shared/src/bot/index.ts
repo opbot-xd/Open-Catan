@@ -78,6 +78,15 @@ export {
   STRICT_TRADE_EMBARGO_VP,
 } from './trading.js';
 export {
+  buildLlmDecisionPrompt,
+  classifyDecisionTier,
+  getZeroChoiceBotAction,
+  type LlmDecisionPrompt,
+  type LlmDecisionTier,
+  type LlmMenuOption,
+  type LlmMenuOptions,
+} from './llmMenu.js';
+export {
   createCardTracker,
   estimateOpponentHiddenVP,
   getExpectedOpponentResource,

@@ -112,6 +112,8 @@ export interface PlayerPieces {
   roads: string[]; // edgeIds
 }
 
+export type BotKind = 'smart' | 'llm';
+
 export interface PlayerState {
   id: string;
   seatIndex: number;
@@ -120,6 +122,7 @@ export interface PlayerState {
   ready: boolean;
   isHost: boolean;
   isBot: boolean;
+  botKind?: BotKind;
   connected: boolean;
   disconnectedAt: number | null;
   autoCollect: boolean;
@@ -141,6 +144,7 @@ export interface PublicPlayerState {
   ready: boolean;
   isHost: boolean;
   isBot: boolean;
+  botKind?: BotKind;
   connected: boolean;
   disconnectedAt: number | null;
   autoCollect: boolean;

@@ -93,6 +93,10 @@ export interface GameStore {
   role: 'player' | 'spectator';
   spectatorCount: number;
   selfId: string | null;
+  llmBotsAvailable: boolean;
+  maxLlmBots: number;
+  botThinkingById: Record<string, boolean>;
+  botBanterById: Record<string, { id: string; text: string }>;
   authError: string | null;
   disconnectedSeats: DisconnectedSeatSummary[];
   gameState: ClientGameState | null;
@@ -133,7 +137,10 @@ export interface GameStore {
     role: 'player' | 'spectator';
     spectatorCount: number;
     state: ClientGameState;
+    llmBotsAvailable?: boolean;
+    maxLlmBots?: number;
   }) => void;
+  setBotStatus: (botId: string, thinking: boolean, banter?: string) => void;
   applySnapshot: (payload: {
     state: ClientGameState;
     turnDeadline: number | null;

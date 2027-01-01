@@ -1,9 +1,11 @@
 import {
+  buildLlmDecisionPrompt,
   chooseSmartBotAction,
   createBotMemory,
   evaluateSmartIncomingTrade,
   getActivePlayerId,
   getIncomingTradeOffers,
+  getZeroChoiceBotAction,
   observeBotEvents,
   reconcileTrackerWithPublicState,
   redactEvent,
@@ -15,17 +17,25 @@ import {
   type GameState,
 } from '@catan/shared';
 import type { ServerConfig } from '../config.js';
+import type { LlmDecisionProvider } from '../llm/types.js';
 
 export interface BotDriverCallbacks {
   getState: () => GameState;
   executeBotAction: (botId: string, action: GameAction) => boolean;
   fallbackResolveBot: (botId: string) => void;
+  onBotStatus?: (botId: string, thinking: boolean, banter?: string) => void;
 }
 
 interface ScheduledBotTask {
   botId: string;
   delayMs: number;
   forcedAction?: GameAction;
+}
+
+interface InFlightLlmRequest {
+  botId: string;
+  version: number;
+  controller: AbortController;
 }
 
 const READABLE_ACTION_EVENTS: ReadonlySet<GameEvent['type']> = new Set<GameEvent['type']>([
@@ -42,12 +52,24 @@ const READABLE_ACTION_EVENTS: ReadonlySet<GameEvent['type']> = new Set<GameEvent
   'cardStolen',
 ]);
 
+/** Actions that leave `main`/`sbp` or wait for humans, so we should NOT auto-append `endTurn`. */
+const PHASE_TRANSITIONING_ACTIONS: ReadonlySet<GameAction['type']> = new Set<GameAction['type']>([
+  'playKnight',
+  'playRoadBuilding',
+  'offerTrade',
+]);
+
 export class BotController {
   private timer: NodeJS.Timeout | null = null;
   private readonly memories = new Map<string, BotMemory>();
+  private readonly pendingActionsByBot = new Map<string, GameAction[]>();
+  private readonly lastBanterTurnByBot = new Map<string, number>();
   private readonly tradeOfferOpenedAt = new Map<string, number>();
+  private inFlightLlm: InFlightLlmRequest | null = null;
   private lastDiceRollAt = 0;
   private lastVisibleActionAt = 0;
+
+  constructor(private readonly llmProvider?: LlmDecisionProvider | null) {}
 
   private getMemory(botId: string): BotMemory {
     let mem = this.memories.get(botId);
@@ -65,9 +87,21 @@ export class BotController {
     }
   }
 
-  reset(): void {
+  private abortInFlight(callbacks?: BotDriverCallbacks): void {
+    if (this.inFlightLlm) {
+      const oldBotId = this.inFlightLlm.botId;
+      this.inFlightLlm.controller.abort();
+      this.inFlightLlm = null;
+      callbacks?.onBotStatus?.(oldBotId, false);
+    }
+  }
+
+  reset(callbacks?: BotDriverCallbacks): void {
     this.clearTimer();
+    this.abortInFlight(callbacks);
     this.memories.clear();
+    this.pendingActionsByBot.clear();
+    this.lastBanterTurnByBot.clear();
     this.tradeOfferOpenedAt.clear();
     this.lastDiceRollAt = 0;
     this.lastVisibleActionAt = 0;
@@ -117,7 +151,23 @@ export class BotController {
   schedule(config: ServerConfig, callbacks: BotDriverCallbacks): void {
     this.clearTimer();
     const state = callbacks.getState();
+
+    // Abort stale in-flight LLM call if state moved on or game ended
+    if (this.inFlightLlm) {
+      if (
+        state.phase === 'lobby' ||
+        state.phase === 'gameover' ||
+        this.inFlightLlm.version !== state.stateVersion
+      ) {
+        this.abortInFlight(callbacks);
+      } else {
+        // Already actively awaiting Gemini for this exact stateVersion!
+        return;
+      }
+    }
+
     if (state.phase === 'lobby' || state.phase === 'gameover') {
+      this.pendingActionsByBot.clear();
       return;
     }
 
@@ -145,24 +195,167 @@ export class BotController {
       const bot = latest.players[task.botId];
       if (!bot || !bot.isBot) return;
 
-      const action =
-        task.forcedAction ??
-        chooseSmartBotAction(
-          redactState(latest, task.botId),
-          task.botId,
-          this.getMemory(task.botId),
-        );
-
-      if (!action) {
-        this.schedule(config, callbacks);
+      if (task.forcedAction) {
+        const ok = callbacks.executeBotAction(task.botId, task.forcedAction);
+        if (!ok) {
+          callbacks.fallbackResolveBot(task.botId);
+        }
         return;
       }
 
-      const ok = callbacks.executeBotAction(task.botId, action);
-      if (!ok) {
-        callbacks.fallbackResolveBot(task.botId);
+      if (bot.botKind === 'llm' && this.llmProvider?.isAvailable()) {
+        void this.executeLlmTurn(latest, task.botId, scheduledVersion, config, callbacks);
+        return;
       }
+
+      this.executeSmartTurn(latest, task.botId, config, callbacks);
     }, task.delayMs);
+  }
+
+  private executeSmartTurn(
+    latest: GameState,
+    botId: string,
+    config: ServerConfig,
+    callbacks: BotDriverCallbacks,
+  ): void {
+    const action = chooseSmartBotAction(
+      redactState(latest, botId),
+      botId,
+      this.getMemory(botId),
+    );
+    if (!action) {
+      this.schedule(config, callbacks);
+      return;
+    }
+    const ok = callbacks.executeBotAction(botId, action);
+    if (!ok) {
+      callbacks.fallbackResolveBot(botId);
+    }
+  }
+
+  private shouldAllowBanter(state: GameState, botId: string): boolean {
+    if (state.phase === 'setup') return state.setup?.step === 'settlement';
+    if (state.phase === 'robber_move') return true;
+    const lastTurn = this.lastBanterTurnByBot.get(botId) ?? -99;
+    return state.turnNumber - lastTurn >= 3;
+  }
+
+  private async executeLlmTurn(
+    snapshot: GameState,
+    botId: string,
+    scheduledVersion: number,
+    config: ServerConfig,
+    callbacks: BotDriverCallbacks,
+  ): Promise<void> {
+    const mem = this.getMemory(botId);
+    if (mem.turnNumber !== snapshot.turnNumber) {
+      mem.turnNumber = snapshot.turnNumber;
+      mem.tradesOfferedThisTurn = 0;
+      mem.boughtResourcesThisTurn.clear();
+      mem.actionsThisTurn = 0;
+      this.pendingActionsByBot.delete(botId);
+    }
+
+    // 1. Execute queued macro / follow-up action first (zero extra LLM calls!)
+    const queued = this.pendingActionsByBot.get(botId);
+    if (queued && queued.length > 0) {
+      if (snapshot.phase === 'main' || snapshot.phase === 'sbp') {
+        const nextAct = queued.shift()!;
+        if (queued.length === 0) this.pendingActionsByBot.delete(botId);
+        const ok = callbacks.executeBotAction(botId, nextAct);
+        if (ok) return;
+        // Macro step became invalid -> clear rest of queue and re-decide cleanly
+        this.pendingActionsByBot.delete(botId);
+      } else {
+        this.pendingActionsByBot.delete(botId);
+      }
+    }
+
+    const redacted = redactState(snapshot, botId);
+    const menuOpts = {
+      tradesOfferedThisTurn: mem.tradesOfferedThisTurn,
+      allowBanter: this.shouldAllowBanter(snapshot, botId),
+    };
+
+    // 2. Zero-choice deterministic fast-path (skips Gemini when there is no real decision!)
+    const zeroChoice = getZeroChoiceBotAction(redacted, botId, menuOpts);
+    if (zeroChoice) {
+      const ok = callbacks.executeBotAction(botId, zeroChoice);
+      if (!ok) callbacks.fallbackResolveBot(botId);
+      return;
+    }
+
+    // 3. Build compact enumerated prompt & invoke Gemini asynchronously
+    const prompt = buildLlmDecisionPrompt(redacted, botId, menuOpts);
+    if (!prompt || !this.llmProvider) {
+      this.executeSmartTurn(snapshot, botId, config, callbacks);
+      return;
+    }
+
+    const controller = new AbortController();
+    this.inFlightLlm = { botId, version: scheduledVersion, controller };
+    callbacks.onBotStatus?.(botId, true);
+
+    let choiceResult = null;
+    try {
+      choiceResult = await this.llmProvider.chooseOption(prompt, controller.signal);
+    } catch {
+      choiceResult = null;
+    } finally {
+      if (this.inFlightLlm?.controller === controller) {
+        this.inFlightLlm = null;
+      }
+    }
+
+    // Verify state did not move while Gemini was thinking
+    const latest = callbacks.getState();
+    if (
+      controller.signal.aborted ||
+      latest.phase === 'lobby' ||
+      latest.phase === 'gameover' ||
+      latest.stateVersion !== scheduledVersion
+    ) {
+      callbacks.onBotStatus?.(botId, false);
+      return;
+    }
+
+    if (choiceResult) {
+      const chosenOption = prompt.options[choiceResult.choiceIndex];
+      if (chosenOption && chosenOption.actions.length > 0) {
+        const banter = menuOpts.allowBanter ? choiceResult.banter : undefined;
+        if (banter) {
+          this.lastBanterTurnByBot.set(botId, latest.turnNumber);
+        }
+        callbacks.onBotStatus?.(botId, false, banter);
+
+        const actionsToRun = chosenOption.actions.slice();
+        const lastAction = actionsToRun[actionsToRun.length - 1];
+        if (
+          choiceResult.endTurnAfter &&
+          !chosenOption.isEndAction &&
+          (latest.phase === 'main' || latest.phase === 'sbp') &&
+          !PHASE_TRANSITIONING_ACTIONS.has(lastAction.type)
+        ) {
+          actionsToRun.push(latest.phase === 'main' ? { type: 'endTurn' } : { type: 'passSbp' });
+        }
+
+        const firstAction = actionsToRun.shift()!;
+        if (actionsToRun.length > 0) {
+          this.pendingActionsByBot.set(botId, actionsToRun);
+        }
+        if (firstAction.type === 'offerTrade') {
+          mem.tradesOfferedThisTurn++;
+        }
+
+        const ok = callbacks.executeBotAction(botId, firstAction);
+        if (ok) return;
+        this.pendingActionsByBot.delete(botId);
+      }
+    }
+
+    // 4. Hard safety fallback: if Gemini failed/429/timed-out/rejected, use local smart bot!
+    callbacks.onBotStatus?.(botId, false);
+    this.executeSmartTurn(latest, botId, config, callbacks);
   }
 
   private computeWaitAfterAnimation(baseDelay: number, targetPauseMs: number, sinceMs: number): number {
@@ -211,7 +404,6 @@ export class BotController {
     }
 
     // 3. Main phase: bots respond to incoming trade offers at human reading speed
-    //    (gives humans first chance to read & accept offers instead of bots snatching them!)
     if (state.phase === 'main' && state.tradeOffers.length > 0) {
       let bestTradeTask: ScheduledBotTask | null = null;
       let botOffsetIdx = 0;
@@ -230,6 +422,34 @@ export class BotController {
           this.tradeOfferOpenedAt.set(offer.id, openedAt);
         }
 
+        const recipients = offer.toPlayerIds
+          ? offer.toPlayerIds
+          : Object.keys(state.players).filter((id) => id !== offer.fromPlayerId);
+        const otherHumansReading = recipients.some((id) => {
+          const p = state.players[id];
+          return p && !p.isBot && p.connected && !offer.declinedBy.includes(id);
+        });
+        const staggerMs = Math.round(botOffsetIdx * Math.min(550, tradeRespBase * 0.22));
+        botOffsetIdx++;
+
+        // For LLM bots: auto-decline if unaffordable without calling Gemini; otherwise let Gemini decide!
+        if (bot.botKind === 'llm' && this.llmProvider?.isAvailable()) {
+          const redacted = redactState(state, bot.id);
+          const zeroAct = getZeroChoiceBotAction(redacted, bot.id);
+          const targetDelay = zeroAct
+            ? Math.round(tradeRespBase * 0.7) + staggerMs
+            : (otherHumansReading ? Math.round(tradeRespBase * 1.35) : tradeRespBase) + staggerMs;
+          const remaining = Math.max(0, targetDelay - (now - openedAt));
+          if (!bestTradeTask || remaining < bestTradeTask.delayMs) {
+            bestTradeTask = {
+              botId: bot.id,
+              delayMs: remaining,
+              ...(zeroAct ? { forcedAction: zeroAct } : {}),
+            };
+          }
+          continue;
+        }
+
         const mem = this.getMemory(bot.id);
         const willAccept = evaluateSmartIncomingTrade(
           redactState(state, bot.id),
@@ -238,27 +458,12 @@ export class BotController {
           mem.tracker,
         );
 
-        // Check if other human players are also eligible & haven't declined yet
-        const recipients = offer.toPlayerIds
-          ? offer.toPlayerIds
-          : Object.keys(state.players).filter((id) => id !== offer.fromPlayerId);
-        const otherHumansReading = recipients.some((id) => {
-          const p = state.players[id];
-          return p && !p.isBot && p.connected && !offer.declinedBy.includes(id);
-        });
-
-        // Stagger bots slightly so multiple bots don't respond at the exact same millisecond
-        const staggerMs = Math.round(botOffsetIdx * Math.min(550, tradeRespBase * 0.22));
-        botOffsetIdx++;
-
         let targetDelay: number;
         if (willAccept) {
-          // Give humans plenty of time to read & accept first if it's an open table offer!
           targetDelay = otherHumansReading
             ? Math.round(tradeRespBase * 1.45) + staggerMs
             : tradeRespBase + staggerMs;
         } else {
-          // Polite natural decline pause (not instant robotic flash)
           targetDelay = Math.round(tradeRespBase * 0.7) + staggerMs;
         }
 
@@ -368,8 +573,6 @@ export class BotController {
       };
     }
 
-    // Main / SBP: wait for 3D dice to settle AND give players a clear beat to read the bot's
-    // turn actions before `endTurn` / `passSbp` clears the TurnAnnouncements feed!
     const readPause = Math.round(baseDelay * 1.25);
     let delayMs = this.computeWaitAfterAnimation(baseDelay, diceSettlePause, this.lastDiceRollAt);
     delayMs = Math.max(

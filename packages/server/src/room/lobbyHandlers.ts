@@ -7,6 +7,7 @@ import {
   PLAYER_COLORS,
   STANDARD_BOARD_MAX_PLAYERS,
   type BoardSize,
+  type BotKind,
   type GameState,
   type LobbySettings,
   type PlayerColor,
@@ -23,6 +24,13 @@ const BOT_NAMES = [
   'Vega',
   'Zara',
   'Kael',
+] as const;
+
+const LLM_BOT_NAMES = [
+  'Gemini Aria',
+  'Gemini Rex',
+  'Gemini Lyra',
+  'Gemini Sol',
 ] as const;
 
 export function getDisconnectedSeatsSummary(state: GameState): DisconnectedSeatSummary[] {
@@ -60,6 +68,7 @@ export function createNewSeat(
 export function createNewBotSeat(
   state: GameState,
   requestedName?: string,
+  botKind: BotKind = 'smart',
 ): string {
   const seats = Object.values(state.players);
   const usedSeats = new Set(seats.map((s) => s.seatIndex));
@@ -74,13 +83,14 @@ export function createNewBotSeat(
   const trimmedReq = (requestedName || '').trim().slice(0, 24);
   let botName = trimmedReq;
   if (!botName) {
+    const pool = botKind === 'llm' ? LLM_BOT_NAMES : BOT_NAMES;
     botName =
-      BOT_NAMES.find((n) => !usedNames.has(n.toLowerCase())) ??
-      `Bot ${seats.filter((s) => s.isBot).length + 1}`;
+      pool.find((n) => !usedNames.has(n.toLowerCase())) ??
+      `${botKind === 'llm' ? 'Gemini' : 'Bot'} ${seats.filter((s) => s.isBot).length + 1}`;
   }
 
   const botId = `bot_${crypto.randomUUID().slice(0, 8)}`;
-  state.players[botId] = createPlayerState(botId, seatIndex, botName, color, false, true);
+  state.players[botId] = createPlayerState(botId, seatIndex, botName, color, false, true, botKind);
   state.stateVersion++;
   return botId;
 }
@@ -186,7 +196,15 @@ export function buildResetLobbyState(
   const nextTokens: Record<string, string> = {};
   connectedPlayers.forEach((p, idx) => {
     const isBot = Boolean(p.isBot);
-    const fresh = createPlayerState(p.id, idx, p.name, p.color, !isBot && p.isHost, isBot);
+    const fresh = createPlayerState(
+      p.id,
+      idx,
+      p.name,
+      p.color,
+      !isBot && p.isHost,
+      isBot,
+      isBot ? (p.botKind ?? 'smart') : undefined,
+    );
     fresh.connected = true;
     fresh.autoCollect = p.autoCollect;
     nextLobby.players[p.id] = fresh;

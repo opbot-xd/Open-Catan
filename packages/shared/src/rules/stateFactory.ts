@@ -6,6 +6,7 @@ import { generateBoard } from '../board/generator.js';
 import { createRng, shuffle } from '../rng.js';
 import type {
   BoardSize,
+  BotKind,
   DevCardType,
   GameEvent,
   GameState,
@@ -67,6 +68,7 @@ export function createPlayerState(
   color: PlayerColor,
   isHost: boolean,
   isBot = false,
+  botKind?: BotKind,
 ): PlayerState {
   return {
     id,
@@ -76,6 +78,7 @@ export function createPlayerState(
     ready: isBot,
     isHost: isBot ? false : isHost,
     isBot,
+    ...(isBot ? { botKind: botKind ?? 'smart' } : {}),
     connected: true,
     disconnectedAt: null,
     autoCollect: true,

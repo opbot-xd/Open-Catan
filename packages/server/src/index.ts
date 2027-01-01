@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { SHARED_VERSION } from '@catan/shared';
 import { loadConfig, type ServerConfig } from './config.js';
+import type { LlmDecisionProvider } from './llm/types.js';
 import { RoomPersistence } from './persist.js';
 import { GameRoom } from './room.js';
 import { getClientIp } from './room/authRateLimiter.js';
@@ -20,13 +21,18 @@ export interface CatanServerHandle {
   close: () => Promise<void>;
 }
 
+export interface CreateCatanServerOptions {
+  llmProvider?: LlmDecisionProvider;
+}
+
 export async function createCatanServer(
   overrides: Partial<ServerConfig> = {},
+  options: CreateCatanServerOptions = {},
 ): Promise<CatanServerHandle> {
   const config = loadConfig(overrides);
   const persistence = new RoomPersistence(config.dataDir, config.persistDebounceMs);
   const restored = await persistence.load();
-  const room = new GameRoom(config, persistence, restored);
+  const room = new GameRoom(config, persistence, restored, options.llmProvider);
 
   const server = http.createServer(async (req, res) => {
     const reqPath = (req.url || '/').split('?')[0];

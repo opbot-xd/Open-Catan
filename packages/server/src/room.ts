@@ -23,6 +23,8 @@ import {
   type ServerMessage,
 } from '@catan/shared';
 import { type ServerConfig } from './config.js';
+import { GeminiDecisionProvider } from './llm/geminiClient.js';
+import type { LlmDecisionProvider } from './llm/types.js';
 import type { PersistedRoomSnapshot, RoomPersistence } from './persist.js';
 import { autoDiscardPlayer, autoResolveTurn } from './room/autoResolve.js';
 import {
@@ -53,15 +55,32 @@ export class GameRoom {
   private readonly clients = new Set<ClientConn>();
   private readonly socketsByPlayerId = new Map<string, ClientConn>();
   private readonly timers = new RoomTimers();
-  private readonly botController = new BotController();
+  private readonly llmProvider: LlmDecisionProvider;
+  private readonly botController: BotController;
   private readonly authLimiter: AuthRateLimiter;
 
   constructor(
     private readonly config: ServerConfig,
     private readonly persistence: RoomPersistence,
     restored?: PersistedRoomSnapshot | null,
+    llmProvider?: LlmDecisionProvider,
   ) {
     this.authLimiter = new AuthRateLimiter(config);
+    this.llmProvider =
+      llmProvider ??
+      new GeminiDecisionProvider({
+        apiKeys: config.geminiApiKeys,
+        modelsByTier: {
+          deep: config.geminiModelsDeep,
+          tactical: config.geminiModelsTactical,
+          quick: config.geminiModelsQuick,
+        },
+        rpmLimit: config.geminiRpmLimit,
+        minGapMs: config.geminiMinGapMs,
+        timeoutMs: config.geminiTimeoutMs,
+        deepTimeoutMs: config.geminiDeepTimeoutMs,
+      });
+    this.botController = new BotController(this.llmProvider);
     if (restored) {
       this.state = restored.state;
       this.state.settings.sbpAllowMaritime = true;
@@ -219,6 +238,8 @@ export class GameRoom {
       state: redactState(this.state, playerId),
       chatHistory: this.chatHistory.slice(-50),
       spectatorCount: this.spectatorCount(),
+      llmBotsAvailable: this.llmProvider.isAvailable() && this.config.geminiMaxBots > 0,
+      maxLlmBots: this.config.geminiMaxBots,
     });
   }
 
@@ -344,7 +365,15 @@ export class GameRoom {
       case 'addBot': {
         if (this.state.phase !== 'lobby' || !player.isHost) return;
         if (Object.keys(this.state.players).length >= MAX_PLAYERS) return;
-        createNewBotSeat(this.state, msg.name);
+        const requestedKind = msg.botKind ?? 'smart';
+        if (requestedKind === 'llm') {
+          if (!this.llmProvider.isAvailable()) return;
+          const currentLlmBots = Object.values(this.state.players).filter(
+            (p) => p.isBot && p.botKind === 'llm',
+          ).length;
+          if (currentLlmBots >= this.config.geminiMaxBots) return;
+        }
+        createNewBotSeat(this.state, msg.name, requestedKind);
         const boardUpgraded = enforceBoardSizeForPlayerCount(this.state);
         if (boardUpgraded) {
           this.broadcastSnapshot();
@@ -766,11 +795,21 @@ export class GameRoom {
     this.broadcastSnapshot();
   }
 
+  private broadcastBotStatus(botId: string, thinking: boolean, banter?: string): void {
+    this.broadcastAll(() => ({
+      type: 'botStatus',
+      botId,
+      thinking,
+      ...(banter ? { banter } : {}),
+    }));
+  }
+
   private scheduleBotTick(): void {
     this.botController.schedule(this.config, {
       getState: () => this.state,
       executeBotAction: (botId, action) => this.executeServerBotAction(botId, action),
       fallbackResolveBot: (botId) => this.fallbackResolveBot(botId),
+      onBotStatus: (botId, thinking, banter) => this.broadcastBotStatus(botId, thinking, banter),
     });
   }
 

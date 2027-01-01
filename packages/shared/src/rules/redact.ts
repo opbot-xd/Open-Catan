@@ -63,6 +63,7 @@ export function toPublicPlayer(
     ready: p.ready,
     isHost: p.isHost,
     isBot: Boolean(p.isBot),
+    ...(p.isBot ? { botKind: p.botKind ?? 'smart' } : {}),
     connected: p.connected,
     disconnectedAt: p.disconnectedAt,
     autoCollect: p.autoCollect,

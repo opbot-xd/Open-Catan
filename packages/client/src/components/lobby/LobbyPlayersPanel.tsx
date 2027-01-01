@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bot, Check, Lock, Plus, X } from 'lucide-react';
+import { Bot, Check, Lock, Plus, Sparkles, X } from 'lucide-react';
 import {
   MAX_PLAYERS,
   PLAYER_COLORS,
@@ -17,6 +17,8 @@ interface LobbyPlayersPanelProps {
   minPlayers: number;
   isHost?: boolean;
   isSpectator?: boolean;
+  llmBotsAvailable?: boolean;
+  maxLlmBots?: number;
 }
 
 export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
@@ -25,7 +27,11 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
   minPlayers,
   isHost = false,
   isSpectator = false,
+  llmBotsAvailable = false,
+  maxLlmBots = 2,
 }) => {
+  const currentLlmBots = playersBySeat.filter((p) => p.isBot && p.botKind === 'llm').length;
+  const canAddLlmBot = llmBotsAvailable && currentLlmBots < maxLlmBots;
   const colorTakenBy = new Map<PlayerColor, string>();
   for (const p of playersBySeat) {
     colorTakenBy.set(p.color, p.id);
@@ -49,22 +55,52 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
           </span>
         </div>
         {isHost && !isSpectator && emptySeatIndices.length > 0 && (
-          <button
-            type="button"
-            className="btn"
-            style={{
-              padding: '4px 10px',
-              fontSize: 13,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 5,
-            }}
-            onClick={() => wsClient.send({ type: 'addBot' })}
-            title="Add a smart AI bot to an open seat"
-          >
-            <Bot size={14} aria-hidden="true" />
-            <span>+ Add Bot</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn"
+              style={{
+                padding: '4px 10px',
+                fontSize: 13,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+              }}
+              onClick={() => wsClient.send({ type: 'addBot', botKind: 'smart' })}
+              title="Add a fast local heuristic AI bot to an open seat"
+            >
+              <Bot size={14} aria-hidden="true" />
+              <span>+ Add Bot</span>
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={!canAddLlmBot}
+              style={{
+                padding: '4px 10px',
+                fontSize: 13,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                background: canAddLlmBot ? 'rgba(126, 34, 206, 0.45)' : undefined,
+                borderColor: canAddLlmBot ? 'rgba(192, 132, 252, 0.55)' : undefined,
+                color: canAddLlmBot ? '#f3e8ff' : undefined,
+                opacity: canAddLlmBot ? 1 : 0.45,
+                cursor: canAddLlmBot ? 'pointer' : 'not-allowed',
+              }}
+              onClick={() => canAddLlmBot && wsClient.send({ type: 'addBot', botKind: 'llm' })}
+              title={
+                !llmBotsAvailable
+                  ? 'Set GEMINI_API_KEY in server .env to enable Gemini LLM bots'
+                  : currentLlmBots >= maxLlmBots
+                    ? `Max ${maxLlmBots} Gemini LLM bots per room to protect API quota`
+                    : `Add a Gemini reasoning LLM bot (${currentLlmBots}/${maxLlmBots})`
+              }
+            >
+              <Sparkles size={14} aria-hidden="true" />
+              <span>+ Gemini Bot</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -81,15 +117,19 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                 padding: '9px 10px',
                 background: isMe
                   ? 'rgba(234, 179, 8, 0.08)'
-                  : player.isBot
-                    ? 'rgba(14, 116, 144, 0.12)'
-                    : 'rgba(0, 0, 0, 0.25)',
+                  : player.isBot && player.botKind === 'llm'
+                    ? 'rgba(107, 33, 168, 0.16)'
+                    : player.isBot
+                      ? 'rgba(14, 116, 144, 0.12)'
+                      : 'rgba(0, 0, 0, 0.25)',
                 border: `1.5px solid ${
                   isMe
                     ? 'var(--gold)'
-                    : player.isBot
-                      ? 'rgba(56, 189, 248, 0.3)'
-                      : 'rgba(255,255,255,0.08)'
+                    : player.isBot && player.botKind === 'llm'
+                      ? 'rgba(192, 132, 252, 0.42)'
+                      : player.isBot
+                        ? 'rgba(56, 189, 248, 0.3)'
+                        : 'rgba(255,255,255,0.08)'
                 }`,
                 display: 'flex',
                 flexDirection: 'column',
@@ -149,9 +189,15 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                   {player.isBot && (
                     <span
                       style={{
-                        background: 'rgba(14, 116, 144, 0.45)',
-                        color: '#bae6fd',
-                        border: '1px solid rgba(56, 189, 248, 0.4)',
+                        background:
+                          player.botKind === 'llm'
+                            ? 'rgba(126, 34, 206, 0.5)'
+                            : 'rgba(14, 116, 144, 0.45)',
+                        color: player.botKind === 'llm' ? '#f3e8ff' : '#bae6fd',
+                        border:
+                          player.botKind === 'llm'
+                            ? '1px solid rgba(192, 132, 252, 0.55)'
+                            : '1px solid rgba(56, 189, 248, 0.4)',
                         padding: '2px 6px',
                         borderRadius: 5,
                         fontWeight: 700,
@@ -160,10 +206,23 @@ export const LobbyPlayersPanel: React.FC<LobbyPlayersPanelProps> = ({
                         alignItems: 'center',
                         gap: 3,
                       }}
-                      title="Smart AI Bot"
+                      title={
+                        player.botKind === 'llm'
+                          ? 'Gemini Reasoning LLM Bot'
+                          : 'Smart Heuristic AI Bot'
+                      }
                     >
-                      <Bot size={11} aria-hidden="true" />
-                      <span>BOT</span>
+                      {player.botKind === 'llm' ? (
+                        <>
+                          <Sparkles size={11} aria-hidden="true" />
+                          <span>GEMINI</span>
+                        </>
+                      ) : (
+                        <>
+                          <Bot size={11} aria-hidden="true" />
+                          <span>BOT</span>
+                        </>
+                      )}
                     </span>
                   )}
                   {!player.isBot && (

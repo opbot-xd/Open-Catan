@@ -169,6 +169,8 @@ class WsClient {
           role: msg.role,
           spectatorCount: msg.spectatorCount,
           state: msg.state,
+          llmBotsAvailable: msg.llmBotsAvailable,
+          maxLlmBots: msg.maxLlmBots,
         });
         return;
       }
@@ -214,6 +216,11 @@ class WsClient {
 
       case 'presence': {
         store.updatePresence(msg.players, msg.stateVersion, msg.spectatorCount);
+        return;
+      }
+
+      case 'botStatus': {
+        store.setBotStatus(msg.botId, msg.thinking, msg.banter);
         return;
       }
 

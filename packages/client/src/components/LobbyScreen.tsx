@@ -13,6 +13,8 @@ export const LobbyScreen: React.FC = () => {
   const selfId = useGameStore((s) => s.selfId);
   const role = useGameStore((s) => s.role);
   const spectatorCount = useGameStore((s) => s.spectatorCount);
+  const llmBotsAvailable = useGameStore((s) => s.llmBotsAvailable);
+  const maxLlmBots = useGameStore((s) => s.maxLlmBots);
   const addToast = useGameStore((s) => s.addToast);
 
   const [isFullscreen, setIsFullscreen] = useState(() => isInFullscreen());
@@ -56,6 +58,8 @@ export const LobbyScreen: React.FC = () => {
               minPlayers={gameState.settings.minPlayers}
               isHost={isHost}
               isSpectator={isSpectator}
+              llmBotsAvailable={llmBotsAvailable}
+              maxLlmBots={maxLlmBots}
             />
             <LobbyRulesPanel
               settings={gameState.settings}

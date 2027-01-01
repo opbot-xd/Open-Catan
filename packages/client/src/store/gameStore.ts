@@ -18,6 +18,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
   role: 'player',
   spectatorCount: 0,
   selfId: null,
+  llmBotsAvailable: false,
+  maxLlmBots: 2,
+  botThinkingById: {},
+  botBanterById: {},
   authError: null,
   disconnectedSeats: [],
   gameState: null,
@@ -51,12 +55,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
   setRttMs: (rttMs) => set({ rttMs }),
   setAuthError: (authError, disconnectedSeats = []) => set({ authError, disconnectedSeats }),
 
-  applyWelcome: ({ playerId, role, spectatorCount, state }) =>
+  applyWelcome: ({ playerId, role, spectatorCount, state, llmBotsAvailable, maxLlmBots }) =>
     set({
       selfId: playerId,
       role,
       spectatorCount,
       gameState: state,
+      llmBotsAvailable: Boolean(llmBotsAvailable),
+      maxLlmBots: maxLlmBots ?? 2,
+      botThinkingById: {},
+      botBanterById: {},
       authError: null,
       disconnectedSeats: [],
       buildMode: 'none',
@@ -102,6 +110,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
         tradeExchangeAnim: resetTurnCol ? null : prev.tradeExchangeAnim,
         tradeOfferBanner: resetTurnCol ? null : prev.tradeOfferBanner,
         orderRollWinner: resetOrderWinner ? null : prev.orderRollWinner,
+        botThinkingById: resetTurnCol ? {} : prev.botThinkingById,
+        botBanterById: resetTurnCol ? {} : prev.botBanterById,
         turnOrderRevealUntil: wasLobby && nowSetup ? Date.now() + 3500 : prev.turnOrderRevealUntil,
       };
     });
@@ -148,6 +158,35 @@ export const useGameStore = create<GameStore>((set, get) => ({
         : { spectatorCount },
     ),
 
+  setBotStatus: (botId, thinking, banter) => {
+    const banterId = banter ? `${Date.now()}_${Math.random().toString(36).slice(2, 6)}` : null;
+    set((prev) => {
+      const nextThinking = { ...prev.botThinkingById };
+      if (thinking) nextThinking[botId] = true;
+      else delete nextThinking[botId];
+
+      const nextBanter = { ...prev.botBanterById };
+      if (banter && banterId) {
+        nextBanter[botId] = { id: banterId, text: banter };
+      }
+      return {
+        botThinkingById: nextThinking,
+        botBanterById: nextBanter,
+      };
+    });
+
+    if (banter && banterId) {
+      setTimeout(() => {
+        set((prev) => {
+          if (prev.botBanterById[botId]?.id !== banterId) return prev;
+          const next = { ...prev.botBanterById };
+          delete next[botId];
+          return { botBanterById: next };
+        });
+      }, 7500);
+    }
+  },
+
   addToast: (text, tone = 'info') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     set((s) => ({ toasts: [...s.toasts.slice(-4), { id, text, tone }] }));
@@ -179,6 +218,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
       selfId: null,
       role: 'player',
       spectatorCount: 0,
+      llmBotsAvailable: false,
+      maxLlmBots: 2,
+      botThinkingById: {},
+      botBanterById: {},
       gameState: null,
       wsStatus: 'idle',
       authError: null,

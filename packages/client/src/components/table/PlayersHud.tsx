@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Bot, Layers, ScrollText, Shield, Star, Trophy } from 'lucide-react';
+import { Bot, Layers, ScrollText, Shield, Sparkles, Star, Trophy } from 'lucide-react';
 import type { ClientGameState, PublicPlayerState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
+import { useGameStore } from '../../store/gameStore.js';
 import { PlayerColorDot } from '../common/PlayerColorDot.js';
 import { UsedDevCardsPopover } from './UsedDevCardsPopover.js';
 
@@ -26,6 +27,8 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
 }) => {
   const [showUsedDevs, setShowUsedDevs] = useState(false);
   const [editingName, setEditingName] = useState(false);
+  const botThinkingById = useGameStore((s) => s.botThinkingById);
+  const botBanterById = useGameStore((s) => s.botBanterById);
 
   const largestArmyHolderPlayer = gameState.largestArmyHolder
     ? gameState.players[gameState.largestArmyHolder]
@@ -178,11 +181,21 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
                   )}
                   {p.isBot ? (
                     <span
-                      title="Smart AI Bot"
+                      title={
+                        p.botKind === 'llm'
+                          ? 'Gemini Reasoning LLM Bot'
+                          : 'Smart Heuristic AI Bot'
+                      }
                       style={{
-                        background: 'rgba(14, 116, 144, 0.45)',
-                        color: '#bae6fd',
-                        border: '1px solid rgba(56, 189, 248, 0.35)',
+                        background:
+                          p.botKind === 'llm'
+                            ? 'rgba(126, 34, 206, 0.5)'
+                            : 'rgba(14, 116, 144, 0.45)',
+                        color: p.botKind === 'llm' ? '#f3e8ff' : '#bae6fd',
+                        border:
+                          p.botKind === 'llm'
+                            ? '1px solid rgba(192, 132, 252, 0.5)'
+                            : '1px solid rgba(56, 189, 248, 0.35)',
                         padding: '1px 4px',
                         borderRadius: 4,
                         fontSize: 10.5,
@@ -193,8 +206,17 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
                         flexShrink: 0,
                       }}
                     >
-                      <Bot size={10} aria-hidden="true" />
-                      <span>BOT</span>
+                      {p.botKind === 'llm' ? (
+                        <>
+                          <Sparkles size={10} aria-hidden="true" />
+                          <span>AI</span>
+                        </>
+                      ) : (
+                        <>
+                          <Bot size={10} aria-hidden="true" />
+                          <span>BOT</span>
+                        </>
+                      )}
                     </span>
                   ) : (
                     <span
@@ -325,6 +347,38 @@ export const PlayersHud: React.FC<PlayersHudProps> = ({
                   )}
                 </div>
               </div>
+              {botThinkingById[pId] && (
+                <div
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    color: '#e9d5ff',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    opacity: 0.9,
+                  }}
+                >
+                  <Sparkles size={11} aria-hidden="true" />
+                  <span>Thinking…</span>
+                </div>
+              )}
+              {!botThinkingById[pId] && botBanterById[pId] && (
+                <div
+                  style={{
+                    fontSize: 11.5,
+                    fontStyle: 'italic',
+                    color: '#ddd6fe',
+                    lineHeight: 1.25,
+                    padding: '2px 6px',
+                    borderRadius: 5,
+                    background: 'rgba(107, 33, 168, 0.25)',
+                    borderLeft: '2px solid rgba(192, 132, 252, 0.65)',
+                  }}
+                >
+                  “{botBanterById[pId].text}”
+                </div>
+              )}
             </div>
           );
         })}

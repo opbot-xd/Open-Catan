@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 const ResourceSchema = z.enum(['lumber', 'brick', 'wool', 'grain', 'ore']);
 const BoardSizeSchema = z.enum(['standard', 'large']);
+const BotKindSchema = z.enum(['smart', 'llm']);
 const PlayerColorSchema = z.enum([
   'red',
   'blue',
@@ -79,7 +80,11 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     seatId: z.string().optional(),
   }),
   z.object({ type: z.literal('ready'), ready: z.boolean() }),
-  z.object({ type: z.literal('addBot'), name: z.string().trim().min(1).max(24).optional() }),
+  z.object({
+    type: z.literal('addBot'),
+    name: z.string().trim().min(1).max(24).optional(),
+    botKind: BotKindSchema.optional(),
+  }),
   z.object({ type: z.literal('removeBot'), seatId: z.string() }),
   z.object({
     type: z.literal('lobbySettings'),
@@ -140,6 +145,8 @@ export type ServerMessage =
       state: import('./types.js').ClientGameState;
       chatHistory: ChatItem[];
       spectatorCount: number;
+      llmBotsAvailable?: boolean;
+      maxLlmBots?: number;
     }
   | {
       type: 'authError';
@@ -174,4 +181,10 @@ export type ServerMessage =
     }
   | { type: 'chat'; message: ChatItem }
   | { type: 'emoji'; playerId: string; emoji: string; ts: number }
+  | {
+      type: 'botStatus';
+      botId: string;
+      thinking: boolean;
+      banter?: string;
+    }
   | { type: 'pong'; t: number; serverTime: number };

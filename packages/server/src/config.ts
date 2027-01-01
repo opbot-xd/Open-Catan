@@ -25,6 +25,34 @@ export interface ServerConfig {
   botActionDelayMs: number;
   botTradeResponseMs: number;
   botTradeWaitMs: number;
+  geminiApiKeys: string[];
+  geminiModelsDeep: string[];
+  geminiModelsTactical: string[];
+  geminiModelsQuick: string[];
+  geminiRpmLimit: number;
+  geminiMinGapMs: number;
+  geminiMaxBots: number;
+  geminiTimeoutMs: number;
+  geminiDeepTimeoutMs: number;
+}
+
+function parseCsvEnv(raw: string | undefined, fallback: readonly string[]): string[] {
+  if (!raw) return [...fallback];
+  const parsed = raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return parsed.length > 0 ? parsed : [...fallback];
+}
+
+function parseGeminiKeys(): string[] {
+  const multi = process.env.GEMINI_API_KEYS;
+  const single = process.env.GEMINI_API_KEY;
+  const raw = [multi, single].filter(Boolean).join(',');
+  return raw
+    .split(',')
+    .map((k) => k.trim())
+    .filter(Boolean);
 }
 
 export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
@@ -67,5 +95,46 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     botActionDelayMs,
     botTradeResponseMs,
     botTradeWaitMs,
+    geminiApiKeys: overrides.geminiApiKeys ?? parseGeminiKeys(),
+    geminiModelsDeep:
+      overrides.geminiModelsDeep ??
+      parseCsvEnv(process.env.GEMINI_MODELS_DEEP, [
+        'gemini-3-flash-preview',
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
+      ]),
+    geminiModelsTactical:
+      overrides.geminiModelsTactical ??
+      parseCsvEnv(process.env.GEMINI_MODELS_TACTICAL, [
+        'gemini-3-flash-preview',
+        'gemini-2.5-flash',
+        'gemini-2.5-flash-lite',
+      ]),
+    geminiModelsQuick:
+      overrides.geminiModelsQuick ??
+      parseCsvEnv(process.env.GEMINI_MODELS_QUICK, [
+        'gemini-2.5-flash-lite',
+        'gemini-2.5-flash',
+      ]),
+    geminiRpmLimit: Math.max(
+      1,
+      overrides.geminiRpmLimit ?? Number(process.env.GEMINI_RPM_LIMIT ?? 8),
+    ),
+    geminiMinGapMs: Math.max(
+      0,
+      overrides.geminiMinGapMs ?? Number(process.env.GEMINI_MIN_GAP_MS ?? 4_000),
+    ),
+    geminiMaxBots: Math.max(
+      0,
+      overrides.geminiMaxBots ?? Number(process.env.GEMINI_MAX_BOTS ?? 2),
+    ),
+    geminiTimeoutMs: Math.max(
+      1_000,
+      overrides.geminiTimeoutMs ?? Number(process.env.GEMINI_TIMEOUT_MS ?? 12_000),
+    ),
+    geminiDeepTimeoutMs: Math.max(
+      2_000,
+      overrides.geminiDeepTimeoutMs ?? Number(process.env.GEMINI_DEEP_TIMEOUT_MS ?? 22_000),
+    ),
   };
 }
