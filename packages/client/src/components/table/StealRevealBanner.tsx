@@ -44,7 +44,8 @@ export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
           display: 'flex',
           alignItems: 'center',
           gap: 12,
-          maxWidth: 'calc(100% - 40px)',
+          maxWidth: 'calc(100% - 16px)',
+          width: 'min(440px, calc(100% - 16px))',
         }}
       >
         <div style={{ position: 'relative', flexShrink: 0 }}>
@@ -146,6 +147,8 @@ export const StealRevealBanner: React.FC<StealRevealBannerProps> = ({
         gap: 10,
         fontSize: 15,
         fontWeight: 700,
+        maxWidth: 'calc(100% - 16px)',
+        width: 'max-content',
       }}
     >
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Maximize2, Minimize2, Settings } from 'lucide-react';
+import React from 'react';
+import { Maximize2, Minimize2, Settings, X } from 'lucide-react';
 import type { ClientGameState } from '@catan/shared';
 import type { UiSettings } from '../../store/types.js';
 import { isFullscreenSupported, toggleAppFullscreen } from '../../utils/fullscreen.js';
@@ -21,6 +21,11 @@ interface GameDockProps {
   incomingOfferCount: number;
   uiSettings: UiSettings;
   updateUiSettings: (partial: Partial<UiSettings>) => void;
+  showSettings: boolean;
+  setShowSettings: React.Dispatch<React.SetStateAction<boolean>>;
+  isMobile?: boolean;
+  mobileSheet?: 'none' | 'hand' | 'trade' | 'bank';
+  onCloseMobileSheet?: () => void;
 }
 
 export const GameDock: React.FC<GameDockProps> = ({
@@ -35,14 +40,32 @@ export const GameDock: React.FC<GameDockProps> = ({
   incomingOfferCount,
   uiSettings,
   updateUiSettings,
+  showSettings,
+  setShowSettings,
+  isMobile = false,
+  mobileSheet = 'none',
+  onCloseMobileSheet,
 }) => {
-  const [showSettings, setShowSettings] = useState(false);
+  const hiddenOnMobile = isMobile && mobileSheet === 'none';
+  const showHand = !isMobile || mobileSheet === 'hand';
+  const showTradeOrBank = !isMobile || mobileSheet === 'trade' || mobileSheet === 'bank';
+  const activeMobileTitle =
+    mobileSheet === 'hand'
+      ? 'Your Hand & Build'
+      : mobileSheet === 'trade'
+        ? 'Player Trades'
+        : 'Bank & Harbors';
 
   return (
     <TradeDragProvider>
-      <aside className="game-dock wood-panel" aria-label="Player hand and actions" style={{ position: 'relative' }}>
-        {/* 1. Compact Header: Title + Ping + Settings */}
+      <aside
+        className={`game-dock wood-panel${hiddenOnMobile ? ' mobile-dock-hidden' : ''}`}
+        aria-label="Player hand and actions"
+        style={{ position: 'relative' }}
+      >
+        {/* 1. Compact Header: Title + Ping + Settings (Desktop) */}
         <header
+          className="dock-desktop-header"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -92,7 +115,26 @@ export const GameDock: React.FC<GameDockProps> = ({
           </div>
         </header>
 
-        {showSettings && (
+        {/* Mobile Sheet Header */}
+        {isMobile && mobileSheet !== 'none' && (
+          <div className="mobile-sheet-header">
+            <span style={{ fontWeight: 800, fontSize: 16, color: 'var(--parchment)' }}>
+              {activeMobileTitle}
+            </span>
+            <button
+              type="button"
+              className="btn"
+              style={{ padding: '4px 9px', minHeight: 34 }}
+              onClick={onCloseMobileSheet}
+              aria-label="Close panel"
+            >
+              <X size={15} aria-hidden="true" />
+              <span>Board</span>
+            </button>
+          </div>
+        )}
+
+        {!isMobile && showSettings && (
           <TableSettingsPopover
             self={gameState.self}
             isHost={!!gameState.players[selfId]?.isHost}
@@ -103,10 +145,11 @@ export const GameDock: React.FC<GameDockProps> = ({
         )}
 
         {/* 2. Your Hand & Build Controls */}
-        <HandAndBuildBar gameState={gameState} selfId={selfId} />
+        {showHand && <HandAndBuildBar gameState={gameState} selfId={selfId} />}
 
-        {/* 3. Dock Tabs (Trade / Bank) */}
+        {/* 3. Dock Tabs (Trade / Bank) — Desktop */}
         <nav
+          className="dock-tabs-bar"
           aria-label="Trade and bank panels"
           role="tablist"
           style={{
@@ -153,10 +196,16 @@ export const GameDock: React.FC<GameDockProps> = ({
           })}
         </nav>
 
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 14 }}>
-          {dockTab === 'trade' && <TradePanel gameState={gameState} selfId={selfId} />}
-          {dockTab === 'bank' && <BankPanel gameState={gameState} selfId={selfId} />}
-        </div>
+        {showTradeOrBank && (
+          <div className="dock-scroll-body">
+            {(!isMobile ? dockTab === 'trade' : mobileSheet === 'trade') && (
+              <TradePanel gameState={gameState} selfId={selfId} />
+            )}
+            {(!isMobile ? dockTab === 'bank' : mobileSheet === 'bank') && (
+              <BankPanel gameState={gameState} selfId={selfId} />
+            )}
+          </div>
+        )}
       </aside>
     </TradeDragProvider>
   );

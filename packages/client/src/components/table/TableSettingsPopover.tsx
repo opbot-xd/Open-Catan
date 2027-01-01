@@ -33,19 +33,7 @@ export const TableSettingsPopover: React.FC<TableSettingsPopoverProps> = ({
     <div
       role="dialog"
       aria-label="Table settings"
-      className="wood-panel"
-      style={{
-        position: 'absolute',
-        top: 44,
-        right: 8,
-        width: 290,
-        padding: 14,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 9,
-        zIndex: 90,
-        fontSize: 14,
-      }}
+      className="wood-panel table-settings-popover"
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ fontWeight: 700, color: 'var(--parchment)' }}>Table Settings</div>

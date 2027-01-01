@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Dices, Swords } from 'lucide-react';
+import { ArrowRight, Dices, Swords } from 'lucide-react';
 import * as THREE from 'three';
 import type { DiceRollInfo } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
@@ -10,11 +10,15 @@ import { emitDiceSound } from './diceSoundBus.js';
 
 interface DiceTray3DProps {
   canRoll: boolean;
+  canEndTurn: boolean;
+  canPassSbp: boolean;
   canPlayKnightPreRoll: boolean;
 }
 
 export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
   canRoll,
+  canEndTurn,
+  canPassSbp,
   canPlayKnightPreRoll,
 }) => {
   const activeDiceAnim = useGameStore((s) => s.activeDiceAnim);
@@ -180,7 +184,7 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
 
   return (
     <section
-      className="wood-panel"
+      className="wood-panel dice-tray-section"
       aria-label="Dice tray"
       style={{
         width: '100%',
@@ -250,33 +254,70 @@ export const DiceTray3D: React.FC<DiceTray3DProps> = React.memo(({
       )}
 
       <div style={{ display: 'flex', gap: 6, width: '100%' }}>
-        <button
-          type="button"
-          className={`btn ${canRoll ? 'btn-primary' : ''}`}
-          disabled={!canRoll}
-          style={{
-            flex: 1,
-            fontSize: 14.5,
-            padding: '7px 10px',
-            boxShadow: canRoll ? '0 0 0 1px rgba(253, 224, 71, 0.7), 0 4px 12px rgba(0,0,0,0.45)' : undefined,
-          }}
-          onMouseDown={() => {
-            if (canRoll && uiSettings.holdToShakeDice) setHolding(true);
-          }}
-          onMouseUp={() => {
-            if (holding) triggerRoll();
-          }}
-          onMouseLeave={() => {
-            if (holding) setHolding(false);
-          }}
-          onClick={() => {
-            if (!uiSettings.holdToShakeDice) triggerRoll();
-          }}
-          title="Shortcut: Space"
-        >
-          <Dices size={15} aria-hidden="true" />
-          <span>{canRoll ? (holding ? 'Release to Throw!' : 'Roll Dice') : 'Dice Tray'}</span>
-        </button>
+        {canEndTurn ? (
+          <button
+            type="button"
+            className="btn btn-success"
+            style={{
+              flex: 1,
+              fontSize: 14.5,
+              padding: '7px 10px',
+              boxShadow: '0 4px 12px rgba(0,0,0,0.45)',
+            }}
+            onClick={() => wsClient.sendAction({ type: 'endTurn' })}
+            title="Shortcut: Space"
+          >
+            <span>End Turn</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </button>
+        ) : canPassSbp ? (
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{
+              flex: 1,
+              fontSize: 14.5,
+              padding: '7px 10px',
+              boxShadow: '0 0 0 1px rgba(253, 224, 71, 0.7), 0 4px 12px rgba(0,0,0,0.45)',
+            }}
+            onClick={() => wsClient.sendAction({ type: 'passSbp' })}
+            title="Shortcut: Space"
+          >
+            <span>Pass SBP</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`btn ${canRoll ? 'btn-primary' : ''}`}
+            disabled={!canRoll}
+            style={{
+              flex: 1,
+              fontSize: 14.5,
+              padding: '7px 10px',
+              boxShadow: canRoll ? '0 0 0 1px rgba(253, 224, 71, 0.7), 0 4px 12px rgba(0,0,0,0.45)' : undefined,
+            }}
+            onPointerDown={() => {
+              if (canRoll && uiSettings.holdToShakeDice) setHolding(true);
+            }}
+            onPointerUp={() => {
+              if (holding) triggerRoll();
+            }}
+            onPointerCancel={() => {
+              if (holding) setHolding(false);
+            }}
+            onPointerLeave={() => {
+              if (holding) setHolding(false);
+            }}
+            onClick={() => {
+              if (!uiSettings.holdToShakeDice) triggerRoll();
+            }}
+            title="Shortcut: Space"
+          >
+            <Dices size={15} aria-hidden="true" />
+            <span>{canRoll ? (holding ? 'Release to Throw!' : 'Roll Dice') : 'Dice Tray'}</span>
+          </button>
+        )}
 
         {canPlayKnightPreRoll && (
           <button

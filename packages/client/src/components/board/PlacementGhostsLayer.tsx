@@ -59,7 +59,7 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
               x2={v2.x}
               y2={v2.y}
               stroke="transparent"
-              strokeWidth={22}
+              strokeWidth={28}
             />
             {showPreview ? (
               <>
@@ -142,7 +142,7 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
             onMouseLeave={() => setHoverVertex((cur) => (cur === vId ? null : cur))}
             style={{ cursor: 'pointer' }}
           >
-            <circle r={18} fill="transparent" />
+            <circle r={24} fill="transparent" />
             {showPreview ? (
               <>
                 <circle
@@ -183,12 +183,14 @@ export const PlacementGhostsLayer: React.FC<PlacementGhostsLayerProps> = React.m
             onMouseLeave={() => setHoverVertex((cur) => (cur === vId ? null : cur))}
             style={{ cursor: 'pointer' }}
           >
+            <circle r={24} fill="transparent" />
             <circle
               r={showPreview ? 18 : 15}
               fill={showPreview ? 'rgba(253, 224, 71, 0.28)' : 'rgba(250, 204, 21, 0.2)'}
               stroke="#fde047"
               strokeWidth={2.5}
               strokeDasharray="4 3"
+              pointerEvents="none"
             />
             {showPreview && (
               <g pointerEvents="none">

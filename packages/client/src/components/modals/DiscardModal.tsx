@@ -139,9 +139,9 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
         className="wood-panel"
         style={{
           width: 'min(540px, 96vw)',
-          maxHeight: '92vh',
+          maxHeight: '92dvh',
           overflowY: 'auto',
-          padding: 20,
+          padding: 'clamp(14px, 3vw, 20px)',
           borderColor: isReady ? '#22c55e' : '#ef4444',
           display: 'flex',
           flexDirection: 'column',
@@ -346,7 +346,7 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
           <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 10 }}>
             YOUR HAND (drag or tap to discard)
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 5 }}>
             {RESOURCES.map((r) => {
               const remaining = hand[r] - selected[r];
               const canAdd = remaining > 0 && !isReady;
@@ -436,18 +436,18 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                     </span>
                   </button>
 
-                  <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--parchment)' }}>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--parchment)', textAlign: 'center' }}>
                     {RESOURCE_LABEL[r]}
                   </span>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
                     <button
                       type="button"
                       className="btn"
                       disabled={!canRemove}
                       onClick={() => adjust(r, -1)}
                       aria-label={`Return 1 ${RESOURCE_LABEL[r]}`}
-                      style={{ padding: '2px 9px', fontSize: 14 }}
+                      style={{ padding: '4px 7px', minWidth: 26, fontSize: 14 }}
                     >
                       −
                     </button>
@@ -457,7 +457,7 @@ export const DiscardModal: React.FC<DiscardModalProps> = ({ required, hand }) =>
                       disabled={!canAdd}
                       onClick={() => adjust(r, 1)}
                       aria-label={`Discard 1 ${RESOURCE_LABEL[r]}`}
-                      style={{ padding: '2px 9px', fontSize: 14 }}
+                      style={{ padding: '4px 7px', minWidth: 26, fontSize: 14 }}
                     >
                       +
                     </button>

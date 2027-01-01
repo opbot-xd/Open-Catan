@@ -20,15 +20,7 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
 }) => (
   <>
     {/* Zoom / Recenter controls */}
-    <div
-      style={{
-        position: 'absolute',
-        top: 10,
-        right: 10,
-        display: 'flex',
-        gap: 4,
-      }}
-    >
+    <div className="board-controls-bar">
       <button
         type="button"
         className="btn"
@@ -57,7 +49,7 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
         title="Double-click board to recenter"
       >
         <Crosshair size={14} aria-hidden="true" />
-        <span>Center</span>
+        <span className="center-btn-label">Center</span>
       </button>
     </div>
 
@@ -66,18 +58,7 @@ export const BoardControls: React.FC<BoardControlsProps> = ({
       <div
         role="dialog"
         aria-label="Confirm placement"
-        className="wood-panel"
-        style={{
-          position: 'absolute',
-          top: 12,
-          left: 'calc(50% + var(--left-hud-inset, 0px) / 2)',
-          transform: 'translateX(-50%)',
-          padding: '8px 14px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          zIndex: 30,
-        }}
+        className="wood-panel board-confirm-popup"
       >
         <span style={{ fontSize: 15, fontWeight: 600 }}>
           {getConfirmPrompt(confirmTarget)}

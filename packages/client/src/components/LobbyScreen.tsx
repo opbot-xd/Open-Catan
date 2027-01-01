@@ -54,6 +54,7 @@ export const LobbyScreen: React.FC = () => {
               playersBySeat={playersBySeat}
               selfId={selfId}
               minPlayers={gameState.settings.minPlayers}
+              isHost={isHost}
               isSpectator={isSpectator}
             />
             <LobbyRulesPanel

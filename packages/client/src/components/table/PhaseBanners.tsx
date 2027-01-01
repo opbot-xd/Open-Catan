@@ -34,19 +34,12 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="wood-panel"
+          className="wood-panel phase-banner"
           style={{
-            position: 'absolute',
-            top: 12,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            minWidth: 320,
-            maxWidth: 460,
+            width: 'min(460px, calc(100% - 16px))',
             padding: '12px 16px',
             borderColor: isMe ? 'var(--gold)' : undefined,
             boxShadow: '0 8px 28px rgba(0,0,0,0.65)',
-            zIndex: 35,
-            pointerEvents: 'auto',
             display: 'flex',
             flexDirection: 'column',
             gap: 8,
@@ -165,18 +158,13 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
       <div
         role="status"
         aria-live="polite"
-        className="wood-panel"
+        className="wood-panel phase-banner"
         style={{
-          position: 'absolute',
-          top: 12,
-          left: '50%',
-          transform: 'translateX(-50%)',
           padding: '8px 16px',
           fontSize: 15.5,
           fontWeight: 600,
           borderColor: isMe ? 'var(--gold)' : undefined,
-          zIndex: 35,
-          pointerEvents: 'auto',
+          textAlign: 'center',
         }}
       >
         {isMe
@@ -189,21 +177,17 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
       <div
         role="status"
         aria-live="polite"
-        className="wood-panel"
+        className="wood-panel phase-banner"
         style={{
-          position: 'absolute',
-          top: 12,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          padding: '10px 18px',
-          fontSize: 15,
+          padding: '10px 16px',
+          fontSize: 14.5,
           fontWeight: 700,
           borderColor: '#eab308',
           display: 'flex',
           alignItems: 'center',
-          gap: 12,
-          zIndex: 35,
-          pointerEvents: 'auto',
+          justifyContent: 'center',
+          flexWrap: 'wrap',
+          gap: 10,
         }}
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -239,18 +223,14 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
       <div
         role="status"
         aria-live="polite"
-        className="wood-panel"
+        className="wood-panel phase-banner"
         style={{
-          position: 'absolute',
-          top: 12,
-          left: '50%',
-          transform: 'translateX(-50%)',
           padding: '8px 16px',
           fontSize: 15,
           fontWeight: 700,
           borderColor: '#ef4444',
           color: '#fecaca',
-          pointerEvents: 'auto',
+          textAlign: 'center',
         }}
       >
         {isMe
@@ -263,17 +243,13 @@ export const PhaseBanners: React.FC<PhaseBannersProps> = ({
       <div
         role="status"
         aria-live="polite"
-        className="wood-panel"
+        className="wood-panel phase-banner"
         style={{
-          position: 'absolute',
-          top: 12,
-          left: '50%',
-          transform: 'translateX(-50%)',
           padding: '8px 16px',
           fontSize: 15,
           fontWeight: 700,
           borderColor: 'var(--gold)',
-          pointerEvents: 'auto',
+          textAlign: 'center',
         }}
       >
         {isMe

@@ -41,7 +41,8 @@ export function useBoardViewport({
     };
   }, [board]);
 
-  const fallbackPanX = previewOnly ? 0 : Math.round((bounds.w / DEFAULT_GAME_ZOOM) * 0.08);
+  const isCompactViewport = () => typeof window !== 'undefined' && window.innerWidth <= 900;
+  const fallbackPanX = previewOnly || isCompactViewport() ? 0 : Math.round((bounds.w / DEFAULT_GAME_ZOOM) * 0.08);
 
   const computeDefaultView = useCallback(() => {
     if (previewOnly) {
@@ -54,6 +55,9 @@ export function useBoardViewport({
     const rect = svg.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) {
       return { zoom: DEFAULT_GAME_ZOOM, pan: { x: fallbackPanX, y: 0 } };
+    }
+    if (window.innerWidth <= 900) {
+      return { zoom: 1.04, pan: { x: 0, y: 0 } };
     }
     const leftInsetPx =
       window.innerWidth > 1360 ? 292 : window.innerWidth > 1120 ? 276 : 260;
@@ -69,11 +73,33 @@ export function useBoardViewport({
   const [zoom, setZoom] = useState(() => (previewOnly ? 1 : DEFAULT_GAME_ZOOM));
   const [pan, setPan] = useState(() => ({ x: fallbackPanX, y: 0 }));
 
+  const lastCompactRef = useRef<boolean>(isCompactViewport());
   useLayoutEffect(() => {
     const next = computeDefaultView();
     setZoom(next.zoom);
     setPan(next.pan);
+    lastCompactRef.current = isCompactViewport();
   }, [computeDefaultView]);
+
+  useLayoutEffect(() => {
+    if (previewOnly || typeof window === 'undefined') return;
+    const onResize = () => {
+      const compact = isCompactViewport();
+      if (compact !== lastCompactRef.current) {
+        lastCompactRef.current = compact;
+        const next = computeDefaultView();
+        setZoom(next.zoom);
+        setPan(next.pan);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
+  }, [computeDefaultView, previewOnly]);
+
   const dragRef = useRef<{
     active: boolean;
     startX: number;
@@ -89,6 +115,7 @@ export function useBoardViewport({
     panY: 0,
     moved: false,
   });
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchDistRef = useRef<number | null>(null);
   const [hoverVertex, setHoverVertex] = useState<string | null>(null);
   const [hoverEdge, setHoverEdge] = useState<string | null>(null);
@@ -125,28 +152,60 @@ export function useBoardViewport({
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (previewOnly) return;
-    if (e.button !== 0) return;
-    dragRef.current = {
-      active: true,
-      startX: e.clientX,
-      startY: e.clientY,
-      panX: pan.x,
-      panY: pan.y,
-      moved: false,
-    };
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      pinchDistRef.current = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      dragRef.current.active = false;
+      dragRef.current.moved = true;
+      return;
+    }
+
+    if (activePointersRef.current.size === 1) {
+      dragRef.current = {
+        active: true,
+        startX: e.clientX,
+        startY: e.clientY,
+        panX: pan.x,
+        panY: pan.y,
+        moved: false,
+      };
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (previewOnly) return;
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (activePointersRef.current.size >= 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (pinchDistRef.current !== null && pinchDistRef.current > 0) {
+        const ratio = d / pinchDistRef.current;
+        setZoom((z) => Math.max(0.75, Math.min(3.2, z * ratio)));
+      }
+      pinchDistRef.current = d;
+      dragRef.current.moved = true;
+      return;
+    }
+
     if (dragRef.current.active) {
       const dx = e.clientX - dragRef.current.startX;
       const dy = e.clientY - dragRef.current.startY;
-      if (Math.hypot(dx, dy) > 4) {
+      const threshold = e.pointerType === 'touch' ? 7 : 4;
+      if (Math.hypot(dx, dy) > threshold) {
         dragRef.current.moved = true;
         const svg = svgRef.current;
         if (svg) {
           const rect = svg.getBoundingClientRect();
-          const factor = (bounds.w / zoom) / Math.max(1, rect.width);
+          const vbW = bounds.w / zoom;
+          const vbH = bounds.h / zoom;
+          const scale = Math.min(rect.width / vbW, rect.height / vbH);
+          const factor = 1 / Math.max(0.001, scale);
           setPan({
             x: dragRef.current.panX + dx * factor,
             y: dragRef.current.panY + dy * factor,
@@ -156,7 +215,9 @@ export function useBoardViewport({
       return;
     }
 
-    // Snap radius hover detection for vertices/edges
+    if (e.pointerType === 'touch') return;
+
+    // Snap radius hover detection for vertices/edges (mouse/pen only)
     if (legalVertices.size > 0 || legalCities.size > 0) {
       const pt = clientToSvgCoords(e.clientX, e.clientY);
       const pool = legalVertices.size > 0 ? legalVertices : legalCities;
@@ -196,7 +257,27 @@ export function useBoardViewport({
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e?: React.PointerEvent<SVGSVGElement>) => {
+    if (e) {
+      activePointersRef.current.delete(e.pointerId);
+    } else {
+      activePointersRef.current.clear();
+    }
+    if (activePointersRef.current.size < 2) {
+      pinchDistRef.current = null;
+    }
+    if (activePointersRef.current.size === 1) {
+      const remaining = Array.from(activePointersRef.current.values())[0];
+      dragRef.current = {
+        active: true,
+        startX: remaining.x,
+        startY: remaining.y,
+        panX: pan.x,
+        panY: pan.y,
+        moved: true,
+      };
+      return;
+    }
     dragRef.current.active = false;
   };
 
@@ -207,22 +288,8 @@ export function useBoardViewport({
     setZoom((z) => Math.max(0.75, Math.min(3.2, z * factor)));
   };
 
-  const handleTouchMove = (e: React.TouchEvent<SVGSVGElement>) => {
-    if (previewOnly || e.touches.length !== 2) return;
-    const d = Math.hypot(
-      e.touches[0].clientX - e.touches[1].clientX,
-      e.touches[0].clientY - e.touches[1].clientY,
-    );
-    if (pinchDistRef.current !== null) {
-      const ratio = d / pinchDistRef.current;
-      setZoom((z) => Math.max(0.75, Math.min(3.2, z * ratio)));
-    }
-    pinchDistRef.current = d;
-  };
-
-  const handleTouchEnd = () => {
-    pinchDistRef.current = null;
-  };
+  const handleTouchMove = () => {};
+  const handleTouchEnd = () => {};
 
   const vbW = bounds.w / zoom;
   const vbH = bounds.h / zoom;

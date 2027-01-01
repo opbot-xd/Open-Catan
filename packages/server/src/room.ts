@@ -33,12 +33,15 @@ import {
 import {
   applyLobbySettings,
   buildResetLobbyState,
+  createNewBotSeat,
   createNewSeat,
   enforceBoardSizeForPlayerCount,
   getDisconnectedSeatsSummary,
   kickDisconnectedSeat,
+  removeBotSeat,
   rerollLobbyBoard,
 } from './room/lobbyHandlers.js';
+import { BotController } from './room/botController.js';
 import { makeCryptoRng } from './room/rng.js';
 import { RoomTimers, type SyncPhaseTimersOptions } from './room/timers.js';
 import type { ClientConn } from './room/types.js';
@@ -50,6 +53,7 @@ export class GameRoom {
   private readonly clients = new Set<ClientConn>();
   private readonly socketsByPlayerId = new Map<string, ClientConn>();
   private readonly timers = new RoomTimers();
+  private readonly botController = new BotController();
   private readonly authLimiter: AuthRateLimiter;
 
   constructor(
@@ -64,6 +68,7 @@ export class GameRoom {
       this.state.settings.sbpAllowPlayDevCards = true;
       this.state.settings.balancedBoard = true;
       this.state.settings.boardSize = this.state.settings.boardSize ?? 'large';
+      this.state.settings.showBankStats = Boolean(this.state.settings.showBankStats);
       this.state.board.size =
         this.state.board.size ?? (this.state.board.hexOrder.length <= 19 ? 'standard' : 'large');
       this.state.settings.minPlayers = config.debugMinPlayers;
@@ -72,16 +77,26 @@ export class GameRoom {
       }
       this.tokensByPlayerId = restored.tokensByPlayerId ?? {};
       this.chatHistory = restored.chatHistory ?? [];
-      // Mark all seats disconnected on fresh boot until clients reconnect
+      // Mark human seats disconnected on fresh boot until clients reconnect; bots stay online
       for (const p of Object.values(this.state.players)) {
-        p.connected = false;
-        p.disconnectedAt = p.disconnectedAt ?? Date.now();
+        if (p.isBot) {
+          p.connected = true;
+          p.disconnectedAt = null;
+          p.ready = true;
+          p.isHost = false;
+        } else {
+          p.isBot = false;
+          p.connected = false;
+          p.disconnectedAt = p.disconnectedAt ?? Date.now();
+        }
       }
     } else {
       const initialSeed = crypto.randomBytes(4).toString('hex');
       this.state = createLobbyState(createDefaultSettings(initialSeed, config.debugMinPlayers));
     }
     this.syncPhaseTimers({ forceReset: true });
+    this.botController.syncSnapshot(this.state);
+    this.scheduleBotTick();
   }
 
   getStateSnapshot(): GameState {
@@ -168,6 +183,7 @@ export class GameRoom {
 
   dispose(): void {
     this.timers.dispose();
+    this.botController.dispose();
   }
 
   private send(ws: WebSocket, msg: ServerMessage): void {
@@ -232,6 +248,8 @@ export class GameRoom {
       ...(clientSeqAck ? { clientSeqAck } : {}),
     }));
     this.schedulePersist();
+    this.botController.observeEvents(this.state, events);
+    this.scheduleBotTick();
   }
 
   private broadcastSnapshot(): void {
@@ -244,6 +262,8 @@ export class GameRoom {
       sbpDeadline,
     }));
     this.schedulePersist();
+    this.botController.syncSnapshot(this.state);
+    this.scheduleBotTick();
   }
 
   private handleMessage(conn: ClientConn, msg: ClientMessage): void {
@@ -306,14 +326,41 @@ export class GameRoom {
 
       case 'setColor': {
         if (this.state.phase !== 'lobby') return;
+        const targetId = msg.seatId ?? playerId;
+        const targetPlayer = this.state.players[targetId];
+        if (!targetPlayer) return;
+        if (targetId !== playerId && !(player.isHost && targetPlayer.isBot)) return;
         const taken = Object.values(this.state.players).some(
-          (p) => p.id !== playerId && p.color === msg.color,
+          (p) => p.id !== targetId && p.color === msg.color,
         );
         if (taken) return;
-        player.color = msg.color;
+        targetPlayer.color = msg.color;
         this.state.stateVersion++;
         this.broadcastPresence();
         this.schedulePersist();
+        return;
+      }
+
+      case 'addBot': {
+        if (this.state.phase !== 'lobby' || !player.isHost) return;
+        if (Object.keys(this.state.players).length >= MAX_PLAYERS) return;
+        createNewBotSeat(this.state, msg.name);
+        const boardUpgraded = enforceBoardSizeForPlayerCount(this.state);
+        if (boardUpgraded) {
+          this.broadcastSnapshot();
+        } else {
+          this.broadcastPresence();
+          this.schedulePersist();
+        }
+        return;
+      }
+
+      case 'removeBot': {
+        if (this.state.phase !== 'lobby' || !player.isHost) return;
+        if (removeBotSeat(this.state, msg.seatId)) {
+          this.broadcastPresence();
+          this.schedulePersist();
+        }
         return;
       }
 
@@ -376,6 +423,7 @@ export class GameRoom {
         this.tokensByPlayerId = nextTokens;
         this.state = nextState;
         this.timers.clearAllDiscardTimers();
+        this.botController.reset();
         this.broadcastSnapshot();
         void this.flushPersist();
         return;
@@ -544,7 +592,7 @@ export class GameRoom {
       return;
     }
     const target = this.state.players[msg.seatId];
-    if (!target) {
+    if (!target || target.isBot) {
       this.send(conn.ws, {
         type: 'authError',
         reason: 'Seat no longer exists.',
@@ -670,6 +718,7 @@ export class GameRoom {
       this.state.stateVersion++;
       this.broadcastPresence();
       this.schedulePersist();
+      this.scheduleBotTick();
     }
   }
 
@@ -713,7 +762,52 @@ export class GameRoom {
 
     const started = startGameState(this.state, ids, deckSeed, robberPick, ids.length > 1);
     this.state = started.state;
+    this.botController.reset();
     this.broadcastSnapshot();
+  }
+
+  private scheduleBotTick(): void {
+    this.botController.schedule(this.config, {
+      getState: () => this.state,
+      executeBotAction: (botId, action) => this.executeServerBotAction(botId, action),
+      fallbackResolveBot: (botId) => this.fallbackResolveBot(botId),
+    });
+  }
+
+  private executeServerBotAction(botId: string, action: GameAction): boolean {
+    const res = applyAction(this.state, botId, action, makeCryptoRng());
+    if ('error' in res) {
+      return false;
+    }
+    this.state = res.state;
+    if (this.state.phase === 'discard') {
+      for (const reqId of Object.keys(this.state.discardRequired)) {
+        const p = this.state.players[reqId];
+        if (p && !p.connected && !p.isBot) {
+          this.scheduleAutoDiscard(reqId);
+        }
+      }
+    }
+    this.broadcastEvents(res.events);
+    return true;
+  }
+
+  private fallbackResolveBot(botId: string): void {
+    if (this.state.phase === 'discard' && this.state.discardRequired[botId]) {
+      const res = autoDiscardPlayer(this.state, botId);
+      if (res) {
+        this.state = res.state;
+        this.broadcastEvents(res.events);
+      }
+      return;
+    }
+    if (getActivePlayerId(this.state) === botId) {
+      const res = autoResolveTurn(this.state, botId);
+      if (res.events.length > 0) {
+        this.state = res.state;
+        this.broadcastEvents(res.events);
+      }
+    }
   }
 
   private handleGameAction(
@@ -737,7 +831,8 @@ export class GameRoom {
     // If entering discard phase, schedule auto-discard for any currently disconnected required players
     if (this.state.phase === 'discard') {
       for (const reqId of Object.keys(this.state.discardRequired)) {
-        if (this.state.players[reqId] && !this.state.players[reqId].connected) {
+        const p = this.state.players[reqId];
+        if (p && !p.connected && !p.isBot) {
           this.scheduleAutoDiscard(reqId);
         }
       }

@@ -44,23 +44,7 @@ export const UsedDevCardsPopover: React.FC<UsedDevCardsPopoverProps> = ({
       initial={{ opacity: 0, x: -10 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.2, ease: 'easeOut' }}
-      className="wood-panel"
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: '100%',
-        marginLeft: 10,
-        width: 440,
-        maxWidth: 'calc(100vw - 320px)',
-        maxHeight: '78vh',
-        overflowY: 'auto',
-        padding: '12px 14px',
-        zIndex: 45,
-        boxShadow: '0 14px 38px rgba(0,0,0,0.72)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-      }}
+      className="wood-panel used-devs-popover"
     >
       <div
         style={{

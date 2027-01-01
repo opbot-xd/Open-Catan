@@ -53,6 +53,10 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
 
   const giveCards = tradeExchangeAnim ? expandLimited(tradeExchangeAnim.give, 6) : [];
   const getCards = tradeExchangeAnim ? expandLimited(tradeExchangeAnim.get, 6) : [];
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+  const isNarrow = vw <= 640;
+  const cardSpreadX = isNarrow ? Math.min(130, Math.floor(vw * 0.3)) : 190;
+  const medallionX = isNarrow ? Math.min(92, Math.floor(vw * 0.25)) : 210;
 
   return (
     <div
@@ -105,9 +109,9 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
 
                 {/* Left Medallion: Proposer */}
                 <motion.div
-                  initial={{ x: -300, y: '-12vh', opacity: 0 }}
-                  animate={{ x: -210, y: '-12vh', opacity: 1 }}
-                  exit={{ x: -280, opacity: 0 }}
+                  initial={{ x: -(medallionX + 80), y: '-12vh', opacity: 0 }}
+                  animate={{ x: -medallionX, y: '-12vh', opacity: 1 }}
+                  exit={{ x: -(medallionX + 60), opacity: 0 }}
                   transition={{ duration: 0.24, ease: 'easeOut' }}
                   className="wood-panel"
                   style={{
@@ -131,9 +135,9 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
 
                 {/* Right Medallion: Accepter */}
                 <motion.div
-                  initial={{ x: 300, y: '-12vh', opacity: 0 }}
-                  animate={{ x: 210, y: '-12vh', opacity: 1 }}
-                  exit={{ x: 280, opacity: 0 }}
+                  initial={{ x: medallionX + 80, y: '-12vh', opacity: 0 }}
+                  animate={{ x: medallionX, y: '-12vh', opacity: 1 }}
+                  exit={{ x: medallionX + 60, opacity: 0 }}
                   transition={{ duration: 0.24, ease: 'easeOut' }}
                   className="wood-panel"
                   style={{
@@ -160,9 +164,9 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
                   {giveCards.map((res, idx) => (
                     <motion.div
                       key={`give-${idx}-${res}`}
-                      initial={{ x: -190, y: 10, rotate: -16, rotateY: 0, scale: 0.85, opacity: 0 }}
+                      initial={{ x: -cardSpreadX, y: 10, rotate: -16, rotateY: 0, scale: 0.85, opacity: 0 }}
                       animate={{
-                        x: [-190, 0, 190],
+                        x: [-cardSpreadX, 0, cardSpreadX],
                         y: [10, -84 - (idx % 3) * 12, 10],
                         rotate: [-16, 6, 10],
                         rotateY: [0, 180, 360],
@@ -198,9 +202,9 @@ export const TradeAnimationOverlay: React.FC<TradeAnimationOverlayProps> = ({
                   {getCards.map((res, idx) => (
                     <motion.div
                       key={`get-${idx}-${res}`}
-                      initial={{ x: 190, y: -10, rotate: 16, rotateY: 0, scale: 0.85, opacity: 0 }}
+                      initial={{ x: cardSpreadX, y: -10, rotate: 16, rotateY: 0, scale: 0.85, opacity: 0 }}
                       animate={{
-                        x: [190, 0, -190],
+                        x: [cardSpreadX, 0, -cardSpreadX],
                         y: [-10, 78 + (idx % 3) * 12, -10],
                         rotate: [16, -6, -10],
                         rotateY: [0, -180, -360],

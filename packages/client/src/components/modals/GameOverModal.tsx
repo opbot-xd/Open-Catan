@@ -1,5 +1,5 @@
 import React from 'react';
-import { RotateCcw, Trophy } from 'lucide-react';
+import { Bot, RotateCcw, Trophy } from 'lucide-react';
 import { RESOURCES, type ClientGameState } from '@catan/shared';
 import { wsClient } from '../../net/wsClient.js';
 import { PlayerColorDot } from '../common/PlayerColorDot.js';
@@ -79,9 +79,9 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState, isSpect
         style={{
           width: '100%',
           maxWidth: 680,
-          maxHeight: '90vh',
+          maxHeight: '90dvh',
           overflowY: 'auto',
-          padding: 24,
+          padding: 'clamp(14px, 3vw, 24px)',
           borderColor: 'var(--gold)',
         }}
       >
@@ -98,7 +98,12 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState, isSpect
           </div>
         </div>
 
-        <div style={{ overflowX: 'auto', marginBottom: 18 }}>
+        <div
+          role="region"
+          aria-label="Final scoreboard"
+          tabIndex={0}
+          style={{ overflowX: 'auto', marginBottom: 18, WebkitOverflowScrolling: 'touch' }}
+        >
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 15 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(212,168,92,0.3)', textAlign: 'left', color: 'var(--text-muted)' }}>
@@ -119,6 +124,25 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({ gameState, isSpect
                   <td style={{ padding: '8px 4px', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
                     <PlayerColorDot color={p.color} size={10} />
                     <span>{p.name}</span>
+                    {p.isBot && (
+                      <span
+                        style={{
+                          background: 'rgba(14, 116, 144, 0.45)',
+                          color: '#bae6fd',
+                          border: '1px solid rgba(56, 189, 248, 0.35)',
+                          padding: '1px 4px',
+                          borderRadius: 4,
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 2,
+                        }}
+                      >
+                        <Bot size={10} aria-hidden="true" />
+                        <span>BOT</span>
+                      </span>
+                    )}
                   </td>
                   <td>{sets}</td>
                   <td>{cities}</td>

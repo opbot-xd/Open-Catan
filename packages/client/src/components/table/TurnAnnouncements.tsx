@@ -102,6 +102,7 @@ export const TurnAnnouncements: React.FC<TurnAnnouncementsProps> = ({
 
   return (
     <div
+      className="turn-announcements-wrap"
       style={{
         flex: 1,
         minHeight: 0,

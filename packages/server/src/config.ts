@@ -22,9 +22,28 @@ export interface ServerConfig {
   sbpAutoSkipMs: number;
   heartbeatCheckMs: number;
   heartbeatDropMs: number;
+  botActionDelayMs: number;
+  botTradeResponseMs: number;
+  botTradeWaitMs: number;
 }
 
 export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig {
+  const botActionDelayMs = Math.max(
+    0,
+    overrides.botActionDelayMs ?? Number(process.env.BOT_ACTION_DELAY_MS ?? 1_750),
+  );
+  const botTradeResponseMs = Math.max(
+    0,
+    overrides.botTradeResponseMs ??
+      (overrides.botActionDelayMs !== undefined
+        ? Math.round(botActionDelayMs * 1.8)
+        : Number(process.env.BOT_TRADE_RESPONSE_MS ?? 3_200)),
+  );
+  const botTradeWaitMs = Math.max(
+    0,
+    overrides.botTradeWaitMs ?? Number(process.env.BOT_TRADE_WAIT_MS ?? 8_000),
+  );
+
   return {
     roomCode: process.env.ROOM_CODE || 'changeme',
     port: Number(process.env.PORT || 8080),
@@ -45,5 +64,8 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     heartbeatCheckMs: 3_000,
     heartbeatDropMs: 9_000,
     ...overrides,
+    botActionDelayMs,
+    botTradeResponseMs,
+    botTradeWaitMs,
   };
 }

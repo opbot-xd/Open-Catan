@@ -103,6 +103,7 @@ export interface LobbySettings {
   boardSize: BoardSize; // default 'large'
   boardSeed: string;
   minPlayers: number; // default 3 (or DEBUG_MIN_PLAYERS)
+  showBankStats: boolean; // default false
 }
 
 export interface PlayerPieces {
@@ -118,6 +119,7 @@ export interface PlayerState {
   color: PlayerColor;
   ready: boolean;
   isHost: boolean;
+  isBot: boolean;
   connected: boolean;
   disconnectedAt: number | null;
   autoCollect: boolean;
@@ -138,6 +140,7 @@ export interface PublicPlayerState {
   color: PlayerColor;
   ready: boolean;
   isHost: boolean;
+  isBot: boolean;
   connected: boolean;
   disconnectedAt: number | null;
   autoCollect: boolean;

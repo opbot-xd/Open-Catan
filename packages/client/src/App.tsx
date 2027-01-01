@@ -56,21 +56,7 @@ export const App: React.FC = () => {
       style={{ width: '100%', height: '100%', position: 'relative' }}
     >
       {wsStatus === 'reconnecting' && (
-        <div
-          className="wood-panel"
-          style={{
-            position: 'fixed',
-            top: 12,
-            left: '50%',
-            transform: 'translateX(-50%)',
-            padding: '6px 14px',
-            fontSize: 15,
-            fontWeight: 700,
-            color: '#fde047',
-            borderColor: '#eab308',
-            zIndex: 9000,
-          }}
-        >
+        <div className="wood-panel reconnect-banner">
           Reconnecting…
         </div>
       )}

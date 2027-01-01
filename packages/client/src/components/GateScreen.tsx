@@ -36,16 +36,8 @@ export const GateScreen: React.FC = () => {
   };
 
   return (
-    <main
-      style={{
-        height: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 20,
-      }}
-    >
-      <div className="wood-panel" style={{ width: '100%', maxWidth: 440, padding: 28 }}>
+    <main className="gate-shell">
+      <div className="wood-panel gate-card">
         <div style={{ textAlign: 'center', marginBottom: 20 }}>
           <img
             src={assetManager.getUrl('logo')}
