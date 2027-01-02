@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   analyzeBoardForSetup,
+  analyzeOpponentStealthThreats,
   applyAction,
   buildStrategyProfile,
   chooseSmartBotAction,
+  computeOpponentThreat,
   createBotMemory,
   createDefaultSettings,
   createLobbyState,
@@ -16,6 +18,7 @@ import {
   getLegalSettlementVertices,
   getProbOpponentHasResource,
   getUnseenDevCounts,
+  isOpponentUnderTradeEmbargo,
   observeBotEvents,
   pickStrategicSetupRoad,
   PLAYER_COLORS,
@@ -756,8 +759,8 @@ describe('Smart Catan Bot AI (@catan/shared/bot)', () => {
     const noSpecTrade = searchBestTurnPlan(redactState(state, b1), b1, new Set());
     expect(noSpecTrade.action.type).toBe('endTurn');
 
-    // 2-step Trade Chain: with 4 lumber + 4 brick + 2 grain + 1 ore -> Trade(4L->1O) -> Trade(4B->1O) -> Build City!
-    state.players[b1].resources = { lumber: 4, brick: 4, wool: 0, grain: 2, ore: 1 };
+    // 2-step Trade Chain: with 4 lumber + 4 wool + 2 grain + 1 ore -> Trade(4L->1O) -> Trade(4W->1O) -> Build City!
+    state.players[b1].resources = { lumber: 4, brick: 0, wool: 4, grain: 2, ore: 1 };
     const chainPlan = searchBestTurnPlan(redactState(state, b1), b1, new Set());
     expect(chainPlan.action.type).toBe('maritimeTrade');
     if (chainPlan.action.type === 'maritimeTrade') {
@@ -999,5 +1002,163 @@ describe('Smart Catan Bot AI (@catan/shared/bot)', () => {
       const splitHexScore = scoreStrategicOpeningEmpire(view, b1, [vA, vOther], occSplit, analysis, balProf);
       expect(splitHexScore).toBeGreaterThan(sameHexScore);
     }
+  });
+
+  it('detects 1-road gap Longest Road sandbagging, targets the 7-VP sandbagger over an 8-VP leader, and embargoes trades to them', () => {
+    let state = makeTestGame('anti-sandbag-1', 3, 'standard');
+    const [b1, cleo, human] = state.turnOrder;
+    while (state.phase === 'setup') {
+      const active = getActivePlayerId(state)!;
+      const act = chooseSmartBotAction(redactState(state, active), active)!;
+      const res = applyAction(state, active, act);
+      if ('error' in res) throw new Error(res.error);
+      state = res.state;
+    }
+
+    // Build a clean 7-edge simple path of unoccupied edges on the board for `human`,
+    // then REMOVE the middle edge (index 3) so `human` has two 3-road segments with a 1-road gap!
+    const occupiedEdges = new Set<string>();
+    const occupiedVerts = new Set<string>();
+    for (const p of Object.values(state.players)) {
+      for (const e of p.pieces.roads) occupiedEdges.add(e);
+      for (const v of [...p.pieces.settlements, ...p.pieces.cities]) occupiedVerts.add(v);
+    }
+
+    let pathEdges: string[] | null = null;
+    const findPath = (curV: string, usedV: Set<string>, accE: string[]): string[] | null => {
+      if (accE.length === 7) return accE;
+      for (const eId of state.board.vertexToEdges[curV] ?? []) {
+        if (occupiedEdges.has(eId)) continue;
+        const [u, w] = state.board.edgeToVertices[eId];
+        const nextV = u === curV ? w : u;
+        if (usedV.has(nextV) || occupiedVerts.has(nextV)) continue;
+        usedV.add(nextV);
+        const found = findPath(nextV, usedV, [...accE, eId]);
+        if (found) return found;
+        usedV.delete(nextV);
+      }
+      return null;
+    };
+    for (const startV of state.board.vertexOrder) {
+      if (occupiedVerts.has(startV)) continue;
+      pathEdges = findPath(startV, new Set([startV]), []);
+      if (pathEdges) break;
+    }
+    expect(pathEdges).toBeTruthy();
+
+    const gapEdge = pathEdges![3];
+    const leftSeg = pathEdges!.slice(0, 3);
+    const rightSeg = pathEdges!.slice(4, 7);
+    // Clear human's setup roads and give them the two disconnected 3-road segments (6 roads total, max connected = 3!)
+    state.players[human].pieces.roads = [...leftSeg, ...rightSeg];
+
+    // Cleo sits at 8 public VP (2 cities=4 + 2 settlements? use 2 cities=4 + LR(6)=2 + LA=2 = 8 VP!)
+    state.players[cleo].pieces.cities = [...state.players[cleo].pieces.settlements];
+    state.players[cleo].pieces.settlements = [];
+    state.longestRoadHolder = cleo;
+    state.longestRoadLength = 6;
+    state.largestArmyHolder = cleo;
+    state.largestArmyCount = 3;
+    state.players[cleo].resources = { lumber: 0, brick: 0, wool: 1, grain: 0, ore: 1 };
+
+    // Human sits at 7 public VP (3 cities + 1 settlement = 7 VP; looks lower than Cleo's 8 VP!)
+    // and holds 2 cards (enough to drop the 1 bridging road -> LR jumps 3 -> 7, stealing LR from Cleo!)
+    const extraSetts = getLegalSettlementVertices(state, human, true).slice(0, 2);
+    state.players[human].pieces.cities = [...state.players[human].pieces.settlements, extraSetts[0]];
+    state.players[human].pieces.settlements = [extraSetts[1]];
+    state.players[human].resources = { lumber: 1, brick: 1, wool: 0, grain: 0, ore: 0 };
+
+    state.turnIndex = 0;
+    state.phase = 'robber_steal';
+    state.robberCandidates = [cleo, human];
+
+    const view = redactState(state, b1);
+    const stealth = analyzeOpponentStealthThreats(view, human);
+    expect(stealth.currentRoadLen).toBe(3);
+    expect(stealth.maxRoadLenIn1).toBe(7);
+    expect(stealth.isGapBridge).toBe(true);
+    expect(stealth.canStealLRIn1).toBe(true);
+    expect(stealth.bridgeEdgeId).toBe(gapEdge);
+    expect(stealth.latentAwardVP).toBe(2);
+
+    // Threat score & robber steal MUST target the 7-VP sandbagger over 8-VP Cleo!
+    expect(computeOpponentThreat(view, human, b1)).toBeGreaterThan(
+      computeOpponentThreat(view, cleo, b1),
+    );
+    expect(chooseSmartBotAction(view, b1)).toEqual({ type: 'stealCard', victimId: human });
+
+    // Trade Embargo check: drop human to 6 public VP (3 cities = 6 VP) + 1-road LR bridge (+2 latent VP = 8 effective VP)
+    // Bot MUST strictly embargo and decline even a juicy 2:1 offer from human!
+    state.players[human].pieces.settlements = [];
+    state.phase = 'main';
+    state.players[b1].resources = { lumber: 2, brick: 0, wool: 0, grain: 2, ore: 2 };
+    state.tradeOffers = [
+      {
+        id: 'sandbag_offer',
+        fromPlayerId: human,
+        toPlayerIds: null,
+        give: { ore: 2 },
+        get: { lumber: 1 },
+        declinedBy: [],
+        interestedBy: [],
+        createdAt: 10,
+      },
+    ];
+    const tradeView = redactState(state, b1);
+    expect(isOpponentUnderTradeEmbargo(tradeView, human)).toBe(true);
+    expect(chooseSmartBotAction(tradeView, b1)).toEqual({
+      type: 'declineTrade',
+      offerId: 'sandbag_offer',
+    });
+  });
+
+  it('maintains strong pip discipline in initial placements (zero 1-hex coastal trash, desert, or zero-wheat openings across 8 boards)', () => {
+    const configs: Array<[string, number, 'standard' | 'large']> = [
+      ['setup-disc-4p-1', 4, 'standard'],
+      ['setup-disc-4p-2', 4, 'standard'],
+      ['setup-disc-4p-3', 4, 'standard'],
+      ['setup-disc-4p-4', 4, 'standard'],
+      ['setup-disc-3p-1', 3, 'standard'],
+      ['setup-disc-6p-1', 6, 'large'],
+      ['setup-disc-6p-2', 6, 'large'],
+      ['setup-disc-6p-3', 6, 'large'],
+    ];
+
+    let totalEmpires = 0;
+    let sumPips = 0;
+
+    for (const [seed, playerCount, boardSize] of configs) {
+      let state = makeTestGame(seed, playerCount, boardSize);
+      while (state.phase === 'setup') {
+        const active = getActivePlayerId(state)!;
+        const act = chooseSmartBotAction(redactState(state, active), active)!;
+        if (act.type === 'placeInitialSettlement') {
+          const vHexes = state.board.vertexToHexes[act.vertexId] ?? [];
+          const prodHexes = vHexes.filter((hId) => state.board.hexes[hId].numberToken !== null);
+          const hasDesert = vHexes.some((hId) => state.board.hexes[hId].terrain === 'desert');
+          expect(prodHexes.length).toBeGreaterThanOrEqual(2);
+          expect(hasDesert).toBe(false);
+        }
+        const res = applyAction(state, active, act);
+        if ('error' in res) throw new Error(res.error);
+        state = res.state;
+      }
+
+      for (const pid of state.turnOrder) {
+        totalEmpires++;
+        let grainPips = 0;
+        let totalPips = 0;
+        for (const vId of state.players[pid].pieces.settlements) {
+          const info = getVertexInfo(state.board, vId);
+          totalPips += info.totalPips;
+          grainPips += info.pipsByResource.grain;
+        }
+        sumPips += totalPips;
+        expect(grainPips).toBeGreaterThan(0);
+        expect(totalPips).toBeGreaterThanOrEqual(16);
+      }
+    }
+
+    expect(sumPips / totalEmpires).toBeGreaterThanOrEqual(19.0);
   });
 });

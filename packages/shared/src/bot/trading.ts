@@ -20,6 +20,7 @@ import type {
   TradeOffer,
 } from '../types.js';
 import {
+  analyzeOpponentStealthThreats,
   computeProductionProfile,
   computePublicVPFromClient,
   computeSelfTotalVP,
@@ -39,7 +40,8 @@ import {
 export const STRICT_TRADE_EMBARGO_VP = 7;
 
 /**
- * Returns true if `opponentId` is at 7+ VP (public or estimated with hidden VP cards),
+ * Returns true if `opponentId` is at 7+ effective VP (public + estimated hidden VP cards
+ * + latent 1-road Longest Road / 1-knight Largest Army stealth snipes),
  * or within 1 VP of winning on lower targetVP settings.
  */
 export function isOpponentUnderTradeEmbargo(
@@ -51,11 +53,11 @@ export function isOpponentUnderTradeEmbargo(
   if (pubVP >= STRICT_TRADE_EMBARGO_VP) return true;
   if (pubVP >= state.settings.targetVP - 1) return true;
 
-  if (tracker) {
-    const estVP = pubVP + estimateOpponentHiddenVP(tracker, state, opponentId);
-    if (estVP >= STRICT_TRADE_EMBARGO_VP) return true;
-    if (estVP >= state.settings.targetVP - 1) return true;
-  }
+  const estHidden = tracker ? estimateOpponentHiddenVP(tracker, state, opponentId) : 0;
+  const stealth = analyzeOpponentStealthThreats(state, opponentId, tracker);
+  const effectiveVP = pubVP + estHidden + stealth.latentAwardVP;
+  if (effectiveVP >= STRICT_TRADE_EMBARGO_VP) return true;
+  if (effectiveVP >= state.settings.targetVP - 1) return true;
   return false;
 }
 
@@ -162,8 +164,19 @@ function analyzeOpponentTradeBenefit(
       }
     }
 
-    // Check if the trade unlocks a Road when opponent is threatening Longest Road!
-    if (state.longestRoadHolder !== oppId && opp.pieces.roads.length >= 4) {
+    // Check if the trade unlocks a Road when opponent can steal Longest Road (including 1-road gap bridges!)
+    const oppStealth = analyzeOpponentStealthThreats(state, oppId, tracker);
+    if (oppStealth.canStealLRIn1) {
+      const hadRoad = before.lumber >= 0.85 && before.brick >= 0.85;
+      const nowRoad = after.lumber >= 0.85 && after.brick >= 0.85;
+      if (!hadRoad && nowRoad) {
+        oppGain += oppStealth.isGapBridge ? 18.0 : 14.0;
+        likelyVPJump = Math.max(likelyVPJump, 2);
+      } else if ((oppReceives.lumber ?? 0) > 0 || (oppReceives.brick ?? 0) > 0) {
+        oppGain += 8.5;
+        likelyVPJump = Math.max(likelyVPJump, 2);
+      }
+    } else if (state.longestRoadHolder !== oppId && opp.pieces.roads.length >= 4) {
       const hadRoad = before.lumber >= 0.85 && before.brick >= 0.85;
       const nowRoad = after.lumber >= 0.85 && after.brick >= 0.85;
       if (!hadRoad && nowRoad) {
@@ -181,7 +194,12 @@ function analyzeOpponentTradeBenefit(
       }
     }
   } else {
-    // Even without tracker history, giving Ore/Grain or Wood/Brick on opponent's turn carries build tempo!
+    // Even without tracker history, check for stealth LR bridge Wood/Brick snipes or Ore/Grain city tempo!
+    const oppStealth = analyzeOpponentStealthThreats(state, oppId);
+    if (oppStealth.canStealLRIn1 && ((oppReceives.lumber ?? 0) > 0 || (oppReceives.brick ?? 0) > 0)) {
+      oppGain += 14.0;
+      likelyVPJump = Math.max(likelyVPJump, 2);
+    }
     if ((oppReceives.ore ?? 0) > 0 || (oppReceives.grain ?? 0) > 0) {
       oppGain += 2.2;
       if (opp.resourceCount >= 4) likelyVPJump = Math.max(likelyVPJump, 1);

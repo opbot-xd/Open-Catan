@@ -304,20 +304,20 @@ export function analyzeBoardForSetup(state: ClientGameState): BoardSetupAnalysis
   const topPort = portClusters[0];
   const secondPort = portClusters[1];
   const portLead = topPort && secondPort ? Math.max(0, topPort.strength - secondPort.strength) : 0;
-  // Port specialist shines when ONE resource stands out with an accessible matching 2:1 port!
-  const portAffinity = topPort
-    ? Math.min(
-        11.5,
-        Math.max(-2, (topPort.strength - 11.5) * 0.85) +
-          (topPort.bestClusterPips >= 8 ? 1.8 : 0) +
-          (topPort.hasDirectCorridor && topPort.bestClusterPips >= 6 ? 1.4 : 0) +
-          Math.min(2.5, portLead * 0.45),
-      )
-    : -5;
+  // Port specialist ONLY dominates when ONE resource has a true monster cluster (>=8p) + strong matching 2:1 port!
+  const portAffinity =
+    topPort && topPort.bestClusterPips >= 8
+      ? Math.min(
+          8.5,
+          Math.max(-3, (topPort.strength - 13.5) * 0.75) +
+            (topPort.hasDirectCorridor ? 1.4 : 0) +
+            Math.min(2.0, portLead * 0.35),
+        )
+      : -4;
 
-  // Balanced shines when neither OWS nor Road/Expansion nor a standout Port heavily skews the map
+  // Balanced shines when neither OWS nor Road/Expansion heavily skews the map
   const skew = Math.abs(owsRatio - roadRatio);
-  const balancedAffinity = 4.2 - skew * 14 + (strongHexCount.grain >= 1 && strongHexCount.ore >= 1 ? 1.2 : 0);
+  const balancedAffinity = 4.6 - skew * 14 + (strongHexCount.grain >= 1 && strongHexCount.ore >= 1 ? 1.2 : 0);
 
   const archetypeAffinities: Record<SetupArchetype, number> = {
     ows: owsAffinity,
@@ -785,9 +785,9 @@ export function scoreStrategicOpeningEmpire(
 
   let score = 0;
 
-  // 1. Strategy- & scarcity-weighted production pips
+  // 1. Strategy- & scarcity-weighted production pips (PIPS ARE KING IN CATAN OPENINGS!)
   for (const r of RESOURCES) {
-    score += pips[r] * profile.resourceWeights[r] * analysis.scarcityMultipliers[r];
+    score += pips[r] * 2.15 * profile.resourceWeights[r] * analysis.scarcityMultipliers[r];
   }
 
   // 2. Bottleneck / Monopoly Lock bonus: reward securing the scarce/concentrated top hexes!
@@ -798,91 +798,137 @@ export function scoreStrategicOpeningEmpire(
     if (!r) continue;
     const hPips = PIPS_BY_NUMBER[h.numberToken] ?? 0;
     if (hPips >= 4 && analysis.bottleneckScore[r] >= 0.7) {
-      // Bonus for locking a chokepoint hex (only count once; double-sitting is handled below!)
-      score += analysis.bottleneckScore[r] * (hPips / 5) * 1.35 * profile.bottleneckWeight;
+      score += analysis.bottleneckScore[r] * (hPips / 5) * 1.45 * profile.bottleneckWeight;
     }
 
     // 3. Robber-Magnet Risk & Co-Ownership Logic
     if (count >= 2 && hPips >= 4) {
       // Both settlements on the exact same strong hex -> one robber kills both!
-      score -= (hPips - 2.5) * profile.sameHexPenalty;
+      score -= (hPips - 2.0) * profile.sameHexPenalty * 1.35;
     } else if (hPips === 5) {
-      // Check if an opponent also sits on this 6/8 hex (co-ownership shields from robber!)
       const hasCoOwner = (board.hexToVertices[hId] ?? []).some((v) => {
         const occ = occupiedVertices.get(v);
         return occ !== undefined && occ.playerId !== botId;
       });
       if (hasCoOwner) {
-        score += 0.75;
+        score += 0.85;
       }
     }
   }
 
-  // 4. Resource diversity (modulated by archetype!)
-  score += resources.size * profile.diversityWeight;
-  if (settlementVertices.length >= 2) {
-    if (resources.size === 5) score += profile.fiveResBonus;
-    else if (resources.size === 4) score += profile.fourResBonus;
+  // 4. Pip-weighted Soft Resource Diversity (a 1-pip '2' or '12' only counts 0.33, NEVER baits over high-pip spots!)
+  let effectiveResCount = 0;
+  for (const r of RESOURCES) {
+    effectiveResCount += Math.min(1, pips[r] / 3.0);
+  }
+  score += effectiveResCount * profile.diversityWeight * 1.15;
 
-    // Grain is critical unless running a monster 2:1 port engine
+  if (settlementVertices.length >= 2) {
+    if (effectiveResCount >= 4.4) score += profile.fiveResBonus;
+    else if (effectiveResCount >= 3.4) score += profile.fourResBonus;
+
+    // Critical Missing-Resource Guards ("No Wheat = Defeat"!)
+    const hasMonsterPort =
+      profile.targetPortResource !== null &&
+      ports.has(profile.targetPortResource) &&
+      pips[profile.targetPortResource] >= 9;
+
     if (pips.grain === 0) {
-      const hasStrongPortEngine =
-        profile.archetype === 'port_specialist' &&
-        profile.targetPortResource !== null &&
-        ports.has(profile.targetPortResource) &&
-        pips[profile.targetPortResource] >= 7;
-      score -= hasStrongPortEngine ? profile.noGrainPenalty * 0.45 : profile.noGrainPenalty;
+      score -= hasMonsterPort ? 4.0 : Math.max(9.5, profile.noGrainPenalty * 1.8);
+    } else if (pips.grain <= 2 && !hasMonsterPort) {
+      score -= 3.8;
     }
-    if (pips.ore === 0 && pips.brick === 0 && profile.archetype !== 'port_specialist') {
-      score -= 2.6;
+    if (pips.ore === 0 && pips.brick === 0 && !hasMonsterPort) {
+      score -= 6.5;
     }
-    // OWS commitment check: huge bonus for a true high-pip OWS core
+    // Can neither expand (no wood/brick) nor run OWS (weak ore/grain)
+    if (
+      pips.lumber === 0 &&
+      pips.brick === 0 &&
+      (pips.ore < 4 || pips.grain < 4) &&
+      !hasMonsterPort
+    ) {
+      score -= 5.0;
+    }
+
+    // OWS commitment bonus: strong Ore + Wheat + Sheep core
     if (profile.archetype === 'ows' && pips.ore >= 4 && pips.grain >= 4 && pips.wool >= 3) {
       score += 3.2;
     }
-    // Port specialist commitment check: direct matching 2:1 port + heavy cluster = broken engine!
+    // Port specialist commitment bonus ONLY when genuinely stacking >=8 pips of that resource!
     if (
       profile.archetype === 'port_specialist' &&
       profile.targetPortResource !== null &&
       ports.has(profile.targetPortResource) &&
-      pips[profile.targetPortResource] >= 6
+      pips[profile.targetPortResource] >= 8
     ) {
-      score += 3.4 + (pips[profile.targetPortResource] - 6) * 0.65;
+      score += 2.6 + (pips[profile.targetPortResource] - 8) * 0.75;
     }
   }
 
-  // 5. Matched synergy engines
+  // 5. Matched synergy engines (balanced so they complement pips rather than overriding a 4-pip gap!)
   const woodBrickPair = Math.min(pips.lumber, pips.brick);
   const wheatOrePair = Math.min(pips.grain, pips.ore);
   const devTriple = Math.min(pips.wool, pips.grain, pips.ore);
   score +=
-    woodBrickPair * profile.woodBrickPairWeight +
-    wheatOrePair * profile.wheatOrePairWeight +
-    devTriple * profile.devTripleWeight;
+    woodBrickPair * profile.woodBrickPairWeight * 0.9 +
+    wheatOrePair * profile.wheatOrePairWeight * 0.95 +
+    devTriple * profile.devTripleWeight * 0.85;
 
-  // 6. Number diversity (smooth income & fewer 7-card spikes)
-  score += numbers.size * 0.48;
-  // Penalize heavy duplication on identical rare numbers when 2 settlements are placed
+  // 6. Number diversity & red-number (6 + 8) coverage
+  score += numbers.size * 1.05;
+  if (numbers.has(6) && numbers.has(8)) {
+    score += 1.6;
+  }
   if (settlementVertices.length >= 2 && numbers.size <= 3 && totalPips >= 14) {
-    score -= 1.2;
+    score -= 2.0;
   }
 
-  // 7. Direct Harbor Synergy
+  // 7. Direct Harbor Synergy (strictly gated on actual matching production so weak coastal ports NEVER beat 10-12p inland spots!)
   for (const h of ports) {
     let hVal = 0;
     if (h === 'generic') {
-      hVal = 1.85 + Math.min(4.8, totalPips * 0.17);
+      hVal = 1.4 + Math.min(3.8, totalPips * 0.14);
     } else {
       const matchingPips = pips[h];
-      hVal = 0.85 + matchingPips * 0.72;
-      if (profile.targetPortResource === h) {
-        hVal *= 1.3;
+      if (matchingPips >= 7) {
+        hVal = 1.2 + (matchingPips - 4) * 0.72;
+        if (profile.targetPortResource === h) hVal *= 1.15;
+      } else if (matchingPips >= 4) {
+        hVal = 0.6 + (matchingPips - 3) * 0.35;
+      } else {
+        hVal = 0.15;
       }
     }
-    score += hVal * profile.portDirectWeight;
+    score += hVal * Math.min(1.2, profile.portDirectWeight);
   }
 
-  // 8. Round-2 Starting-Hand Tempo
+  // 8. Penalize desert/1-hex/2-hex low-yield vertices cleanly!
+  for (const vId of settlementVertices) {
+    const hexIds = board.vertexToHexes[vId] ?? [];
+    let productiveHexCount = 0;
+    let touchesDesert = false;
+    for (const hId of hexIds) {
+      const h = board.hexes[hId];
+      if (!h) continue;
+      if (h.terrain === 'desert') touchesDesert = true;
+      else if (h.numberToken !== null) productiveHexCount++;
+    }
+    if (touchesDesert) {
+      score -= vId === round2VertexId ? 3.2 : 2.2;
+    }
+    if (productiveHexCount <= 1) {
+      const vHarbor = getVertexHarbor(board, vId);
+      const isTrueMonsterPort =
+        vHarbor !== null && vHarbor !== 'generic' && pips[vHarbor] >= 10;
+      score -= isTrueMonsterPort ? 4.5 : vId === round2VertexId ? 10.5 : 13.0;
+    } else if (productiveHexCount === 2 && vId === round2VertexId) {
+      // Round 2 on a 2-hex coast only gives 2 starting cards instead of 3!
+      score -= 1.8;
+    }
+  }
+
+  // 9. Round-2 Starting-Hand Tempo
   const r2Info = round2VertexId ? getVertexInfo(board, round2VertexId) : null;
   const hasTurn1RoadHand = Boolean(
     r2Info && r2Info.pipsByResource.lumber > 0 && r2Info.pipsByResource.brick > 0,
@@ -894,7 +940,7 @@ export function scoreStrategicOpeningEmpire(
       r2Info.pipsByResource.wool > 0,
   );
 
-  // 9. 1-Settlement-Away Projected Port Corridor Synergy!
+  // 10. 1-Settlement-Away Projected Port Corridor Synergy!
   score += computeProjectedPortSynergy(
     state,
     botId,
@@ -908,31 +954,19 @@ export function scoreStrategicOpeningEmpire(
     profile,
   );
 
-  // 10. Expansion corridor quality (weighted by strategy!)
+  // 11. Expansion corridor quality (weighted by strategy!)
   const exp = computeCorridorQuality(board, settlementVertices, occupiedVertices);
   score +=
     (exp.best * 0.25 + exp.second * 0.14 + Math.min(5, exp.count) * 0.45) *
     profile.expansionWeight;
 
-  // 11. Round 2 starting hand synergy & race tempo
+  // 12. Round 2 starting hand synergy & race tempo
   if (round2VertexId && r2Info) {
     if (hasTurn1RoadHand) {
-      // Turn-1 road is extra valuable if racing for a contested spot or playing Road/Expansion!
-      score += 2.3 + (exp.contestedBest ? 1.5 : 0) + (profile.archetype === 'road_expansion' ? 1.0 : 0);
+      score += 2.2 + (exp.contestedBest ? 1.4 : 0) + (profile.archetype === 'road_expansion' ? 0.9 : 0);
     }
     if (hasTurn1DevHand) {
-      score += 1.8 + (profile.archetype === 'ows' ? 1.6 : 0);
-    }
-    const productiveHexCount = (board.vertexToHexes[round2VertexId] ?? []).filter((hId) => {
-      const h = board.hexes[hId];
-      return h && h.terrain !== 'desert' && h.numberToken !== null;
-    }).length;
-    if (productiveHexCount <= 1) {
-      // Only forgive a 1-hex R2 coast if it locks a monster matching 2:1 port!
-      const r2Harbor = r2Info.harbor;
-      const isKillerMatchingPort =
-        r2Harbor !== null && r2Harbor !== 'generic' && pips[r2Harbor] >= 7;
-      score -= isKillerMatchingPort ? 0.4 : 2.8;
+      score += 1.9 + (profile.archetype === 'ows' ? 1.5 : 0);
     }
   }
 
@@ -1410,10 +1444,10 @@ export function searchStrategicSetupSettlement(
   }
 
   // Seat-dependent lookahead weights:
-  // Early picks lock irreplaceable R1 spots; later picks can rely more accurately on exact R2 projection!
-  const r1Weight = profile.seatRole === 'first' ? 1.0 : profile.seatRole === 'early' ? 0.96 : 0.88;
-  const r2Weight = profile.seatRole === 'first' ? 0.48 : profile.seatRole === 'late' ? 0.72 : 0.56;
-  const denyWeight = profile.seatRole === 'first' ? 0.18 : 0.15;
+  // Pick #1 must lock the single best R1 spot (don't let noisy 6-player R2 projections override 2+ R1 pips!)
+  const r1Weight = profile.seatRole === 'first' ? 1.15 : profile.seatRole === 'early' ? 1.05 : 0.92;
+  const r2Weight = profile.seatRole === 'first' ? 0.26 : profile.seatRole === 'late' ? 0.65 : 0.42;
+  const denyWeight = profile.seatRole === 'first' ? 0.14 : 0.12;
 
   let bestV1 = shortlist[0];
   let bestCombined = -1e9;

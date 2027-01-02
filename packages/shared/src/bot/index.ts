@@ -39,6 +39,7 @@ import {
 
 export { createBotMemory, type BotMemory } from './planner.js';
 export {
+  analyzeOpponentStealthThreats,
   chooseRobberVictim,
   computeOpponentThreat,
   computeProductionProfile,
@@ -47,6 +48,7 @@ export {
   scoreRoadEdge,
   scoreRobberHex,
   scoreSetupSettlementVertex,
+  type OpponentStealthThreat,
 } from './scoring.js';
 export {
   evaluateFullBoardState,

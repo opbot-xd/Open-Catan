@@ -10,6 +10,7 @@ import {
   clientStateToRuleState,
   getAllOccupiedEdges,
   getAllOccupiedVertices,
+  getLegalRoadEdges,
   isDistanceRuleSatisfied,
 } from '../rules/queries.js';
 import { emptyResourceCounts } from '../rules/stateFactory.js';
@@ -143,6 +144,135 @@ export function computeSelfTotalVP(state: ClientGameState): number {
   return computePublicVPFromClient(state, state.self.id) + vpCards;
 }
 
+export interface OpponentStealthThreat {
+  currentRoadLen: number;
+  maxRoadLenIn1: number;
+  bestJumpIn1: number;
+  /** True if 1 road connects two separate road segments (jump >= 2 = deliberate gap sandbagging!). */
+  isGapBridge: boolean;
+  /** Exact edge that creates the biggest 1-road jump (and steals/claims LR if `canStealLRIn1`). */
+  bridgeEdgeId: string | null;
+  /** Vertices touching `bridgeEdgeId` (plowing either with a settlement can break the bridge). */
+  bridgeVertices: string[];
+  canStealLRIn1: boolean;
+  canStealLRIn2: boolean;
+  canStealLAIn1: boolean;
+  /** Estimated latent VP from imminent 1-road LR snipe / 1-knight LA snipe. */
+  latentAwardVP: number;
+}
+
+/**
+ * Detects sandbagging / stealth award snipes (e.g. leaving a 1-road gap in the middle of a road
+ * network so visible Longest Road stays low until a last-turn +2/+3 VP burst win, or sitting
+ * 1 Knight away from stealing Largest Army with unplayed dev cards).
+ */
+export function analyzeOpponentStealthThreats(
+  state: ClientGameState,
+  oppId: string,
+  tracker?: CardTrackerState,
+): OpponentStealthThreat {
+  const empty: OpponentStealthThreat = {
+    currentRoadLen: 0,
+    maxRoadLenIn1: 0,
+    bestJumpIn1: 0,
+    isGapBridge: false,
+    bridgeEdgeId: null,
+    bridgeVertices: [],
+    canStealLRIn1: false,
+    canStealLRIn2: false,
+    canStealLAIn1: false,
+    latentAwardVP: 0,
+  };
+  const opp = state.players[oppId];
+  if (!opp || state.phase === 'lobby' || state.phase === 'setup') return empty;
+
+  const synth = clientStateToRuleState(state);
+  const currentRoadLen = computePlayerLongestRoad(synth.board, synth.players, oppId);
+  let maxRoadLenIn1 = currentRoadLen;
+  let bridgeEdgeId: string | null = null;
+  const neededForLR = Math.max(5, state.longestRoadLength + 1);
+
+  if (
+    state.longestRoadHolder !== oppId &&
+    opp.pieces.roads.length >= 4 &&
+    opp.pieces.roads.length < PIECE_LIMITS.roads
+  ) {
+    const oppLegalRoads = getLegalRoadEdges(synth, oppId);
+    const baseOpp = synth.players[oppId];
+    for (const eId of oppLegalRoads) {
+      const clonedPlayers = {
+        ...synth.players,
+        [oppId]: {
+          ...baseOpp,
+          pieces: {
+            ...baseOpp.pieces,
+            roads: [...baseOpp.pieces.roads, eId],
+          },
+        },
+      };
+      const afterLen = computePlayerLongestRoad(synth.board, clonedPlayers, oppId);
+      if (afterLen > maxRoadLenIn1) {
+        maxRoadLenIn1 = afterLen;
+        bridgeEdgeId = eId;
+      }
+    }
+  }
+
+  const bestJumpIn1 = Math.max(0, maxRoadLenIn1 - currentRoadLen);
+  const isGapBridge = bestJumpIn1 >= 2;
+  const canStealLRIn1 = state.longestRoadHolder !== oppId && maxRoadLenIn1 >= neededForLR;
+  const canStealLRIn2 =
+    !canStealLRIn1 &&
+    state.longestRoadHolder !== oppId &&
+    opp.pieces.roads.length <= PIECE_LIMITS.roads - 2 &&
+    maxRoadLenIn1 >= neededForLR - 1;
+
+  const neededForLA = Math.max(3, state.largestArmyCount + 1);
+  const canStealLAIn1 =
+    state.largestArmyHolder !== oppId &&
+    opp.playedKnights + 1 >= neededForLA &&
+    opp.devCardCount >= 1;
+
+  let latentAwardVP = 0;
+  if (canStealLRIn1) {
+    const belief = tracker?.beliefs[oppId];
+    const hasRoadCardsEst = belief
+      ? belief.expected.lumber >= 0.75 && belief.expected.brick >= 0.75
+      : opp.resourceCount >= 2;
+    if (hasRoadCardsEst || (isGapBridge && opp.resourceCount >= 1)) {
+      latentAwardVP += 2.0;
+    } else if (isGapBridge) {
+      latentAwardVP += 1.65;
+    } else {
+      latentAwardVP += 1.35;
+    }
+  } else if (canStealLRIn2) {
+    latentAwardVP += opp.devCardCount >= 1 ? 1.2 : 0.75;
+  }
+
+  if (canStealLAIn1) {
+    latentAwardVP += opp.devCardCount >= 2 ? 1.75 : 1.4;
+  }
+
+  const bridgeVertices =
+    bridgeEdgeId && state.board.edgeToVertices[bridgeEdgeId]
+      ? [...state.board.edgeToVertices[bridgeEdgeId]]
+      : [];
+
+  return {
+    currentRoadLen,
+    maxRoadLenIn1,
+    bestJumpIn1,
+    isGapBridge,
+    bridgeEdgeId,
+    bridgeVertices,
+    canStealLRIn1,
+    canStealLRIn2,
+    canStealLAIn1,
+    latentAwardVP,
+  };
+}
+
 export function computeOpponentThreat(
   state: ClientGameState,
   oppId: string,
@@ -156,25 +286,39 @@ export function computeOpponentThreat(
   const targetVP = state.settings.targetVP;
   const pubVP = computePublicVPFromClient(state, oppId);
   const estHiddenVP = tracker ? estimateOpponentHiddenVP(tracker, state, oppId) : 0;
-  const estTotalVP = pubVP + estHiddenVP;
+  const stealth = analyzeOpponentStealthThreats(state, oppId, tracker);
+  const estTotalVP = pubVP + estHiddenVP + stealth.latentAwardVP;
   const maxPossibleVP = getOpponentMaxPossibleVP(state, oppId, botId);
+  const maxBurstVP =
+    maxPossibleVP + (stealth.canStealLRIn1 ? 2 : 0) + (stealth.canStealLAIn1 ? 2 : 0);
   const vpToWin = Math.max(0, targetVP - estTotalVP);
   const profile = computeProductionProfile(state.board, opp.pieces);
 
   let threat =
     estTotalVP * 3.9 + profile.totalPips * 0.28 + opp.resourceCount * 0.35 + opp.devCardCount * 0.6;
 
-  // Critical alert if opponent could literally win on their next turn with hidden VP cards!
-  if (maxPossibleVP >= targetVP) threat += 20;
+  // Critical alert if opponent could literally burst-win on their next turn (hidden VP + stealth awards!)
+  if (maxBurstVP >= targetVP) threat += 20;
 
-  // Exponential urgency for leaders close to winning (including estimated hidden VP cards!)
+  // Exponential urgency for leaders close to winning (including hidden VPs & stealth awards!)
   if (vpToWin <= 1.1) threat += 34;
   else if (vpToWin <= 2.1) threat += 19;
   else if (vpToWin <= 3.1) threat += 8;
 
+  // Anti-sandbagging surge: explicitly expose deliberate 1-road gap bridges that steal Longest Road!
+  if (stealth.canStealLRIn1) {
+    threat += stealth.isGapBridge ? 9.5 : 4.5;
+    if (pubVP + 2 >= targetVP - 1) {
+      // 1 bridging road + 1 build = instant game win!
+      threat += 18;
+    }
+  } else if (stealth.canStealLRIn2 && pubVP + 2 >= targetVP - 1) {
+    threat += 5.5;
+  }
+
   // Bonus if opponent is close to Largest Army
   if (opp.playedKnights >= 2 && state.largestArmyHolder !== oppId) {
-    threat += 3.5;
+    threat += stealth.canStealLAIn1 ? 7.5 : 3.5;
   }
 
   return threat;
@@ -396,6 +540,7 @@ export function scoreMidgameSettlementVertex(
   state: ClientGameState,
   botId: string,
   vertexId: string,
+  oppStealthMap?: ReadonlyMap<string, OpponentStealthThreat>,
 ): number {
   const board = state.board;
   const info = getVertexInfo(board, vertexId);
@@ -443,6 +588,16 @@ export function scoreMidgameSettlementVertex(
     score += 1.5;
   }
 
+  // Anti-sandbagging plow bonus: building directly on a rival's 1-road LR bridge vertex splits their network!
+  if (oppStealthMap && state.phase !== 'setup') {
+    for (const [oId, stealth] of oppStealthMap.entries()) {
+      if (oId === botId) continue;
+      if ((stealth.canStealLRIn1 || stealth.isGapBridge) && stealth.bridgeVertices.includes(vertexId)) {
+        score += stealth.canStealLRIn1 ? 11.5 : 5.5;
+      }
+    }
+  }
+
   return score;
 }
 
@@ -480,6 +635,7 @@ export interface OpenSettlementTarget {
 export function getBestOpenSettlementTargets(
   state: ClientGameState,
   botId: string,
+  oppStealthMap?: ReadonlyMap<string, OpponentStealthThreat>,
 ): OpenSettlementTarget[] {
   const synthState = clientStateToRuleState(state);
   const occupiedVertices = getAllOccupiedVertices(synthState);
@@ -489,7 +645,7 @@ export function getBestOpenSettlementTargets(
     if (!isDistanceRuleSatisfied(state.board, occupiedVertices, vId)) continue;
     targets.push({
       vertexId: vId,
-      score: scoreMidgameSettlementVertex(state, botId, vId),
+      score: scoreMidgameSettlementVertex(state, botId, vId, oppStealthMap),
     });
   }
 
@@ -577,6 +733,7 @@ export function scoreRoadEdge(
   botId: string,
   edgeId: string,
   mustTouchVertexId?: string | null,
+  oppStealthMap?: ReadonlyMap<string, OpponentStealthThreat>,
 ): number {
   const board = state.board;
   const synthState = clientStateToRuleState(state);
@@ -586,7 +743,7 @@ export function scoreRoadEdge(
   if (!pair) return -1000;
 
   const targetScores = new Map<string, number>();
-  for (const t of getBestOpenSettlementTargets(state, botId).slice(0, 18)) {
+  for (const t of getBestOpenSettlementTargets(state, botId, oppStealthMap).slice(0, 18)) {
     targetScores.set(t.vertexId, t.score);
   }
 
@@ -657,7 +814,7 @@ export function scoreRoadEdge(
     }
   }
 
-  // Blocking rival road expansion at contested spots
+  // Blocking rival road expansion at contested spots & stealth LR gap bridges!
   for (const ep of endpoints) {
     const hasOppRoad = (board.vertexToEdges[ep] ?? []).some((e) => {
       const o = occupiedEdges.get(e);
@@ -665,6 +822,15 @@ export function scoreRoadEdge(
     });
     if (hasOppRoad && targetScores.has(ep)) {
       score += 3.5;
+    }
+  }
+
+  if (oppStealthMap && state.phase !== 'setup') {
+    for (const [oId, stealth] of oppStealthMap.entries()) {
+      if (oId === botId) continue;
+      if (stealth.bridgeEdgeId === edgeId && (stealth.canStealLRIn1 || stealth.isGapBridge)) {
+        score += stealth.canStealLRIn1 ? 14.5 : 6.5;
+      }
     }
   }
 
@@ -712,6 +878,9 @@ export function scoreRobberHex(
   const needWeights = getResourceNeedWeights(state, botId);
   const goalBonus = getDirectGoalResourceBonus(state, botId);
 
+  // Cache per-opponent threat & stealth once for this hex
+  const oppThreatCache = new Map<string, { threat: number; stealth: OpponentStealthThreat }>();
+
   let selfPenalty = 0;
   let oppImpact = 0;
   let bestStealScore = 0;
@@ -724,9 +893,20 @@ export function scoreRobberHex(
     if (occ.playerId === botId) {
       selfPenalty += (26 + pips * 8.5) * mult;
     } else {
-      const threat = computeOpponentThreat(state, occ.playerId, botId, tracker);
-      // City-resource robber targeting (Ore & Grain weighted ~1.35x vs ~0.85x on Wood/Brick/Wool)
-      const denialMult = res ? ROBBER_RESOURCE_DENIAL_WEIGHT[res] : 0.5;
+      let cached = oppThreatCache.get(occ.playerId);
+      if (!cached) {
+        const stealth = analyzeOpponentStealthThreats(state, occ.playerId, tracker);
+        const threat = computeOpponentThreat(state, occ.playerId, botId, tracker);
+        cached = { threat, stealth };
+        oppThreatCache.set(occ.playerId, cached);
+      }
+      const { threat, stealth } = cached;
+      // City-resource robber targeting (Ore & Grain weighted ~1.35x), PLUS high denial on Wood/Brick
+      // if this opponent is sandbagging a 1-road Longest Road bridge!
+      let denialMult = res ? ROBBER_RESOURCE_DENIAL_WEIGHT[res] : 0.5;
+      if (stealth.canStealLRIn1 && (res === 'lumber' || res === 'brick')) {
+        denialMult = 1.44;
+      }
       oppImpact += threat * (pips + 0.5) * mult * denialMult;
 
       // Belief-aware urgent blocking: huge bonus for blocking the exact resource a rival needs to build!

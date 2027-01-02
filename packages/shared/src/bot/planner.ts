@@ -23,6 +23,7 @@ import type {
   TradeOffer,
 } from '../types.js';
 import {
+  analyzeOpponentStealthThreats,
   computeLongestRoadAfterEdge,
   computeOpponentThreat,
   computeProductionProfile,
@@ -212,11 +213,28 @@ export function isRoadPurposeful(state: ClientGameState, botId: string): boolean
     if (openTargets.length > 0 && bestRoad.score >= 4) return true;
   }
 
-  // Build if contesting Longest Road (within 2 roads of leader or holding LR with pressure)
+  // Build if blocking an opponent's 1-road stealth Longest Road gap bridge!
+  for (const oId of Object.keys(state.players)) {
+    if (oId === botId) continue;
+    const stealth = analyzeOpponentStealthThreats(state, oId);
+    if (stealth.canStealLRIn1 && stealth.bridgeEdgeId === bestRoad.edgeId) {
+      return true;
+    }
+  }
+
+  // Build if contesting Longest Road (including defending against stealth 1-road gap bridges!)
   const lr = computeLongestRoadAfterEdge(state, botId, bestRoad.edgeId);
   if (lr.after > lr.before) {
-    if (state.longestRoadHolder === botId && state.longestRoadLength <= 6) return true;
-    if (state.longestRoadHolder !== botId && lr.after >= Math.max(4, state.longestRoadLength - 1)) {
+    if (state.longestRoadHolder === botId) {
+      if (state.longestRoadLength <= 6) return true;
+      for (const oId of Object.keys(state.players)) {
+        if (oId === botId) continue;
+        const stealth = analyzeOpponentStealthThreats(state, oId);
+        if (stealth.canStealLRIn1 || stealth.maxRoadLenIn1 >= state.longestRoadLength) {
+          return true;
+        }
+      }
+    } else if (lr.after >= Math.max(4, state.longestRoadLength - 1)) {
       return true;
     }
   }

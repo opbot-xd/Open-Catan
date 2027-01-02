@@ -28,6 +28,7 @@ import type {
   ResourceCounts,
 } from '../types.js';
 import {
+  analyzeOpponentStealthThreats,
   computeLongestRoadAfterEdge,
   computeOpponentThreat,
   computeProductionProfile,
@@ -38,6 +39,7 @@ import {
   scoreMidgameSettlementVertex,
   scoreRoadEdge,
   scoreRobberHex,
+  type OpponentStealthThreat,
 } from './scoring.js';
 import { searchStrategicSetupSettlement } from './setup.js';
 import {
@@ -324,7 +326,11 @@ export function evaluateFullBoardState(
   sim: GameState,
   botId: string,
   tracker?: CardTrackerState,
-  options?: { ignoreSevenRisk?: boolean; originalState?: ClientGameState },
+  options?: {
+    ignoreSevenRisk?: boolean;
+    originalState?: ClientGameState;
+    oppStealthMap?: ReadonlyMap<string, OpponentStealthThreat>;
+  },
 ): number {
   const self = sim.players[botId];
   if (!self) return -1e9;
@@ -400,20 +406,40 @@ export function evaluateFullBoardState(
     score += 2.8 + Math.min(8.0, profile.totalPips * 0.25);
   }
 
-  // 4. Longest Road & Largest Army race dynamics + defensive margin
+  // 4. Longest Road & Largest Army race dynamics + anti-sandbagging defensive margin!
   const myRoadLen = computePlayerLongestRoad(sim.board, sim.players, botId);
+  const myRoadsSet = new Set(self.pieces.roads);
+  const mySettsSet = new Set([...self.pieces.settlements, ...self.pieces.cities]);
   let bestOppRoad = 0;
+  let blockedStealthBridgeBonus = 0;
   for (const oId of sim.turnOrder) {
     if (oId === botId) continue;
     const oLen = computePlayerLongestRoad(sim.board, sim.players, oId);
-    if (oLen > bestOppRoad) bestOppRoad = oLen;
+    const stealth = options?.oppStealthMap?.get(oId);
+    let oppEffectiveRoad = oLen;
+    if (stealth && (stealth.canStealLRIn1 || stealth.isGapBridge)) {
+      const blockedEdge = stealth.bridgeEdgeId !== null && myRoadsSet.has(stealth.bridgeEdgeId);
+      const plowedVertex = stealth.bridgeVertices.some((v) => mySettsSet.has(v));
+      if (blockedEdge || plowedVertex) {
+        // Huge defensive reward for stealing a rival's stealth gap edge or plowing their bridge vertex!
+        blockedStealthBridgeBonus += stealth.canStealLRIn1 ? 18.0 : 8.0;
+      } else {
+        oppEffectiveRoad = Math.max(oLen, stealth.maxRoadLenIn1);
+      }
+    }
+    if (oppEffectiveRoad > bestOppRoad) bestOppRoad = oppEffectiveRoad;
   }
 
+  score += blockedStealthBridgeBonus;
   score += myRoadLen * (atSettlementCap ? 1.75 : 1.2);
   if (sim.longestRoadHolder === botId) {
-    // Keep up to a 2-road defensive cushion over the closest rival
+    // Keep up to a 2-road defensive cushion over the closest rival's EFFECTIVE (including 1-road bridge!) length
     const margin = Math.max(0, myRoadLen - bestOppRoad);
-    score += Math.min(2, margin) * 3.8;
+    score += Math.min(2, margin) * 4.4;
+    if (bestOppRoad > myRoadLen) {
+      // Rival can already snipe our Longest Road in 1 road -> urgent deficit penalty!
+      score -= Math.min(3, bestOppRoad - myRoadLen) * 5.2;
+    }
   } else if (myRoadLen >= 4) {
     const needed = Math.max(5, sim.longestRoadLength + 1) - myRoadLen;
     if (needed === 1) score += 8.5;
@@ -755,7 +781,22 @@ export function searchBestTurnPlan(
   const isMain = state.phase === 'main';
   const fallbackEnd: GameAction = isMain ? { type: 'endTurn' } : { type: 'passSbp' };
   const rootSim = fastCloneSim(clientStateToRuleState(state), botId);
-  const rootEval = evaluateFullBoardState(rootSim, botId, tracker, { originalState: state });
+  const oppStealthMap = new Map<string, OpponentStealthThreat>();
+  const criticalBridgeEdges = new Set<string>();
+  let rivalThreatensOurLR = false;
+  for (const oId of state.turnOrder) {
+    if (oId === botId) continue;
+    const stealth = analyzeOpponentStealthThreats(state, oId, tracker);
+    oppStealthMap.set(oId, stealth);
+    if (stealth.canStealLRIn1) {
+      if (stealth.bridgeEdgeId) criticalBridgeEdges.add(stealth.bridgeEdgeId);
+      if (state.longestRoadHolder === botId) rivalThreatensOurLR = true;
+    }
+  }
+  const rootEval = evaluateFullBoardState(rootSim, botId, tracker, {
+    originalState: state,
+    oppStealthMap,
+  });
 
   const rootSelf = rootSim.players[botId];
   const rootHandSize = rootSelf ? sumResources(rootSelf.resources) : 0;
@@ -854,14 +895,26 @@ export function searchBestTurnPlan(
           node.paidRoadWhenSpotOpen || (Boolean(opts.isPaidRoad) && rootHasOpenSetSpot);
 
         let val =
-          evaluateFullBoardState(nextSim, botId, tracker, { originalState: state }) + totalBonus;
+          evaluateFullBoardState(nextSim, botId, tracker, {
+            originalState: state,
+            oppStealthMap,
+          }) + totalBonus;
+
+        const defendingLR =
+          rivalThreatensOurLR &&
+          computePlayerLongestRoad(nextSim.board, nextSim.players, botId) >
+            computePlayerLongestRoad(rootSim.board, rootSim.players, botId);
+        const blockedBridgeEdge =
+          action.type === 'buildRoad' && criticalBridgeEdges.has(action.edgeId);
 
         // Road-Saving Discipline: don't burn Wood+Brick on paid roads when we ALREADY have
-        // an open settlement spot unless it claims LR, builds a settlement this turn, or trims >7 cards!
+        // an open settlement spot unless it claims/defends LR, blocks a stealth bridge, builds a settlement, or trims >7 cards!
         if (
           paidRoadWhenOpen &&
           !builtSettlement &&
           !claimedLR &&
+          !defendingLR &&
+          !blockedBridgeEdge &&
           rootHandSize <= 7 &&
           val < 90_000
         ) {
@@ -916,10 +969,10 @@ export function searchBestTurnPlan(
         }
       }
 
-      // 2. Build Settlement (top 2 vertices)
+      // 2. Build Settlement (top 2 vertices + any stealth bridge plow vertex!)
       if (hasResources(self.resources, BUILDING_COSTS.settlement)) {
         const sets = getLegalSettlementVertices(sim, botId, false)
-          .map((v) => ({ v, s: scoreMidgameSettlementVertex(view, botId, v) }))
+          .map((v) => ({ v, s: scoreMidgameSettlementVertex(view, botId, v, oppStealthMap) }))
           .sort((a, b) => b.s - a.s)
           .slice(0, 2);
         for (const s of sets) {
@@ -942,7 +995,7 @@ export function searchBestTurnPlan(
           const scoredRoads = legalRoads
             .map((e) => ({
               e,
-              s: scoreRoadEdge(view, botId, e),
+              s: scoreRoadEdge(view, botId, e, null, oppStealthMap),
               takesLR: computeLongestRoadAfterEdge(view, botId, e).takesLongestRoad,
             }))
             .sort((a, b) => Number(b.takesLR) - Number(a.takesLR) || b.s - a.s)
