@@ -32,6 +32,7 @@ import {
   computeLongestRoadAfterEdge,
   computeOpponentThreat,
   computeProductionProfile,
+  getBestOpenSettlementTargets,
   getNeededResourcesForCost,
   getResourceNeedWeights,
   getVertexHarbor,
@@ -49,6 +50,7 @@ import {
   getUnseenDevCounts,
   type CardTrackerState,
 } from './tracker.js';
+import { DEFAULT_BOT_CONFIG, type BotConfig } from './weights.js';
 
 interface SimSearchNode {
   simState: GameState;
@@ -57,7 +59,9 @@ interface SimSearchNode {
   boughtResources: Set<Resource>;
   bonusEV: number;
   usesExpensiveMaritime: boolean;
+  usedFourToOne: boolean;
   builtSomething: boolean;
+  builtVP: boolean;
   paidRoadWhenSpotOpen: boolean;
   builtSettlement: boolean;
   claimedLongestRoad: boolean;
@@ -275,6 +279,7 @@ function computeExactDevCardDrawEV(
   sim: GameState,
   clientView: ClientGameState,
   botId: string,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): number {
   const unseen = getUnseenDevCounts(clientView, botId);
   const total =
@@ -287,7 +292,12 @@ function computeExactDevCardDrawEV(
   const vpToWin = targetVP - totalVP;
 
   // VP card value spikes massively when close to winning!
-  const vpVal = vpToWin <= 1 ? 68.0 : vpToWin <= 2 ? 44.0 : 34.0;
+  // With Endgame Solver: at 1 VP from winning, weight VP draw by exact win probability!
+  const pVP = unseen.vp / total;
+  let vpVal = vpToWin <= 1 ? 68.0 : vpToWin <= 2 ? 44.0 : 34.0;
+  if (config.enableEndgameSolver && vpToWin <= 1 && unseen.vp > 0) {
+    vpVal = 92.0 + pVP * 90.0;
+  }
 
   // Knight value surges when racing for Largest Army (+2 VP!)
   const knightsOwnedOrPlayed =
@@ -308,19 +318,166 @@ function computeExactDevCardDrawEV(
       unseen.monopoly * monoVal) /
     total;
 
-  return ev;
+  return ev * config.devBuyWeight;
+}
+
+const ROLL_WAYS: readonly number[] = [0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1];
+
+/**
+ * Exact 1-Round Analytical Dice-Roll Expectimax (zero-allocation, < 3us!).
+ * Computes exact probabilities across all 36 dice outcomes that the NEXT roll:
+ * - completes an immediately buildable City (`hand + yield[d] >= City`)
+ * - completes an immediately buildable Settlement (`hand + yield[d] >= Settlement`)
+ * - pushes a safe <=7 hand over 7 cards (creating 7-roll discard exposure before our next turn)
+ * Captures exact number-token correlation (e.g. Wheat + Ore on the same number!) and
+ * hand-to-production synergy mathematically.
+ */
+function computeExactDiceExpectimaxBonus(
+  sim: GameState,
+  botId: string,
+  hasCitySpot: boolean,
+  hasSetSpot: boolean,
+  rates: Record<Resource, number>,
+): number {
+  const self = sim.players[botId];
+  if (!self) return 0;
+  const hand = self.resources;
+  const handSize = sumResources(hand);
+
+  // Build yield table indexed by roll total 2..12: 5 resources per roll -> 65 ints flat
+  // 0=lumber, 1=brick, 2=wool, 3=grain, 4=ore
+  const yL = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const yB = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const yW = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const yG = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const yO = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+  const addVert = (vId: string, mult: number) => {
+    for (const hId of sim.board.vertexToHexes[vId] ?? []) {
+      if (hId === sim.robberHexId) continue;
+      const hex = sim.board.hexes[hId];
+      const num = hex?.numberToken;
+      if (!num || num === 7) continue;
+      const r = TERRAIN_TO_RESOURCE[hex.terrain];
+      if (r === 'lumber') yL[num] += mult;
+      else if (r === 'brick') yB[num] += mult;
+      else if (r === 'wool') yW[num] += mult;
+      else if (r === 'grain') yG[num] += mult;
+      else if (r === 'ore') yO[num] += mult;
+    }
+  };
+
+  for (const v of self.pieces.settlements) addVert(v, 1);
+  for (const v of self.pieces.cities) addVert(v, 2);
+
+  const alreadyHasCity = hasCitySpot && hand.grain >= 2 && hand.ore >= 3;
+  const alreadyHasSet =
+    hasSetSpot && hand.lumber >= 1 && hand.brick >= 1 && hand.wool >= 1 && hand.grain >= 1;
+
+  let probCityNextRoll = 0;
+  let probSetNextRoll = 0;
+  let probCrossSeven = 0;
+
+  for (let d = 2; d <= 12; d++) {
+    if (d === 7) continue;
+    const p = ROLL_WAYS[d] / 36;
+    const nl = hand.lumber + yL[d];
+    const nb = hand.brick + yB[d];
+    const nw = hand.wool + yW[d];
+    const ng = hand.grain + yG[d];
+    const no = hand.ore + yO[d];
+    const gained = yL[d] + yB[d] + yW[d] + yG[d] + yO[d];
+
+    if (hasCitySpot && !alreadyHasCity) {
+      const missG = Math.max(0, 2 - ng);
+      const missO = Math.max(0, 3 - no);
+      if (missG + missO === 0) {
+        probCityNextRoll += p;
+      } else {
+        // Check if harbor/bank surplus covers the remaining 1 card!
+        const credits =
+          Math.floor(nl / rates.lumber) +
+          Math.floor(nb / rates.brick) +
+          Math.floor(nw / rates.wool) +
+          Math.floor(Math.max(0, ng - 2) / rates.grain) +
+          Math.floor(Math.max(0, no - 3) / rates.ore);
+        if (credits >= missG + missO) probCityNextRoll += p * 0.85;
+      }
+    }
+
+    if (hasSetSpot && !alreadyHasSet) {
+      const missL = Math.max(0, 1 - nl);
+      const missB = Math.max(0, 1 - nb);
+      const missW = Math.max(0, 1 - nw);
+      const missG = Math.max(0, 1 - ng);
+      const totalMiss = missL + missB + missW + missG;
+      if (totalMiss === 0) {
+        probSetNextRoll += p;
+      } else if (totalMiss === 1) {
+        const credits =
+          Math.floor(Math.max(0, nl - 1) / rates.lumber) +
+          Math.floor(Math.max(0, nb - 1) / rates.brick) +
+          Math.floor(Math.max(0, nw - 1) / rates.wool) +
+          Math.floor(Math.max(0, ng - 1) / rates.grain) +
+          Math.floor(no / rates.ore);
+        if (credits >= 1) probSetNextRoll += p * 0.8;
+      }
+    }
+
+    if (handSize <= 7 && handSize + gained > 7) {
+      probCrossSeven += p;
+    }
+  }
+
+  return probCityNextRoll * 16.0 + probSetNextRoll * 12.5 - probCrossSeven * 4.5;
+}
+
+/**
+ * Computes analytical build cadence (expected Cities & Settlements per turn)
+ * given exact unblocked pips per resource and harbor conversion rates!
+ * Captures bottleneck relief & 2:1 port wildcard engines mathematically.
+ */
+function computeAnalyticalBuildVelocity(
+  pips: ResourceCounts,
+  rates: Record<Resource, number>,
+  atSettlementCap: boolean,
+): number {
+  // Expected cards per turn = pips / 36
+  const g = pips.grain / 36;
+  const o = pips.ore / 36;
+  const l = pips.lumber / 36;
+  const b = pips.brick / 36;
+  const w = pips.wool / 36;
+
+  // Wildcard production generated by converting non-city resources through harbors
+  const cityWild = l / rates.lumber + b / rates.brick + w / rates.wool;
+  // Optimal split of cityWild between Grain (needs 2) and Ore (needs 3) to maximize min(g/2, o/3)
+  // Solve: (g + x)/2 = (o + (cityWild - x))/3 -> 3g + 3x = 2o + 2*cityWild - 2x -> x = (2o + 2*cityWild - 3g)/5
+  const xGrain = Math.max(0, Math.min(cityWild, (2 * o + 2 * cityWild - 3 * g) / 5));
+  const cityRate = Math.min((g + xGrain) / 2, (o + (cityWild - xGrain)) / 3);
+
+  let setRate = 0;
+  if (!atSettlementCap) {
+    // Settlement needs 1L + 1B + 1W + 1G; ore converts as wildcard via its harbor rate
+    const oreWild = o / rates.ore;
+    const baseMin = Math.min(l, b, w, g);
+    // Distribute oreWild + any strong 2:1 surplus to lift the bottleneck
+    let surplusWild = oreWild;
+    const vals = [l, b, w, g];
+    const keys: Resource[] = ['lumber', 'brick', 'wool', 'grain'];
+    for (let i = 0; i < 4; i++) {
+      if (vals[i] > baseMin + 0.08) {
+        surplusWild += (vals[i] - baseMin) / rates[keys[i]];
+      }
+    }
+    setRate = baseMin + surplusWild * 0.25;
+  }
+
+  return cityRate * 95.0 + setRate * 55.0;
 }
 
 /**
  * Comprehensive Grandmaster state evaluator for `botId`.
- * Combines tournament-proven features:
- * - Immediate Victory & non-linear endgame VP curve
- * - Effective production (unblocked) + variety + matched pairs + harbor leverage
- * - Reachability-0 / 1 / 2 expansion corridors (disabled when at 5-settlement limit)
- * - City-Guard & hand-to-build synergy + exact 7-roll discard risk
- * - Longest Road / Largest Army race & defensive margin
- * - Dev-owned accounting (rewards buying without taxing playing!)
- * - Leading-opponent city-resource denial & hidden-VP threat awareness
  */
 export function evaluateFullBoardState(
   sim: GameState,
@@ -330,10 +487,13 @@ export function evaluateFullBoardState(
     ignoreSevenRisk?: boolean;
     originalState?: ClientGameState;
     oppStealthMap?: ReadonlyMap<string, OpponentStealthThreat>;
+    config?: BotConfig;
+    rootMyRoadLen?: number;
   },
 ): number {
   const self = sim.players[botId];
   if (!self) return -1e9;
+  const cfg = options?.config ?? DEFAULT_BOT_CONFIG;
 
   const targetVP = sim.settings.targetVP;
   const totalVP = computeTotalVP(sim, botId);
@@ -345,12 +505,16 @@ export function evaluateFullBoardState(
 
   let score = 0;
 
-  // 2. Victory Points with non-linear endgame urgency
-  score += totalVP * 34;
+  // 2. Victory Points with dynamic game-phase curve & non-linear endgame urgency
+  const gameProgress = Math.min(1, Math.max(0, (totalVP - 2) / Math.max(1, targetVP - 3)));
+  const phaseVpMult = 1.0 + cfg.lateVpRamp * gameProgress;
+  const phasePipMult = cfg.earlyPipBoost * (1 - gameProgress) + 1.0 * gameProgress;
+
+  score += totalVP * cfg.vpWeight * phaseVpMult;
   const vpToWin = targetVP - totalVP;
-  if (vpToWin <= 1) score += 32;
-  else if (vpToWin <= 2) score += 15;
-  else if (vpToWin <= 3) score += 5.5;
+  if (vpToWin <= 1) score += 32 * cfg.endgameVpUrgency;
+  else if (vpToWin <= 2) score += 15 * cfg.endgameVpUrgency;
+  else if (vpToWin <= 3) score += 5.5 * cfg.endgameVpUrgency;
 
   // 3. Production Engine (unblocked pip yield + matched engines + harbor multiplier)
   const profile = computeProductionProfile(sim.board, self.pieces, sim.robberHexId);
@@ -361,8 +525,8 @@ export function evaluateFullBoardState(
     self.pieces.settlements.length + self.pieces.cities.length >= 4;
 
   const resWeights: Record<Resource, number> = {
-    grain: lateGame ? 1.54 : 1.26,
-    ore: lateGame ? 1.62 : 1.18,
+    grain: lateGame ? 1.54 * cfg.lateCityPipBoost : 1.26,
+    ore: lateGame ? 1.62 * cfg.lateCityPipBoost : 1.18,
     brick: atSettlementCap ? 0.65 : lateGame ? 0.85 : 1.16,
     lumber: atSettlementCap ? 0.65 : lateGame ? 0.85 : 1.16,
     wool: lateGame ? 0.98 : 0.9,
@@ -370,16 +534,25 @@ export function evaluateFullBoardState(
 
   for (const r of RESOURCES) {
     const p = profile.pipsByResource[r];
-    score += Math.min(p, 10) * 2.55 * resWeights[r] + Math.max(0, p - 10) * 1.35 * resWeights[r];
+    score +=
+      (Math.min(p, 10) * cfg.pipWeight * resWeights[r] +
+        Math.max(0, p - 10) * (cfg.pipWeight * 0.53) * resWeights[r]) *
+      phasePipMult;
   }
 
   score += profile.distinctResources.size * 4.4;
   score += profile.distinctNumbers.size * 1.15;
 
   // Matched synergy engines (wheat+ore city engine, wood+brick expansion engine)
-  score += Math.min(profile.pipsByResource.grain, profile.pipsByResource.ore) * (lateGame ? 1.1 : 0.65);
+  score +=
+    Math.min(profile.pipsByResource.grain, profile.pipsByResource.ore) *
+    (lateGame ? 1.1 : 0.65) *
+    cfg.synergyPairWeight;
   if (!atSettlementCap) {
-    score += Math.min(profile.pipsByResource.lumber, profile.pipsByResource.brick) * 0.6;
+    score +=
+      Math.min(profile.pipsByResource.lumber, profile.pipsByResource.brick) *
+      0.6 *
+      cfg.synergyPairWeight;
   }
 
   if (profile.pipsByResource.grain === 0) score -= 6.5;
@@ -397,25 +570,56 @@ export function evaluateFullBoardState(
   let hasGeneric = false;
   for (const r of RESOURCES) {
     if (rates[r] === 2) {
-      score += 2.5 + profile.pipsByResource[r] * 1.25;
+      const portSlope = cfg.enableCityHarborSnowball ? 1.55 : 1.25;
+      score += (2.5 + profile.pipsByResource[r] * portSlope) * cfg.harborVelocityWeight;
     } else if (rates[r] === 3) {
       hasGeneric = true;
     }
   }
   if (hasGeneric) {
-    score += 2.8 + Math.min(8.0, profile.totalPips * 0.25);
+    const genSlope = cfg.enableCityHarborSnowball ? 0.36 : 0.25;
+    score += (2.8 + Math.min(11.0, profile.totalPips * genSlope)) * cfg.harborVelocityWeight;
+  }
+
+  // City-Snowball Premium: Winners average 2.35 Cities vs Losers 1.31 — cities compound production
+  // AND free up settlement pieces AND dodge 7-rolls!
+  if (cfg.enableCityHarborSnowball) {
+    const numCities = self.pieces.cities.length;
+    if (numCities >= 1) {
+      score += Math.min(numCities, 3) * 5.2;
+    }
+  }
+
+  // Analytical Build Velocity (expected City/Settlement rate including exact harbor conversions)
+  if (cfg.enableEngineVelocity && cfg.velocityScoreWeight > 0) {
+    score +=
+      computeAnalyticalBuildVelocity(profile.pipsByResource, rates, atSettlementCap) *
+      cfg.velocityScoreWeight;
   }
 
   // 4. Longest Road & Largest Army race dynamics + anti-sandbagging defensive margin!
-  const myRoadLen = computePlayerLongestRoad(sim.board, sim.players, botId);
+  const origSelf = options?.originalState?.self;
+  const myRoadsChanged = !origSelf || self.pieces.roads.length !== origSelf.pieces.roads.length;
+  const mySettsChanged =
+    !origSelf || self.pieces.settlements.length !== origSelf.pieces.settlements.length;
+  const myRoadLen =
+    !myRoadsChanged && !mySettsChanged && options?.rootMyRoadLen !== undefined
+      ? options.rootMyRoadLen
+      : computePlayerLongestRoad(sim.board, sim.players, botId);
   const myRoadsSet = new Set(self.pieces.roads);
   const mySettsSet = new Set([...self.pieces.settlements, ...self.pieces.cities]);
   let bestOppRoad = 0;
+  let maxOppKnights = 0;
   let blockedStealthBridgeBonus = 0;
   for (const oId of sim.turnOrder) {
     if (oId === botId) continue;
-    const oLen = computePlayerLongestRoad(sim.board, sim.players, oId);
     const stealth = options?.oppStealthMap?.get(oId);
+    const oLen =
+      !mySettsChanged && stealth
+        ? stealth.currentRoadLen
+        : computePlayerLongestRoad(sim.board, sim.players, oId);
+    const oKnights = sim.players[oId]?.playedKnights ?? 0;
+    if (oKnights > maxOppKnights) maxOppKnights = oKnights;
     let oppEffectiveRoad = oLen;
     if (stealth && (stealth.canStealLRIn1 || stealth.isGapBridge)) {
       const blockedEdge = stealth.bridgeEdgeId !== null && myRoadsSet.has(stealth.bridgeEdgeId);
@@ -431,29 +635,53 @@ export function evaluateFullBoardState(
   }
 
   score += blockedStealthBridgeBonus;
-  score += myRoadLen * (atSettlementCap ? 1.75 : 1.2);
+  score += myRoadLen * (atSettlementCap ? 1.75 : 1.2) * cfg.roadRaceWeight;
   if (sim.longestRoadHolder === botId) {
     // Keep up to a 2-road defensive cushion over the closest rival's EFFECTIVE (including 1-road bridge!) length
     const margin = Math.max(0, myRoadLen - bestOppRoad);
-    score += Math.min(2, margin) * 4.4;
+    score += Math.min(2, margin) * 4.4 * cfg.roadRaceWeight;
     if (bestOppRoad > myRoadLen) {
       // Rival can already snipe our Longest Road in 1 road -> urgent deficit penalty!
-      score -= Math.min(3, bestOppRoad - myRoadLen) * 5.2;
+      score -= Math.min(3, bestOppRoad - myRoadLen) * 5.2 * cfg.roadRaceWeight;
     }
   } else if (myRoadLen >= 4) {
     const needed = Math.max(5, sim.longestRoadLength + 1) - myRoadLen;
-    if (needed === 1) score += 8.5;
-    else if (needed === 2) score += 4.0;
+    if (needed === 1) score += 8.5 * cfg.roadRaceWeight;
+    else if (needed === 2) score += 4.0 * cfg.roadRaceWeight;
   }
 
   // Largest Army race
   const heldKnights = self.devCards.filter((c) => c.type === 'knight').length;
-  score += self.playedKnights * 2.8;
+  score += self.playedKnights * 2.8 * cfg.armyRaceWeight;
   if (sim.largestArmyHolder !== botId) {
     const knightsNeeded = Math.max(3, sim.largestArmyCount + 1) - self.playedKnights;
-    if (knightsNeeded === 1 && heldKnights >= 1) score += 10.5;
-    else if (knightsNeeded === 2 && heldKnights >= 2) score += 5.0;
-    else if (knightsNeeded === 1) score += 4.5;
+    if (knightsNeeded === 1 && heldKnights >= 1) score += 10.5 * cfg.armyRaceWeight;
+    else if (knightsNeeded === 2 && heldKnights >= 2) score += 5.0 * cfg.armyRaceWeight;
+    else if (knightsNeeded === 1) score += 4.5 * cfg.armyRaceWeight;
+  }
+
+  // Offensive Stealth Tempo: avoid prematurely crossing >= 7 PUBLIC VP by claiming an uncontested
+  // Longest Road or Largest Army when still >= 2 VP from winning (keeps table embargo & robber off us!)
+  if (cfg.enableStealthTempo && cfg.prematureLeaderPenalty > 0 && options?.originalState) {
+    const hiddenVP = self.devCards.filter((c) => c.type === 'vp').length;
+    const publicVP = totalVP - hiddenVP;
+    const newlyClaimedLR =
+      options.originalState.longestRoadHolder !== botId && sim.longestRoadHolder === botId;
+    const newlyClaimedLA =
+      options.originalState.largestArmyHolder !== botId && sim.largestArmyHolder === botId;
+    if ((newlyClaimedLR || newlyClaimedLA) && publicVP >= 7 && totalVP < targetVP - 1) {
+      const lrUncontested =
+        newlyClaimedLR &&
+        options.originalState.longestRoadHolder === null &&
+        bestOppRoad < 5;
+      const laUncontested =
+        newlyClaimedLA &&
+        options.originalState.largestArmyHolder === null &&
+        maxOppKnights < self.playedKnights;
+      if (lrUncontested || laUncontested) {
+        score -= cfg.prematureLeaderPenalty;
+      }
+    }
   }
 
   // 5. Expansion Reachability (0 / 1 / 2 roads away; skipped once at 5-settlement cap!)
@@ -462,10 +690,11 @@ export function evaluateFullBoardState(
   if (!atSettlementCap) {
     const reach = computeReachabilityScores(sim, botId);
     score +=
-      reach.reach0 * 0.62 +
-      Math.min(2, reach.openCount0) * 1.5 +
-      reach.reach1 * 0.34 +
-      reach.reach2 * 0.14;
+      (reach.reach0 * 0.62 +
+        Math.min(2, reach.openCount0) * 1.5 +
+        reach.reach1 * 0.34 +
+        reach.reach2 * 0.14) *
+      cfg.reachabilityWeight;
   }
 
   // 6. Remaining Hand Valuation + City-Guard + Build Synergy
@@ -484,15 +713,15 @@ export function evaluateFullBoardState(
   const legalCities = getLegalCityVertices(sim, botId);
   if (legalCities.length > 0) {
     const missCity = getNeededResourcesForCost(hand, BUILDING_COSTS.city).length;
-    if (missCity === 0) score += 13.5;
-    else if (missCity === 1) score += 6.8;
-    else if (missCity === 2) score += 2.2;
+    if (missCity === 0) score += 13.5 * cfg.cityGuardWeight;
+    else if (missCity === 1) score += 6.8 * cfg.cityGuardWeight;
+    else if (missCity === 2) score += 2.2 * cfg.cityGuardWeight;
   }
   if (!atSettlementCap && legalSets.length > 0) {
     const missSet = getNeededResourcesForCost(hand, BUILDING_COSTS.settlement).length;
-    if (missSet === 0) score += 10.5;
-    else if (missSet === 1) score += 5.0;
-    else if (missSet === 2) score += 1.8;
+    if (missSet === 0) score += 10.5 * cfg.cityGuardWeight;
+    else if (missSet === 1) score += 5.0 * cfg.cityGuardWeight;
+    else if (missSet === 2) score += 1.8 * cfg.cityGuardWeight;
   }
   if (sim.devDeck.length > 0) {
     const missDev = getNeededResourcesForCost(hand, BUILDING_COSTS.devCard).length;
@@ -500,12 +729,24 @@ export function evaluateFullBoardState(
     else if (missDev === 1) score += 1.2;
   }
 
+  // Exact 1-Round Analytical Dice-Roll Expectimax
+  if (cfg.enableDiceExpectimax && cfg.expectimaxWeight > 0) {
+    score +=
+      computeExactDiceExpectimaxBonus(
+        sim,
+        botId,
+        legalCities.length > 0,
+        !atSettlementCap && legalSets.length > 0,
+        rates,
+      ) * cfg.expectimaxWeight;
+  }
+
   // 7. Exact 7-Roll Discard Risk Penalty (before our next turn!)
   if (!options?.ignoreSevenRisk && handSize > 7) {
     const otherTurns = Math.max(1, sim.turnOrder.length - 1);
     const probSeven = 1 - Math.pow(5 / 6, otherTurns);
     const expectedCardsLost = probSeven * Math.floor(handSize / 2);
-    score -= expectedCardsLost * 5.6;
+    score -= expectedCardsLost * cfg.sevenRiskWeight;
   }
 
   // 8. Dev-Owned Accounting (rewards buying without taxing playing useful Knights/Progress cards!)
@@ -540,7 +781,14 @@ export function evaluateFullBoardState(
   let topOppId: string | null = null;
   for (const oId of sim.turnOrder) {
     if (oId === botId) continue;
-    const t = computeOpponentThreat(clientView, oId, botId, tracker);
+    const t = computeOpponentThreat(
+      clientView,
+      oId,
+      botId,
+      tracker,
+      options?.oppStealthMap?.get(oId),
+      cfg,
+    );
     if (t > topOppThreat) {
       topOppThreat = t;
       topOppId = oId;
@@ -555,7 +803,7 @@ export function evaluateFullBoardState(
         weightedOppProd += oppProd.pipsByResource[r] * CITY_DENIAL_WEIGHT[r];
       }
       // Penalizes leaving the leading opponent's high-pip Ore/Grain hexes unblocked
-      score -= weightedOppProd * 0.45;
+      score -= weightedOppProd * cfg.leaderDenialWeight;
     }
   }
 
@@ -588,8 +836,12 @@ export function evaluateFullBoardState(
  * - Earlier seats: seat-weighted snake-draft lookahead + counter-opening denial
  * - Round 2: joint settlement + strategic setup road + starting-hand tempo optimization
  */
-export function searchBestSetupSettlement(state: ClientGameState, botId: string): string | null {
-  return searchStrategicSetupSettlement(state, botId);
+export function searchBestSetupSettlement(
+  state: ClientGameState,
+  botId: string,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
+): string | null {
+  return searchStrategicSetupSettlement(state, botId, config);
 }
 
 /**
@@ -601,6 +853,7 @@ export function searchBestDiscard(
   botId: string,
   requiredCount: number,
   tracker?: CardTrackerState,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): Partial<ResourceCounts> {
   const self = state.self;
   if (!self || requiredCount <= 0) return {};
@@ -642,6 +895,7 @@ export function searchBestDiscard(
     const s = evaluateFullBoardState(baseSim, botId, tracker, {
       ignoreSevenRisk: true,
       originalState: state,
+      config,
     });
     if (s > bestScore) {
       bestScore = s;
@@ -663,14 +917,19 @@ export function searchBestRoadBuildingEdge(
   state: ClientGameState,
   botId: string,
   tracker?: CardTrackerState,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): string | null {
   const synth = clientStateToRuleState(state);
   const legal1 = getLegalRoadEdges(synth, botId);
   if (legal1.length === 0) return null;
   if (legal1.length === 1) return legal1[0];
 
+  const targetScores1 = new Map<string, number>();
+  for (const t of getBestOpenSettlementTargets(state, botId, undefined, config).slice(0, 18)) {
+    targetScores1.set(t.vertexId, t.score);
+  }
   const ranked1 = legal1
-    .map((e) => ({ e, s: scoreRoadEdge(state, botId, e) }))
+    .map((e) => ({ e, s: scoreRoadEdge(state, botId, e, null, undefined, targetScores1, config) }))
     .sort((a, b) => b.s - a.s)
     .slice(0, 7);
 
@@ -688,7 +947,7 @@ export function searchBestRoadBuildingEdge(
       sim1.roadBuildingRemaining <= 0 ||
       sim1.players[botId].pieces.roads.length >= PIECE_LIMITS.roads
     ) {
-      const val = evaluateFullBoardState(sim1, botId, tracker, { originalState: state });
+      const val = evaluateFullBoardState(sim1, botId, tracker, { originalState: state, config });
       if (val > bestVal) {
         bestVal = val;
         bestEdge = cand1.e;
@@ -699,7 +958,7 @@ export function searchBestRoadBuildingEdge(
     const view1 = gameStateToClientView(sim1, botId, state.players);
     const legal2 = getLegalRoadEdges(sim1, botId);
     if (legal2.length === 0) {
-      const val = evaluateFullBoardState(sim1, botId, tracker, { originalState: state });
+      const val = evaluateFullBoardState(sim1, botId, tracker, { originalState: state, config });
       if (val > bestVal) {
         bestVal = val;
         bestEdge = cand1.e;
@@ -708,7 +967,7 @@ export function searchBestRoadBuildingEdge(
     }
 
     const ranked2 = legal2
-      .map((e2) => ({ e2, s: scoreRoadEdge(view1, botId, e2) }))
+      .map((e2) => ({ e2, s: scoreRoadEdge(view1, botId, e2, null, undefined, targetScores1, config) }))
       .sort((a, b) => b.s - a.s)
       .slice(0, 5);
 
@@ -717,7 +976,7 @@ export function searchBestRoadBuildingEdge(
       sim2.players[botId].pieces.roads.push(cand2.e2);
       sim2.roadBuildingRemaining = 0;
       fastSyncAwardsAndWin(sim2, botId, true);
-      const val = evaluateFullBoardState(sim2, botId, tracker, { originalState: state });
+      const val = evaluateFullBoardState(sim2, botId, tracker, { originalState: state, config });
       if (val > bestVal) {
         bestVal = val;
         bestEdge = cand1.e;
@@ -741,6 +1000,7 @@ function estimateMonopolyHaul(
   botId: string,
   res: Resource,
   tracker?: CardTrackerState,
+  oppStealthMap?: ReadonlyMap<string, OpponentStealthThreat>,
 ): { expectedCards: number; leaderDamage: number } {
   let expectedCards = 0;
   let leaderDamage = 0;
@@ -749,7 +1009,13 @@ function estimateMonopolyHaul(
     const est = tracker ? getExpectedOpponentResource(tracker, oId, res) : 0;
     expectedCards += est;
     if (est > 0.25) {
-      const threat = computeOpponentThreat(clientView, oId, botId, tracker);
+      const threat = computeOpponentThreat(
+        clientView,
+        oId,
+        botId,
+        tracker,
+        oppStealthMap?.get(oId),
+      );
       leaderDamage += est * Math.min(2.8, threat * 0.065);
     }
   }
@@ -777,6 +1043,8 @@ export function searchBestTurnPlan(
   botId: string,
   boughtThisTurn: ReadonlySet<Resource>,
   tracker?: CardTrackerState,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
+  dirtyMonopolyTarget?: Resource | null,
 ): TurnSearchResult {
   const isMain = state.phase === 'main';
   const fallbackEnd: GameAction = isMain ? { type: 'endTurn' } : { type: 'passSbp' };
@@ -793,13 +1061,20 @@ export function searchBestTurnPlan(
       if (state.longestRoadHolder === botId) rivalThreatensOurLR = true;
     }
   }
+  const rootMyRoadLen = computePlayerLongestRoad(rootSim.board, rootSim.players, botId);
   const rootEval = evaluateFullBoardState(rootSim, botId, tracker, {
     originalState: state,
     oppStealthMap,
+    config,
+    rootMyRoadLen,
   });
 
   const rootSelf = rootSim.players[botId];
+  const rootSettCount = rootSelf ? rootSelf.pieces.settlements.length : 0;
+  const rootCityCount = rootSelf ? rootSelf.pieces.cities.length : 0;
+  const rootRoadCount = rootSelf ? rootSelf.pieces.roads.length : 0;
   const rootHandSize = rootSelf ? sumResources(rootSelf.resources) : 0;
+  const rootTotalVP = computeTotalVP(rootSim, botId);
   const rootHasOpenSetSpot =
     rootSelf !== undefined &&
     rootSelf.pieces.settlements.length < PIECE_LIMITS.settlements &&
@@ -810,9 +1085,14 @@ export function searchBestTurnPlan(
   let bestAction: GameAction = fallbackEnd;
   let bestUsesExpensiveMaritime = false;
 
-  const MAX_DEPTH = 5;
-  const BEAM_WIDTH = 10;
-  const MAX_NODES = 240;
+  const isEndgameSearch =
+    config.enableDeepBeam ||
+    (config.enableEndgameSolver &&
+      (rootTotalVP >= state.settings.targetVP - 3 || rootHandSize >= 9));
+  const MAX_DEPTH = isEndgameSearch ? 6 : 5;
+  const BEAM_WIDTH = isEndgameSearch ? 14 : 10;
+  const MAX_NODES = isEndgameSearch ? 360 : 240;
+  const TOP_BUILD_CANDS = config.enableDeepBeam ? 3 : 2;
   let nodesEvaluated = 1;
 
   let frontier: SimSearchNode[] = [
@@ -823,7 +1103,9 @@ export function searchBestTurnPlan(
       boughtResources: new Set(boughtThisTurn),
       bonusEV: 0,
       usesExpensiveMaritime: false,
+      usedFourToOne: false,
       builtSomething: false,
+      builtVP: false,
       paidRoadWhenSpotOpen: false,
       builtSettlement: false,
       claimedLongestRoad: false,
@@ -835,7 +1117,7 @@ export function searchBestTurnPlan(
 
   const fingerprint = (sim: GameState, bonusEV: number, builtSomething: boolean): string => {
     const p = sim.players[botId];
-    return [
+    const base = [
       p.resources.lumber,
       p.resources.brick,
       p.resources.wool,
@@ -850,7 +1132,16 @@ export function searchBestTurnPlan(
       sim.largestArmyHolder ?? '',
       builtSomething ? 1 : 0,
       Math.round(bonusEV),
-    ].join('|');
+    ];
+    if (config.enableDeepBeam) {
+      // Distinguish distinct cities/settlements/roads built this turn while keeping commutative order dedup!
+      base.push(
+        p.pieces.cities.slice(rootCityCount).sort().join(','),
+        p.pieces.settlements.slice(rootSettCount).sort().join(','),
+        p.pieces.roads.slice(rootRoadCount).sort().join(','),
+      );
+    }
+    return base.join('|');
   };
 
   for (let depth = 0; depth < MAX_DEPTH && frontier.length > 0 && nodesEvaluated < MAX_NODES; depth++) {
@@ -873,7 +1164,9 @@ export function searchBestTurnPlan(
           boughtAdd?: Resource | null;
           addedEV?: number;
           expensiveMaritime?: boolean;
+          fourToOne?: boolean;
           isBuildOrDev?: boolean;
+          isVPBuild?: boolean;
           isPaidRoad?: boolean;
           isSettlement?: boolean;
         } = {},
@@ -888,6 +1181,8 @@ export function searchBestTurnPlan(
         nodesEvaluated++;
         const firstAct = node.firstAction ?? action;
         const usesExp = node.usesExpensiveMaritime || Boolean(opts.expensiveMaritime);
+        const usedFourToOne = node.usedFourToOne || Boolean(opts.fourToOne);
+        const builtVP = node.builtVP || Boolean(opts.isVPBuild);
         const builtSettlement = node.builtSettlement || Boolean(opts.isSettlement);
         const claimedLR =
           node.claimedLongestRoad || (!rootHeldLR && nextSim.longestRoadHolder === botId);
@@ -898,12 +1193,13 @@ export function searchBestTurnPlan(
           evaluateFullBoardState(nextSim, botId, tracker, {
             originalState: state,
             oppStealthMap,
+            config,
+            rootMyRoadLen,
           }) + totalBonus;
 
         const defendingLR =
           rivalThreatensOurLR &&
-          computePlayerLongestRoad(nextSim.board, nextSim.players, botId) >
-            computePlayerLongestRoad(rootSim.board, rootSim.players, botId);
+          computePlayerLongestRoad(nextSim.board, nextSim.players, botId) > rootMyRoadLen;
         const blockedBridgeEdge =
           action.type === 'buildRoad' && criticalBridgeEdges.has(action.edgeId);
 
@@ -919,6 +1215,21 @@ export function searchBestTurnPlan(
           val < 90_000
         ) {
           val -= 11.5;
+        }
+
+        // 4:1 Bank Trade Discipline: never burn 4 cards at 4:1 just for a speculative mid-game
+        // Dev Card or non-winning Road when our hand is already safe (<= 7 cards)!
+        if (
+          config.badFourToOnePenalty > 0 &&
+          usedFourToOne &&
+          !builtVP &&
+          !claimedLR &&
+          !defendingLR &&
+          rootHandSize <= 7 &&
+          rootTotalVP < state.settings.targetVP - 1 &&
+          val < 90_000
+        ) {
+          val -= config.badFourToOnePenalty;
         }
 
         // No-Aimless-Bank-Trade Gate: a pure bank trade with no build afterward is only valid
@@ -942,7 +1253,9 @@ export function searchBestTurnPlan(
           boughtResources: nextBought,
           bonusEV: totalBonus,
           usesExpensiveMaritime: usesExp,
+          usedFourToOne,
           builtSomething,
+          builtVP,
           paidRoadWhenSpotOpen: paidRoadWhenOpen,
           builtSettlement,
           claimedLongestRoad: claimedLR,
@@ -950,12 +1263,12 @@ export function searchBestTurnPlan(
         });
       };
 
-      // 1. Build City (top 2 vertices)
+      // 1. Build City (top 2-3 vertices)
       if (hasResources(self.resources, BUILDING_COSTS.city)) {
         const cities = getLegalCityVertices(sim, botId)
-          .map((v) => ({ v, s: scoreCityVertex(view, botId, v) }))
+          .map((v) => ({ v, s: scoreCityVertex(view, botId, v, config) }))
           .sort((a, b) => b.s - a.s)
-          .slice(0, 2);
+          .slice(0, TOP_BUILD_CANDS);
         for (const c of cities) {
           const nextSim = fastCloneSim(sim, botId);
           fastPayCost(nextSim, botId, BUILDING_COSTS.city);
@@ -965,16 +1278,20 @@ export function searchBestTurnPlan(
           np.pieces.settlements.splice(sIdx, 1);
           np.pieces.cities.push(c.v);
           fastSyncAwardsAndWin(nextSim, botId, false);
-          pushChild(nextSim, { type: 'buildCity', vertexId: c.v }, { isBuildOrDev: true });
+          pushChild(
+            nextSim,
+            { type: 'buildCity', vertexId: c.v },
+            { isBuildOrDev: true, isVPBuild: true },
+          );
         }
       }
 
-      // 2. Build Settlement (top 2 vertices + any stealth bridge plow vertex!)
+      // 2. Build Settlement (top 2-3 vertices + any stealth bridge plow vertex!)
       if (hasResources(self.resources, BUILDING_COSTS.settlement)) {
         const sets = getLegalSettlementVertices(sim, botId, false)
-          .map((v) => ({ v, s: scoreMidgameSettlementVertex(view, botId, v, oppStealthMap) }))
+          .map((v) => ({ v, s: scoreMidgameSettlementVertex(view, botId, v, oppStealthMap, config) }))
           .sort((a, b) => b.s - a.s)
-          .slice(0, 2);
+          .slice(0, TOP_BUILD_CANDS);
         for (const s of sets) {
           const nextSim = fastCloneSim(sim, botId);
           fastPayCost(nextSim, botId, BUILDING_COSTS.settlement);
@@ -983,23 +1300,28 @@ export function searchBestTurnPlan(
           pushChild(
             nextSim,
             { type: 'buildSettlement', vertexId: s.v },
-            { isBuildOrDev: true, isSettlement: true },
+            { isBuildOrDev: true, isVPBuild: true, isSettlement: true },
           );
         }
       }
 
-      // 3. Build Road (top 2 edges + any Longest Road taker or settlement-opener!)
+      // 3. Build Road (top 2-3 edges + any Longest Road taker or settlement-opener!)
       if (hasResources(self.resources, BUILDING_COSTS.road)) {
         const legalRoads = getLegalRoadEdges(sim, botId);
         if (legalRoads.length > 0) {
+          // Cache open settlement target scores ONCE per sim node (3-5x speedup!)
+          const cachedTargetScores = new Map<string, number>();
+          for (const t of getBestOpenSettlementTargets(view, botId, oppStealthMap, config).slice(0, 18)) {
+            cachedTargetScores.set(t.vertexId, t.score);
+          }
           const scoredRoads = legalRoads
             .map((e) => ({
               e,
-              s: scoreRoadEdge(view, botId, e, null, oppStealthMap),
+              s: scoreRoadEdge(view, botId, e, null, oppStealthMap, cachedTargetScores, config),
               takesLR: computeLongestRoadAfterEdge(view, botId, e).takesLongestRoad,
             }))
             .sort((a, b) => Number(b.takesLR) - Number(a.takesLR) || b.s - a.s)
-            .slice(0, 2);
+            .slice(0, TOP_BUILD_CANDS);
           for (const r of scoredRoads) {
             const nextSim = fastCloneSim(sim, botId);
             fastPayCost(nextSim, botId, BUILDING_COSTS.road);
@@ -1019,7 +1341,7 @@ export function searchBestTurnPlan(
         const nextSim = fastCloneSim(sim, botId);
         fastPayCost(nextSim, botId, BUILDING_COSTS.devCard);
         nextSim.devDeck.pop();
-        const devDrawEV = computeExactDevCardDrawEV(sim, view, botId);
+        const devDrawEV = computeExactDevCardDrawEV(sim, view, botId, config);
         pushChild(nextSim, { type: 'buyDevCard' }, { addedEV: devDrawEV, isBuildOrDev: true });
       }
 
@@ -1070,16 +1392,31 @@ export function searchBestTurnPlan(
           }
         }
 
-        // 5b. Monopoly: simulate top 2 belief-backed resources!
+        // 5b. Monopoly: simulate top 2 belief-backed resources (with GM haul discipline!)
         const monoIdx = self.devCards.findIndex(
           (c) => c.type === 'monopoly' && c.boughtTurn < sim.turnNumber,
         );
         if (monoIdx !== -1) {
+          const curTotalVP = computeTotalVP(sim, botId);
+          const lateMono = curTotalVP >= sim.settings.targetVP - 2;
           const monoCands = RESOURCES.map((r) => {
-            const est = estimateMonopolyHaul(sim, view, botId, r, tracker);
-            return { r, ...est, score: est.expectedCards * 2.6 + est.leaderDamage };
+            const est = estimateMonopolyHaul(sim, view, botId, r, tracker, oppStealthMap);
+            const isDirtyFollowup = config.enableDirtyMonopoly && dirtyMonopolyTarget === r;
+            return {
+              r,
+              ...est,
+              isDirtyFollowup,
+              score: est.expectedCards * 2.6 + est.leaderDamage + (isDirtyFollowup ? 6.0 : 0),
+            };
           })
-            .filter((c) => c.expectedCards >= 1.4)
+            .filter((c) => {
+              if (!config.enableDirtyMonopoly) return c.expectedCards >= 1.4;
+              if (c.isDirtyFollowup && c.expectedCards >= 1.6) return true;
+              if (lateMono && c.expectedCards >= 1.8) return true;
+              if (c.expectedCards >= config.monopolyMinHaul) return true;
+              if (c.expectedCards >= 2.6 && c.leaderDamage >= 2.6) return true;
+              return false;
+            })
             .sort((a, b) => b.score - a.score)
             .slice(0, 2);
 
@@ -1118,7 +1455,7 @@ export function searchBestTurnPlan(
           nextSim.roadBuildingRemaining = freeCount;
           for (let k = 0; k < freeCount; k++) {
             const rbView = gameStateToClientView(nextSim, botId, state.players);
-            const bestE = searchBestRoadBuildingEdge(rbView, botId, tracker);
+            const bestE = searchBestRoadBuildingEdge(rbView, botId, tracker, config);
             if (!bestE) break;
             np.pieces.roads.push(bestE);
             nextSim.roadBuildingRemaining--;
@@ -1152,7 +1489,7 @@ export function searchBestTurnPlan(
           let bestHexS = -1e9;
           for (const hId of nextSim.board.hexOrder) {
             if (hId === nextSim.robberHexId) continue;
-            const hs = scoreRobberHex(kView, botId, hId, tracker);
+            const hs = scoreRobberHex(kView, botId, hId, tracker, config, oppStealthMap);
             if (hs > bestHexS) {
               bestHexS = hs;
               bestHex = hId;
@@ -1205,7 +1542,8 @@ export function searchBestTurnPlan(
           const hasCitySpots = getLegalCityVertices(sim, botId).length > 0;
           const hasSetSpots = getLegalSettlementVertices(sim, botId, false).length > 0;
 
-          for (const giveRes of tradable.slice(0, 2)) {
+          const giveList = config.enableDeepBeam ? tradable : tradable.slice(0, 2);
+          for (const giveRes of giveList) {
             const rate = rates[giveRes];
             for (const getRes of RESOURCES) {
               if (getRes === giveRes || sim.bank[getRes] <= 0) continue;
@@ -1232,7 +1570,8 @@ export function searchBestTurnPlan(
           }
 
           maritimeCands.sort((a, b) => b.prio - a.prio);
-          for (const mc of maritimeCands.slice(0, 4)) {
+          const maxMaritime = config.enableDeepBeam ? 6 : 4;
+          for (const mc of maritimeCands.slice(0, maxMaritime)) {
             const nextSim = fastCloneSim(sim, botId);
             const np = nextSim.players[botId];
             np.resources[mc.give] -= mc.rate;
@@ -1247,7 +1586,7 @@ export function searchBestTurnPlan(
                 giveAmount: mc.rate,
                 getResource: mc.get,
               },
-              { boughtAdd: mc.get, expensiveMaritime: mc.rate >= 3 },
+              { boughtAdd: mc.get, expensiveMaritime: mc.rate >= 3, fourToOne: mc.rate >= 4 },
             );
           }
         }

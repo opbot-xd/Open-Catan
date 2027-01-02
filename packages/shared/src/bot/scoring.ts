@@ -29,6 +29,7 @@ import {
   getStealDistribution,
   type CardTrackerState,
 } from './tracker.js';
+import { DEFAULT_BOT_CONFIG, type BotConfig } from './weights.js';
 
 export interface ProductionProfile {
   pipsByResource: ResourceCounts;
@@ -278,6 +279,8 @@ export function computeOpponentThreat(
   oppId: string,
   botId: string,
   tracker?: CardTrackerState,
+  precomputedStealth?: OpponentStealthThreat,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): number {
   if (oppId === botId) return -1000;
   const opp = state.players[oppId];
@@ -286,7 +289,7 @@ export function computeOpponentThreat(
   const targetVP = state.settings.targetVP;
   const pubVP = computePublicVPFromClient(state, oppId);
   const estHiddenVP = tracker ? estimateOpponentHiddenVP(tracker, state, oppId) : 0;
-  const stealth = analyzeOpponentStealthThreats(state, oppId, tracker);
+  const stealth = precomputedStealth ?? analyzeOpponentStealthThreats(state, oppId, tracker);
   const estTotalVP = pubVP + estHiddenVP + stealth.latentAwardVP;
   const maxPossibleVP = getOpponentMaxPossibleVP(state, oppId, botId);
   const maxBurstVP =
@@ -319,6 +322,16 @@ export function computeOpponentThreat(
   // Bonus if opponent is close to Largest Army
   if (opp.playedKnights >= 2 && state.largestArmyHolder !== oppId) {
     threat += stealth.canStealLAIn1 ? 7.5 : 3.5;
+  }
+
+  // Runaway production-monster awareness: shut down 2+ City / 25+ pip snowballs BEFORE they hit 8 VP!
+  if (config.enableMonsterThreatRobber) {
+    if (opp.pieces.cities.length >= 2) {
+      threat += opp.pieces.cities.length * 3.2;
+    }
+    if (profile.totalPips >= 24) {
+      threat += (profile.totalPips - 22) * 0.65;
+    }
   }
 
   return threat;
@@ -541,6 +554,7 @@ export function scoreMidgameSettlementVertex(
   botId: string,
   vertexId: string,
   oppStealthMap?: ReadonlyMap<string, OpponentStealthThreat>,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): number {
   const board = state.board;
   const info = getVertexInfo(board, vertexId);
@@ -564,28 +578,71 @@ export function scoreMidgameSettlementVertex(
     combinedPips[r] = profile.pipsByResource[r] + info.pipsByResource[r];
     combinedTotal += combinedPips[r];
   }
-  score += scoreHarborValue(info.harbor, combinedPips, combinedTotal) * 1.05;
+  const harborMult = config.enableCityHarborSnowball ? 1.4 : 1.05;
+  score += scoreHarborValue(info.harbor, combinedPips, combinedTotal) * harborMult;
+  if (config.enableCityHarborSnowball && info.harbor === 'generic' && profile.totalPips >= 18) {
+    // Extra urgency for first 3:1 port when our engine is producing heavily!
+    const hasAnyPort = [...pieces.settlements, ...pieces.cities].some(
+      (v) => getVertexHarbor(board, v) !== null,
+    );
+    if (!hasAnyPort) score += 3.2;
+  }
 
   // Blocking value: does placing here split an opponent's road or sit right on their expansion?
   const synthState = clientStateToRuleState(state);
   const occupiedEdges = getAllOccupiedEdges(synthState);
   let oppEdgesTouching = 0;
-  const oppIds = new Set<string>();
+  const oppEdgeCountByPlayer = new Map<string, number>();
   for (const eId of board.vertexToEdges[vertexId] ?? []) {
     const owner = occupiedEdges.get(eId);
     if (owner && owner !== botId) {
       oppEdgesTouching++;
-      oppIds.add(owner);
+      oppEdgeCountByPlayer.set(owner, (oppEdgeCountByPlayer.get(owner) ?? 0) + 1);
     }
   }
   if (oppEdgesTouching >= 2) {
     // Splits an opponent road chain!
     score += 4.5;
-    for (const oId of oppIds) {
+    for (const [oId, cnt] of oppEdgeCountByPlayer.entries()) {
       if (state.longestRoadHolder === oId) score += 5.0;
+      if (config.enableActivePlowing && cnt >= 2 && state.phase !== 'setup') {
+        // True road-network bisection: permanently breaks a 4+ road chain!
+        const oRoadCount = state.players[oId]?.pieces.roads.length ?? 0;
+        if (oRoadCount >= 5) score += 7.5 * config.plowAndBisectWeight;
+        else if (oRoadCount >= 4) score += 4.2 * config.plowAndBisectWeight;
+      }
     }
   } else if (oppEdgesTouching === 1) {
     score += 1.5;
+    if (config.enableActivePlowing && state.phase !== 'setup') {
+      // Direct plow: rival built a road right onto this vertex!
+      const isHighValueSpot = info.totalPips >= 9 || info.harbor !== null;
+      if (isHighValueSpot) {
+        score += (4.5 + (info.harbor && info.harbor !== 'generic' ? 3.0 : 0)) * config.plowAndBisectWeight;
+      }
+    }
+  } else if (config.enableActivePlowing && state.phase !== 'setup') {
+    // 1-hop contested race detection: is an opponent road just 1 edge away from a prime spot?
+    const isPrimeSpot = info.totalPips >= 10 || (info.harbor !== null && info.harbor !== 'generic');
+    if (isPrimeSpot) {
+      let rivalOneRoadAway = false;
+      for (const eId of board.vertexToEdges[vertexId] ?? []) {
+        if (occupiedEdges.has(eId)) continue;
+        const [u, v] = board.edgeToVertices[eId];
+        const nb = u === vertexId ? v : u;
+        for (const e2 of board.vertexToEdges[nb] ?? []) {
+          const o2 = occupiedEdges.get(e2);
+          if (o2 && o2 !== botId) {
+            rivalOneRoadAway = true;
+            break;
+          }
+        }
+        if (rivalOneRoadAway) break;
+      }
+      if (rivalOneRoadAway) {
+        score += (2.8 + (info.harbor ? 1.8 : 0)) * config.plowAndBisectWeight;
+      }
+    }
   }
 
   // Anti-sandbagging plow bonus: building directly on a rival's 1-road LR bridge vertex splits their network!
@@ -605,15 +662,28 @@ export function scoreCityVertex(
   state: ClientGameState,
   botId: string,
   vertexId: string,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): number {
   const board = state.board;
   const info = getVertexInfo(board, vertexId);
   const needWeights = getResourceNeedWeights(state, botId);
 
+  const ownedTwoToOne = new Set<Resource>();
+  if (config.enableCityHarborSnowball) {
+    const pieces = state.players[botId]?.pieces;
+    if (pieces) {
+      for (const v of [...pieces.settlements, ...pieces.cities]) {
+        const h = getVertexHarbor(board, v);
+        if (h && h !== 'generic') ownedTwoToOne.add(h);
+      }
+    }
+  }
+
   let score = 0;
   for (const r of RESOURCES) {
-    // Cities amplify ore/grain snowball strongly
-    const cityMult = r === 'ore' || r === 'grain' ? 1.25 : 1.0;
+    // Cities amplify ore/grain snowball AND matching 2:1 harbor wildcard engines!
+    let cityMult = r === 'ore' || r === 'grain' ? 1.28 : 1.0;
+    if (ownedTwoToOne.has(r)) cityMult = Math.max(cityMult, 1.48);
     score += info.pipsByResource[r] * needWeights[r] * cityMult;
   }
   score += info.distinctResources.size * 0.8;
@@ -621,7 +691,7 @@ export function scoreCityVertex(
   // Slight discount if currently blocked by robber and we don't hold a playable knight
   const touchesRobber = (board.vertexToHexes[vertexId] ?? []).includes(state.robberHexId);
   if (touchesRobber) {
-    score -= 1.2;
+    score -= config.enableCityHarborSnowball ? 2.2 : 1.2;
   }
 
   return score;
@@ -636,6 +706,7 @@ export function getBestOpenSettlementTargets(
   state: ClientGameState,
   botId: string,
   oppStealthMap?: ReadonlyMap<string, OpponentStealthThreat>,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): OpenSettlementTarget[] {
   const synthState = clientStateToRuleState(state);
   const occupiedVertices = getAllOccupiedVertices(synthState);
@@ -645,7 +716,7 @@ export function getBestOpenSettlementTargets(
     if (!isDistanceRuleSatisfied(state.board, occupiedVertices, vId)) continue;
     targets.push({
       vertexId: vId,
-      score: scoreMidgameSettlementVertex(state, botId, vId, oppStealthMap),
+      score: scoreMidgameSettlementVertex(state, botId, vId, oppStealthMap, config),
     });
   }
 
@@ -734,6 +805,8 @@ export function scoreRoadEdge(
   edgeId: string,
   mustTouchVertexId?: string | null,
   oppStealthMap?: ReadonlyMap<string, OpponentStealthThreat>,
+  precomputedTargetScores?: ReadonlyMap<string, number>,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): number {
   const board = state.board;
   const synthState = clientStateToRuleState(state);
@@ -742,9 +815,15 @@ export function scoreRoadEdge(
   const pair = board.edgeToVertices[edgeId];
   if (!pair) return -1000;
 
-  const targetScores = new Map<string, number>();
-  for (const t of getBestOpenSettlementTargets(state, botId, oppStealthMap).slice(0, 18)) {
-    targetScores.set(t.vertexId, t.score);
+  let targetScores: ReadonlyMap<string, number>;
+  if (precomputedTargetScores) {
+    targetScores = precomputedTargetScores;
+  } else {
+    const built = new Map<string, number>();
+    for (const t of getBestOpenSettlementTargets(state, botId, oppStealthMap, config).slice(0, 18)) {
+      built.set(t.vertexId, t.score);
+    }
+    targetScores = built;
   }
 
   // Determine the outward endpoint(s) of this edge
@@ -866,6 +945,8 @@ export function scoreRobberHex(
   botId: string,
   hexId: string,
   tracker?: CardTrackerState,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
+  precomputedStealthMap?: ReadonlyMap<string, OpponentStealthThreat>,
 ): number {
   const board = state.board;
   const hex = board.hexes[hexId];
@@ -880,6 +961,8 @@ export function scoreRobberHex(
 
   // Cache per-opponent threat & stealth once for this hex
   const oppThreatCache = new Map<string, { threat: number; stealth: OpponentStealthThreat }>();
+  const myTurnIdx = state.turnOrder.indexOf(botId);
+  const nPlayers = state.turnOrder.length;
 
   let selfPenalty = 0;
   let oppImpact = 0;
@@ -895,8 +978,10 @@ export function scoreRobberHex(
     } else {
       let cached = oppThreatCache.get(occ.playerId);
       if (!cached) {
-        const stealth = analyzeOpponentStealthThreats(state, occ.playerId, tracker);
-        const threat = computeOpponentThreat(state, occ.playerId, botId, tracker);
+        const stealth =
+          precomputedStealthMap?.get(occ.playerId) ??
+          analyzeOpponentStealthThreats(state, occ.playerId, tracker);
+        const threat = computeOpponentThreat(state, occ.playerId, botId, tracker, stealth, config);
         cached = { threat, stealth };
         oppThreatCache.set(occ.playerId, cached);
       }
@@ -907,7 +992,17 @@ export function scoreRobberHex(
       if (stealth.canStealLRIn1 && (res === 'lumber' || res === 'brick')) {
         denialMult = 1.44;
       }
-      oppImpact += threat * (pips + 0.5) * mult * denialMult;
+      // Turn-order urgency: prioritize locking down a dangerous leader who rolls immediately next!
+      let turnOrderMult = 1.0;
+      if (config.enableTurnOrderRobber && nPlayers > 1 && myTurnIdx !== -1 && threat >= 15) {
+        const oIdx = state.turnOrder.indexOf(occ.playerId);
+        if (oIdx !== -1) {
+          const turnsUntilOpp = (oIdx - myTurnIdx + nPlayers) % nPlayers;
+          if (turnsUntilOpp === 1) turnOrderMult = 1.18;
+          else if (turnsUntilOpp === 2) turnOrderMult = 1.06;
+        }
+      }
+      oppImpact += threat * (pips + 0.5) * mult * denialMult * turnOrderMult;
 
       // Belief-aware urgent blocking: huge bonus for blocking the exact resource a rival needs to build!
       if (tracker && res && pips > 0) {

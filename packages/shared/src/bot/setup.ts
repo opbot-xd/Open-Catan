@@ -3,6 +3,7 @@ import {
   RESOURCES,
   TERRAIN_TO_RESOURCE,
 } from '../board/config.js';
+import { createRng } from '../rng.js';
 import {
   clientStateToRuleState,
   getAllOccupiedEdges,
@@ -24,6 +25,7 @@ import {
   getVertexHarbor,
   getVertexInfo,
 } from './scoring.js';
+import { DEFAULT_BOT_CONFIG, type BotConfig } from './weights.js';
 
 export type SetupArchetype = 'ows' | 'road_expansion' | 'port_specialist' | 'balanced';
 
@@ -759,6 +761,7 @@ export function scoreStrategicOpeningEmpire(
   profile: SetupStrategyProfile,
   round2VertexId?: string | null,
   occupiedEdges?: Map<string, string>,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): number {
   const board = state.board;
   const occEdges = occupiedEdges ?? getOccupiedEdgesFromClient(state);
@@ -787,7 +790,18 @@ export function scoreStrategicOpeningEmpire(
 
   // 1. Strategy- & scarcity-weighted production pips (PIPS ARE KING IN CATAN OPENINGS!)
   for (const r of RESOURCES) {
-    score += pips[r] * 2.15 * profile.resourceWeights[r] * analysis.scarcityMultipliers[r];
+    const owsResMult =
+      r === 'ore' || r === 'grain'
+        ? 1.0 + (config.setupOwsWeight - 1.0) * 0.28
+        : r === 'wool'
+          ? 1.0 + (config.setupOwsWeight - 1.0) * 0.12
+          : 1.0;
+    score +=
+      pips[r] *
+      config.setupPipWeight *
+      profile.resourceWeights[r] *
+      analysis.scarcityMultipliers[r] *
+      owsResMult;
   }
 
   // 2. Bottleneck / Monopoly Lock bonus: reward securing the scarce/concentrated top hexes!
@@ -821,7 +835,7 @@ export function scoreStrategicOpeningEmpire(
   for (const r of RESOURCES) {
     effectiveResCount += Math.min(1, pips[r] / 3.0);
   }
-  score += effectiveResCount * profile.diversityWeight * 1.15;
+  score += effectiveResCount * profile.diversityWeight * config.setupDiversityWeight;
 
   if (settlementVertices.length >= 2) {
     if (effectiveResCount >= 4.4) score += profile.fiveResBonus;
@@ -872,8 +886,8 @@ export function scoreStrategicOpeningEmpire(
   const devTriple = Math.min(pips.wool, pips.grain, pips.ore);
   score +=
     woodBrickPair * profile.woodBrickPairWeight * 0.9 +
-    wheatOrePair * profile.wheatOrePairWeight * 0.95 +
-    devTriple * profile.devTripleWeight * 0.85;
+    wheatOrePair * profile.wheatOrePairWeight * 0.95 * config.setupOwsWeight +
+    devTriple * profile.devTripleWeight * 0.85 * config.setupOwsWeight;
 
   // 6. Number diversity & red-number (6 + 8) coverage
   score += numbers.size * 1.05;
@@ -900,7 +914,7 @@ export function scoreStrategicOpeningEmpire(
         hVal = 0.15;
       }
     }
-    score += hVal * Math.min(1.2, profile.portDirectWeight);
+    score += hVal * Math.min(1.2, profile.portDirectWeight) * config.setupPortWeight;
   }
 
   // 8. Penalize desert/1-hex/2-hex low-yield vertices cleanly!
@@ -941,24 +955,26 @@ export function scoreStrategicOpeningEmpire(
   );
 
   // 10. 1-Settlement-Away Projected Port Corridor Synergy!
-  score += computeProjectedPortSynergy(
-    state,
-    botId,
-    settlementVertices,
-    occupiedVertices,
-    occEdges,
-    pips,
-    totalPips,
-    ports,
-    hasTurn1RoadHand,
-    profile,
-  );
+  score +=
+    computeProjectedPortSynergy(
+      state,
+      botId,
+      settlementVertices,
+      occupiedVertices,
+      occEdges,
+      pips,
+      totalPips,
+      ports,
+      hasTurn1RoadHand,
+      profile,
+    ) * config.setupPortWeight;
 
   // 11. Expansion corridor quality (weighted by strategy!)
   const exp = computeCorridorQuality(board, settlementVertices, occupiedVertices);
   score +=
     (exp.best * 0.25 + exp.second * 0.14 + Math.min(5, exp.count) * 0.45) *
-    profile.expansionWeight;
+    profile.expansionWeight *
+    config.setupExpansionWeight;
 
   // 12. Round 2 starting hand synergy & race tempo
   if (round2VertexId && r2Info) {
@@ -968,6 +984,31 @@ export function scoreStrategicOpeningEmpire(
     if (hasTurn1DevHand) {
       score += 1.9 + (profile.archetype === 'ows' ? 1.5 : 0);
     }
+  }
+
+  // 13. Analytical Opening Tempo (expected rolls to 1st City + 3rd Settlement!)
+  if (config.enableOpeningTempo && settlementVertices.length >= 2) {
+    // Effective port-assisted rate per 36 rolls
+    const rateOf = (r: Resource): number =>
+      ports.has(r) ? 2 : ports.has('generic') ? 3 : 4;
+    const gRate = pips.grain / 36;
+    const oRate = pips.ore / 36;
+    const lRate = pips.lumber / 36;
+    const bRate = pips.brick / 36;
+    const wRate = pips.wool / 36;
+
+    // Effective City production rate (including harbor conversions of non-city cards)
+    const wildForCity = lRate / rateOf('lumber') + bRate / rateOf('brick') + wRate / rateOf('wool');
+    const xG = Math.max(0, Math.min(wildForCity, (2 * oRate + 2 * wildForCity - 3 * gRate) / 5));
+    const cityPerRoll = Math.min((gRate + xG) / 2, (oRate + (wildForCity - xG)) / 3);
+
+    // Effective Settlement production rate (L+B+W+G)
+    const minSet = Math.min(lRate, bRate, wRate, gRate);
+    const wildForSet = oRate / rateOf('ore');
+    const setPerRoll = minSet + wildForSet * 0.22;
+
+    // Reward fast snowballing openings (high City cadence + solid Settlement cadence)
+    score += Math.min(0.14, cityPerRoll) * 42.0 + Math.min(0.14, setPerRoll) * 24.0;
   }
 
   return score;
@@ -985,6 +1026,7 @@ export function scoreStrategicSetupVertex(
   profile?: SetupStrategyProfile,
   occupiedVerts?: Map<string, { playerId: string; kind: 'settlement' | 'city' }>,
   occupiedEdges?: Map<string, string>,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): number {
   const baseOccupied = occupiedVerts ?? getOccupiedVerticesFromClient(state);
   const nextOccupied = new Map(baseOccupied);
@@ -1003,6 +1045,7 @@ export function scoreStrategicSetupVertex(
     activeProfile,
     isRound2 ? vertexId : null,
     occupiedEdges,
+    config,
   );
 
   // Penalize isolated 1-hex coastal spots in Round 1 unless it's a monster matching port for a late pick
@@ -1295,6 +1338,370 @@ function buildRound1Shortlist(
 }
 
 /**
+ * Fast, 100%-deterministic 28-round Board-Economy Monte Carlo Rollout for Setup openings!
+ * Simulates real dice rolls, robber 7-discards, harbor conversions, Cities, Settlements,
+ * and Dev Cards for ALL players on this exact board so Setup captures true compounding
+ * economy, dice-number correlation, port snowballs, and 7-roll burst risk!
+ */
+function simulateOpeningEconomyRollout(
+  board: BoardData,
+  turnOrder: readonly string[],
+  botId: string,
+  playerSetts: Record<string, string[]>,
+  r2VertexByPlayer: Record<string, string | null>,
+  numRollouts = 24,
+  rounds = 26,
+): number {
+  const n = turnOrder.length;
+  const botIdx = turnOrder.indexOf(botId);
+  if (botIdx === -1) return 0;
+
+  // Precompute per-vertex hex yields (number, resourceIndex 0..4) & harbor
+  const resIdx = (r: Resource): number =>
+    r === 'lumber' ? 0 : r === 'brick' ? 1 : r === 'wool' ? 2 : r === 'grain' ? 3 : 4;
+
+  // Collect starting yields & harbors for each player
+  interface FastPlayer {
+    // yields[roll 2..12][res 0..4]
+    yields: Int8Array; // 13 * 5
+    rates: Int8Array; // 5 (2, 3, or 4)
+    hand: Int16Array; // 5
+    setts: number;
+    cities: number;
+    vp: number;
+    devs: number;
+    bestVertPips: number[];
+    totalPips: number;
+    openExpansionBonus: number;
+  }
+
+  const occupied = new Set<string>();
+  for (const pid of turnOrder) {
+    for (const v of playerSetts[pid] ?? []) occupied.add(v);
+  }
+
+  const basePlayers: FastPlayer[] = turnOrder.map((pid) => {
+    const yields = new Int8Array(13 * 5);
+    const rates = new Int8Array([4, 4, 4, 4, 4]);
+    const hand = new Int16Array(5);
+    const setts = playerSetts[pid] ?? [];
+    const bestVertPips: number[] = [];
+    let totalPips = 0;
+
+    for (const v of setts) {
+      const h = getVertexHarbor(board, v);
+      if (h === 'generic') {
+        for (let r = 0; r < 5; r++) if (rates[r] > 3) rates[r] = 3;
+      } else if (h) {
+        rates[resIdx(h)] = 2;
+      }
+      let vPips = 0;
+      for (const hId of board.vertexToHexes[v] ?? []) {
+        const hex = board.hexes[hId];
+        if (!hex || !hex.numberToken) continue;
+        const r = TERRAIN_TO_RESOURCE[hex.terrain];
+        if (!r) continue;
+        const ri = resIdx(r);
+        yields[hex.numberToken * 5 + ri] += 1;
+        const p = PIPS_BY_NUMBER[hex.numberToken] ?? 0;
+        vPips += p;
+        totalPips += p;
+      }
+      bestVertPips.push(vPips);
+    }
+    bestVertPips.sort((a, b) => b - a);
+
+    // Round 2 starting hand
+    const r2v = r2VertexByPlayer[pid];
+    if (r2v) {
+      for (const hId of board.vertexToHexes[r2v] ?? []) {
+        const hex = board.hexes[hId];
+        if (!hex) continue;
+        const r = TERRAIN_TO_RESOURCE[hex.terrain];
+        if (r) hand[resIdx(r)] += 1;
+      }
+    }
+
+    // Best open 2-hop expansion pip quality (used when player builds 3rd/4th settlement)
+    let bestExpPips = 7;
+    let bestExpPort: HarborType | null = null;
+    for (const v of setts) {
+      for (const v2 of getTwoHopVertices(board, v)) {
+        if (occupied.has(v2)) continue;
+        let blocked = false;
+        for (const adj of board.vertexToVertices[v2] ?? []) {
+          if (occupied.has(adj)) {
+            blocked = true;
+            break;
+          }
+        }
+        if (blocked) continue;
+        const info = getVertexInfo(board, v2);
+        const eff = info.totalPips + (info.harbor ? 2.5 : 0);
+        if (eff > bestExpPips) {
+          bestExpPips = eff;
+          bestExpPort = info.harbor;
+        }
+      }
+    }
+    if (bestExpPort === 'generic') {
+      bestExpPips += 1.5;
+    }
+
+    return {
+      yields,
+      rates,
+      hand,
+      setts: setts.length,
+      cities: 0,
+      vp: setts.length,
+      devs: 0,
+      bestVertPips,
+      totalPips,
+      openExpansionBonus: bestExpPips,
+    };
+  });
+
+  // Deterministic seed tied strictly to board topology + placement (pure!)
+  const seedKey =
+    `rollout-${botId}-${(playerSetts[botId] ?? []).join(',')}-` +
+    board.hexOrder.slice(0, 6).map((h) => board.hexes[h].numberToken ?? 0).join('');
+  const rng = createRng(seedKey);
+
+  let totalScore = 0;
+
+  for (let sim = 0; sim < numRollouts; sim++) {
+    const ps = basePlayers.map((bp) => ({
+      yields: new Int8Array(bp.yields),
+      rates: new Int8Array(bp.rates),
+      hand: new Int16Array(bp.hand),
+      setts: bp.setts,
+      cities: bp.cities,
+      vp: bp.vp,
+      devs: bp.devs,
+      totalPips: bp.totalPips,
+      openExpansionBonus: bp.openExpansionBonus,
+      upgraded: 0,
+    }));
+
+    let robbedIdx = -1;
+    let robbedNum = 0;
+    let winner = -1;
+
+    for (let rd = 0; rd < rounds && winner === -1; rd++) {
+      for (let turn = 0; turn < n && winner === -1; turn++) {
+        const d1 = Math.floor(rng() * 6) + 1;
+        const d2 = Math.floor(rng() * 6) + 1;
+        const roll = d1 + d2;
+
+        if (roll === 7) {
+          // 7-roll discard half for hands > 7
+          for (let i = 0; i < n; i++) {
+            const h = ps[i].hand;
+            let sz = h[0] + h[1] + h[2] + h[3] + h[4];
+            if (sz > 7) {
+              let drop = Math.floor(sz / 2);
+              while (drop > 0) {
+                // Drop most abundant surplus (prefer keeping Ore[4] & Grain[3])
+                let bestR = 0;
+                let bestVal = -999;
+                for (let r = 0; r < 5; r++) {
+                  if (h[r] <= 0) continue;
+                  const v = h[r] * 2 - (r >= 3 ? 1.5 : 0);
+                  if (v > bestVal) {
+                    bestVal = v;
+                    bestR = r;
+                  }
+                }
+                h[bestR]--;
+                drop--;
+              }
+            }
+          }
+          // Move robber onto highest-VP / highest-pip opponent's best number
+          let target = -1;
+          let targetScore = -1;
+          for (let i = 0; i < n; i++) {
+            if (i === turn) continue;
+            const ts = ps[i].vp * 5 + ps[i].totalPips * 0.4;
+            if (ts > targetScore) {
+              targetScore = ts;
+              target = i;
+            }
+          }
+          robbedIdx = target;
+          robbedNum = target >= 0 && ps[target].yields[6 * 5 + 4] + ps[target].yields[6 * 5 + 3] > 0 ? 6 : 8;
+          // Random steal 1 card from target if they hold any
+          if (target >= 0) {
+            const th = ps[target].hand;
+            const tSz = th[0] + th[1] + th[2] + th[3] + th[4];
+            if (tSz > 0) {
+              let pick = Math.floor(rng() * tSz);
+              for (let r = 0; r < 5; r++) {
+                if (pick < th[r]) {
+                  th[r]--;
+                  ps[turn].hand[r]++;
+                  break;
+                }
+                pick -= th[r];
+              }
+            }
+          }
+        } else {
+          // Distribute dice production
+          const off = roll * 5;
+          for (let i = 0; i < n; i++) {
+            const y = ps[i].yields;
+            const h = ps[i].hand;
+            // Approximate robber blocking 1 card on robbed player's 6/8
+            const blockPenalty = i === robbedIdx && roll === robbedNum ? 1 : 0;
+            let blocked = blockPenalty;
+            for (let r = 4; r >= 0; r--) {
+              let gain = y[off + r];
+              if (blocked > 0 && gain > 0) {
+                gain--;
+                blocked--;
+              }
+              h[r] += gain;
+            }
+          }
+        }
+
+        // Active player greedy GM build step (Harbor trade + City + Settlement + Dev Card)
+        const ap = ps[turn];
+        const h = ap.hand;
+        const rates = ap.rates;
+
+        // 1. Harbor trade toward City (if 1 card away and affordable!)
+        const tryHarborFor = (needR: number, keep: readonly number[]): boolean => {
+          for (let r = 0; r < 5; r++) {
+            if (r === needR) continue;
+            const rate = rates[r];
+            if (h[r] - keep[r] >= rate) {
+              h[r] -= rate;
+              h[needR] += 1;
+              return true;
+            }
+          }
+          return false;
+        };
+
+        // Try up to 2 harbor trades to finish a City
+        if (ap.setts > 0 && ap.cities < 4) {
+          const missG = Math.max(0, 2 - h[3]);
+          const missO = Math.max(0, 3 - h[4]);
+          if (missG + missO === 1) {
+            tryHarborFor(missG === 1 ? 3 : 4, [0, 0, 0, 2, 3]);
+          }
+        }
+
+        // Build City!
+        while (ap.setts > 0 && ap.cities < 4 && h[3] >= 2 && h[4] >= 3) {
+          h[3] -= 2;
+          h[4] -= 3;
+          ap.setts--;
+          ap.cities++;
+          ap.vp++;
+          // Compound production (~+42% boost on best settlement's yields!)
+          const gainPips = basePlayers[turn].bestVertPips[Math.min(ap.upgraded, basePlayers[turn].bestVertPips.length - 1)] ?? 9;
+          ap.upgraded++;
+          ap.totalPips += gainPips;
+          // Amplify highest-pip existing yield entries to approximate doubling best vertex
+          let adds = Math.min(3, Math.max(2, Math.round(gainPips / 3.5)));
+          for (const num of [6, 8, 5, 9, 4, 10]) {
+            if (adds <= 0) break;
+            for (let r = 4; r >= 0 && adds > 0; r--) {
+              if (ap.yields[num * 5 + r] > 0) {
+                ap.yields[num * 5 + r] += 1;
+                adds--;
+              }
+            }
+          }
+        }
+
+        // Try harbor trade for Settlement (needs 1L,1B,1W,1G + approximate 2 roads amortized via 1 extra L/B)
+        if (ap.setts < 5) {
+          const needSet = [1, 1, 1, 1, 0];
+          const missIdx: number[] = [];
+          for (let r = 0; r < 4; r++) if (h[r] < 1) missIdx.push(r);
+          if (missIdx.length === 1) {
+            tryHarborFor(missIdx[0], needSet);
+          }
+        }
+
+        // Build Settlement (require 2L+2B+1W+1G for 3rd/4th settlement to reflect road cost!)
+        if (ap.setts < 5 && h[0] >= 2 && h[1] >= 2 && h[2] >= 1 && h[3] >= 1) {
+          h[0] -= 2;
+          h[1] -= 2;
+          h[2] -= 1;
+          h[3] -= 1;
+          ap.setts++;
+          ap.vp++;
+          ap.totalPips += Math.max(6, ap.openExpansionBonus * 0.85);
+          // Add modest new production onto weakest resource
+          let minR = 3;
+          let minSum = 99;
+          for (let r = 0; r < 5; r++) {
+            let s = 0;
+            for (let d = 2; d <= 12; d++) s += ap.yields[d * 5 + r];
+            if (s < minSum) {
+              minSum = s;
+              minR = r;
+            }
+          }
+          ap.yields[5 * 5 + minR] += 1;
+          ap.yields[9 * 5 + ((minR + 1) % 5)] += 1;
+          // Chance of unlocking 3:1 port on 3rd settlement
+          if (ap.setts + ap.cities === 3) {
+            for (let r = 0; r < 5; r++) if (rates[r] > 3) rates[r] = 3;
+          }
+        }
+
+        // Buy Dev Card with surplus O+G+W (or when >6 cards)
+        while (h[2] >= 1 && h[3] >= 1 && h[4] >= 1 && (h[0] + h[1] + h[2] + h[3] + h[4] >= 6 || ap.cities >= 1)) {
+          h[2]--;
+          h[3]--;
+          h[4]--;
+          ap.devs++;
+          // Expected ~0.2 VP direct + Knight/Largest Army value
+          if (ap.devs === 4) ap.vp += 2; // approximates Largest Army
+          else if (ap.devs % 5 === 0) ap.vp += 1; // approximates VP card
+        }
+
+        // Trim >7 hand via best harbor rate
+        let sz = h[0] + h[1] + h[2] + h[3] + h[4];
+        if (sz > 7) {
+          for (let r = 0; r < 5 && sz > 7; r++) {
+            if (h[r] >= rates[r]) {
+              const targetR = h[4] < 3 ? 4 : 3;
+              if (targetR !== r) {
+                h[r] -= rates[r];
+                h[targetR] += 1;
+                sz = h[0] + h[1] + h[2] + h[3] + h[4];
+              }
+            }
+          }
+        }
+
+        if (ap.vp >= 10) {
+          winner = turn;
+        }
+      }
+    }
+
+    const myVP = ps[botIdx].vp;
+    let bestOppVP = 0;
+    for (let i = 0; i < n; i++) {
+      if (i !== botIdx && ps[i].vp > bestOppVP) bestOppVP = ps[i].vp;
+    }
+    const winBonus = winner === botIdx ? 6.0 : myVP > bestOppVP ? 2.5 : myVP === bestOppVP ? 0.5 : 0;
+    totalScore += (myVP - bestOppVP * 0.55) * 2.2 + ps[botIdx].totalPips * 0.08 + winBonus;
+  }
+
+  return totalScore / numRollouts;
+}
+
+/**
  * Seat-aware, board-adaptive Setup Settlement Search:
  * - Last seat (Round 1): EXACT joint (v1, v2) back-to-back combo search across both R1/R2 orderings!
  * - Non-last seat (Round 1): Board-aware snake-draft minimax lookahead + counter-opening denial!
@@ -1303,6 +1710,7 @@ function buildRound1Shortlist(
 export function searchStrategicSetupSettlement(
   state: ClientGameState,
   botId: string,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): string | null {
   const synth = clientStateToRuleState(state);
   const legal = getLegalSettlementVertices(synth, botId, true);
@@ -1327,13 +1735,14 @@ export function searchStrategicSetupSettlement(
     }
 
     for (const v of legal) {
-      let s = scoreStrategicSetupVertex(state, botId, v, true, analysis, profile);
+      let s = scoreStrategicSetupVertex(state, botId, v, true, analysis, profile, undefined, undefined, config);
       // Allow opportunistic pivot in R2 if a killer 2:1 port combo completes cleanly
       const vHarbor = getVertexHarbor(state.board, v);
       if (vHarbor && vHarbor !== 'generic') {
         const portProf = altProfiles.find((p) => p.targetPortResource === vHarbor);
         if (portProf) {
-          const ps = scoreStrategicSetupVertex(state, botId, v, true, analysis, portProf) - 0.8;
+          const ps =
+            scoreStrategicSetupVertex(state, botId, v, true, analysis, portProf, undefined, undefined, config) - 0.8;
           if (ps > s) s = ps;
         }
       }
@@ -1363,6 +1772,50 @@ export function searchStrategicSetupSettlement(
         bestV = v;
       }
     }
+
+    // With Setup Economy Rollout: run deterministic 26-round economy simulations across top 5 R2 candidates!
+    if (config.enableSetupRollout && legal.length >= 2) {
+      const rankedR2 = legal
+        .map((v) => ({
+          v,
+          s: scoreStrategicSetupVertex(state, botId, v, true, analysis, profile, undefined, undefined, config),
+        }))
+        .sort((a, b) => b.s - a.s)
+        .slice(0, 5);
+      // Include heuristic bestV in case road bonus put it #1
+      if (!rankedR2.some((x) => x.v === bestV)) {
+        rankedR2.push({ v: bestV, s: bestScore });
+      }
+      const basePlayerSetts: Record<string, string[]> = {};
+      const baseR2: Record<string, string | null> = {};
+      for (const pid of state.turnOrder) {
+        const sArr = state.players[pid]?.pieces.settlements ?? [];
+        basePlayerSetts[pid] = [...sArr];
+        baseR2[pid] = sArr[1] ?? sArr[0] ?? null;
+      }
+      let bestRollV = bestV;
+      let bestRollTotal = -1e9;
+      for (const cand of rankedR2) {
+        const pSetts = { ...basePlayerSetts, [botId]: [...existing, cand.v] };
+        const pR2 = { ...baseR2, [botId]: cand.v };
+        const rollScore = simulateOpeningEconomyRollout(
+          state.board,
+          state.turnOrder,
+          botId,
+          pSetts,
+          pR2,
+          20,
+          26,
+        );
+        const blended = cand.s + rollScore * 1.15;
+        if (blended > bestRollTotal) {
+          bestRollTotal = blended;
+          bestRollV = cand.v;
+        }
+      }
+      return bestRollV;
+    }
+
     return bestV;
   }
 
@@ -1375,7 +1828,8 @@ export function searchStrategicSetupSettlement(
 
   if (isLastPick) {
     const baseOcc = getOccupiedVerticesFromClient(state);
-    const shortlist = buildRound1Shortlist(state, botId, legal, analysis, profile, 18);
+    const shortlistLimit = config.enableOpeningTempo ? 22 : 18;
+    const shortlist = buildRound1Shortlist(state, botId, legal, analysis, profile, shortlistLimit);
 
     // Evaluate candidate strategies that make sense on this board for a 2-pick combo
     const comboProfiles: SetupStrategyProfile[] = [profile];
@@ -1392,6 +1846,8 @@ export function searchStrategicSetupSettlement(
 
     let bestFirstVertex = shortlist[0];
     let bestPairScore = -1e9;
+
+    const topPairs: Array<{ r1: string; r2: string; score: number }> = [];
 
     for (let i = 0; i < shortlist.length; i++) {
       const a = shortlist[i];
@@ -1414,8 +1870,17 @@ export function searchStrategicSetupSettlement(
             // Slight bias toward strategies favored by the board
             const archBias = (analysis.archetypeAffinities[cp.archetype] - analysis.archetypeAffinities[profile.archetype]) * 0.18;
             const val =
-              scoreStrategicOpeningEmpire(state, botId, [r1, r2], occAfter, analysis, cp, r2, baseOccEdges) +
-              archBias;
+              scoreStrategicOpeningEmpire(
+                state,
+                botId,
+                [r1, r2],
+                occAfter,
+                analysis,
+                cp,
+                r2,
+                baseOccEdges,
+                config,
+              ) + archBias;
             if (val > bestProfileScore) bestProfileScore = val;
           }
 
@@ -1423,8 +1888,43 @@ export function searchStrategicSetupSettlement(
             bestPairScore = bestProfileScore;
             bestFirstVertex = r1;
           }
+          if (config.enableSetupRollout) {
+            topPairs.push({ r1, r2, score: bestProfileScore });
+          }
         }
       }
+    }
+
+    if (config.enableSetupRollout && topPairs.length >= 2) {
+      topPairs.sort((a, b) => b.score - a.score);
+      const basePlayerSetts: Record<string, string[]> = {};
+      const baseR2: Record<string, string | null> = {};
+      for (const pid of state.turnOrder) {
+        const sArr = state.players[pid]?.pieces.settlements ?? [];
+        basePlayerSetts[pid] = [...sArr];
+        baseR2[pid] = sArr[0] ?? null;
+      }
+      let bestRollR1 = bestFirstVertex;
+      let bestBlended = -1e9;
+      for (const tp of topPairs.slice(0, 6)) {
+        const pSetts = { ...basePlayerSetts, [botId]: [tp.r1, tp.r2] };
+        const pR2 = { ...baseR2, [botId]: tp.r2 };
+        const rollScore = simulateOpeningEconomyRollout(
+          state.board,
+          state.turnOrder,
+          botId,
+          pSetts,
+          pR2,
+          20,
+          26,
+        );
+        const blended = tp.score + rollScore * 1.15;
+        if (blended > bestBlended) {
+          bestBlended = blended;
+          bestRollR1 = tp.r1;
+        }
+      }
+      return bestRollR1;
     }
 
     return bestFirstVertex;
@@ -1454,7 +1954,17 @@ export function searchStrategicSetupSettlement(
   const rootOccVerts = getOccupiedVerticesFromClient(state);
 
   for (const candV of shortlist) {
-    const r1Base = scoreStrategicSetupVertex(state, botId, candV, false, analysis, profile, rootOccVerts, baseOccEdges);
+    const r1Base = scoreStrategicSetupVertex(
+      state,
+      botId,
+      candV,
+      false,
+      analysis,
+      profile,
+      rootOccVerts,
+      baseOccEdges,
+      config,
+    );
     const simState = cloneClientPiecesOnly(state);
     simState.players[botId].pieces.settlements.push(candV);
     const simOcc = new Map(rootOccVerts);
@@ -1485,7 +1995,17 @@ export function searchStrategicSetupSettlement(
     let bestR2Score = 0;
     let bestR2Vertex: string | null = null;
     for (const v2 of myR2Legal) {
-      const s2 = scoreStrategicSetupVertex(simState, botId, v2, true, analysis, myR2Profile, simOcc, baseOccEdges);
+      const s2 = scoreStrategicSetupVertex(
+        simState,
+        botId,
+        v2,
+        true,
+        analysis,
+        myR2Profile,
+        simOcc,
+        baseOccEdges,
+        config,
+      );
       if (s2 > bestR2Score) {
         bestR2Score = s2;
         bestR2Vertex = v2;

@@ -6,6 +6,7 @@ import {
 } from '../rules/queries.js';
 import type { ClientGameState, GameAction } from '../types.js';
 import {
+  chooseSmartDirtyMonopolyOffer,
   chooseSmartTradeOffer,
   createBotMemory,
   pickBestRoadEdge,
@@ -14,9 +15,12 @@ import {
   syncBotMemory,
   type BotMemory,
 } from './planner.js';
+import { formatTradeOfferKey } from './trading.js';
 import {
+  analyzeOpponentStealthThreats,
   chooseRobberVictim,
   scoreRobberHex,
+  type OpponentStealthThreat,
 } from './scoring.js';
 import {
   evaluateFullBoardState,
@@ -75,10 +79,17 @@ export {
 } from './setup.js';
 export {
   chooseCleverTradeOffer,
+  chooseDirtyMonopolyTradeOffer,
   evaluateSmartIncomingTrade,
   isOpponentUnderTradeEmbargo,
   STRICT_TRADE_EMBARGO_VP,
 } from './trading.js';
+export {
+  BASELINE_BOT_CONFIG,
+  DEFAULT_BOT_CONFIG,
+  resolveBotConfig,
+  type BotConfig,
+} from './weights.js';
 export {
   createCardTracker,
   estimateOpponentHiddenVP,
@@ -122,7 +133,7 @@ export function chooseSmartBotAction(
   if (state.phase === 'discard') {
     const req = state.discardRequired[botId];
     if (req && req > 0) {
-      const resources = searchBestDiscard(state, botId, req, memory.tracker);
+      const resources = searchBestDiscard(state, botId, req, memory.tracker, memory.config);
       return { type: 'discardCards', resources };
     }
     return null;
@@ -133,7 +144,7 @@ export function chooseSmartBotAction(
     const incoming = getIncomingTradeOffers(state, botId);
     if (incoming.length > 0) {
       const offer = incoming[0];
-      if (shouldAcceptIncomingTrade(state, botId, offer, memory.tracker)) {
+      if (shouldAcceptIncomingTrade(state, botId, offer, memory.tracker, memory.config)) {
         return { type: 'acceptTrade', offerId: offer.id };
       }
       return { type: 'declineTrade', offerId: offer.id };
@@ -152,7 +163,7 @@ export function chooseSmartBotAction(
   // 5. Setup snake draft (Round 1 snake-draft minimax lookahead; Round 2 joint settlement+road)
   if (state.phase === 'setup' && state.setup) {
     if (state.setup.step === 'settlement') {
-      const bestVertex = searchBestSetupSettlement(state, botId);
+      const bestVertex = searchBestSetupSettlement(state, botId, memory.config);
       return bestVertex ? { type: 'placeSetupSettlement', vertexId: bestVertex } : null;
     }
     const bestRoad = pickBestRoadEdge(state, botId, state.setup.lastSettlementVertexId);
@@ -161,7 +172,7 @@ export function chooseSmartBotAction(
 
   // 6. Roll phase (pre-roll Knight when robbed or winning Largest Army)
   if (state.phase === 'roll') {
-    if (shouldPlayPreRollKnight(state, botId)) {
+    if (shouldPlayPreRollKnight(state, botId, memory.config)) {
       return { type: 'playKnight' };
     }
     return { type: 'rollDice' };
@@ -169,11 +180,17 @@ export function chooseSmartBotAction(
 
   // 7. Robber move (belief-aware leader targeting, urgent-need hex blocking, expected steal value)
   if (state.phase === 'robber_move') {
+    const oppStealthMap = new Map<string, OpponentStealthThreat>();
+    for (const oId of state.turnOrder) {
+      if (oId !== botId) {
+        oppStealthMap.set(oId, analyzeOpponentStealthThreats(state, oId, memory.tracker));
+      }
+    }
     let bestHex = state.board.hexOrder.find((h) => h !== state.robberHexId) ?? state.board.hexOrder[0];
     let bestScore = -1e9;
     for (const hId of state.board.hexOrder) {
       if (hId === state.robberHexId) continue;
-      const s = scoreRobberHex(state, botId, hId, memory.tracker);
+      const s = scoreRobberHex(state, botId, hId, memory.tracker, memory.config, oppStealthMap);
       if (s > bestScore) {
         bestScore = s;
         bestHex = hId;
@@ -190,7 +207,7 @@ export function chooseSmartBotAction(
 
   // 9. Road Building free roads (joint 2-road lookahead search!)
   if (state.phase === 'road_building') {
-    const bestRoad = searchBestRoadBuildingEdge(state, botId, memory.tracker);
+    const bestRoad = searchBestRoadBuildingEdge(state, botId, memory.tracker, memory.config);
     return bestRoad ? { type: 'placeFreeRoad', edgeId: bestRoad } : null;
   }
 
@@ -206,20 +223,51 @@ export function chooseSmartBotAction(
       botId,
       memory.boughtResourcesThisTurn,
       memory.tracker,
+      memory.config,
+      memory.dirtyMonopolyTarget,
     );
 
-    // Before ending turn or paying a steep 3:1 / 4:1 bank trade (when not winning immediately),
-    // try a laser-targeted player trade to an opponent our CardTracker believes holds the needed card!
+    // Grandmaster Dirty Monopoly ("Trade-Then-Monopoly"):
+    // If holding a playable Monopoly and not winning immediately, try bait-trading away
+    // a resource we're about to Monopoly right back on this exact turn!
     if (
       isMain &&
       !plan.isWinningLine &&
+      memory.config.enableDirtyMonopoly &&
       memory.tradesOfferedThisTurn === 0 &&
-      (plan.action.type === 'endTurn' || plan.usesExpensiveMaritime)
+      !self.playedDevThisTurn &&
+      memory.dirtyMonopolyTarget === null
     ) {
-      const tradeOffer = chooseSmartTradeOffer(state, botId, memory);
+      const dirty = chooseSmartDirtyMonopolyOffer(state, botId, memory);
+      if (dirty) {
+        memory.dirtyMonopolyTarget = dirty.targetResource;
+        memory.tradesOfferedThisTurn++;
+        memory.actionsThisTurn++;
+        memory.declinedTradeKeys.add(formatTradeOfferKey(dirty.offer.give, dirty.offer.get));
+        return dirty.offer;
+      }
+    }
+
+    // Before ending turn, paying a steep 3:1 / 4:1 bank trade, OR settling for a Dev Card / Road
+    // when we are 1 card away from an immediately buildable City or Settlement, try a laser-targeted
+    // player trade to an opponent holding what we need!
+    const maxTradeOffers = memory.config.enableTradeEscalation ? 2 : 1;
+    const settlingForNonVP =
+      memory.config.enableProactiveVPTrade &&
+      (plan.action.type === 'buyDevCard' || plan.action.type === 'buildRoad');
+    if (
+      isMain &&
+      !plan.isWinningLine &&
+      memory.tradesOfferedThisTurn < maxTradeOffers &&
+      (plan.action.type === 'endTurn' || plan.usesExpensiveMaritime || settlingForNonVP)
+    ) {
+      const vpGoalsOnly =
+        settlingForNonVP && plan.action.type !== 'endTurn' && !plan.usesExpensiveMaritime;
+      const tradeOffer = chooseSmartTradeOffer(state, botId, memory, vpGoalsOnly);
       if (tradeOffer) {
         memory.tradesOfferedThisTurn++;
         memory.actionsThisTurn++;
+        memory.declinedTradeKeys.add(formatTradeOfferKey(tradeOffer.give, tradeOffer.get));
         return tradeOffer;
       }
     }
@@ -228,6 +276,8 @@ export function chooseSmartBotAction(
       memory.actionsThisTurn++;
       if (plan.action.type === 'maritimeTrade') {
         memory.boughtResourcesThisTurn.add(plan.action.getResource);
+      } else if (plan.action.type === 'playMonopoly') {
+        memory.dirtyMonopolyTarget = null;
       }
     }
 

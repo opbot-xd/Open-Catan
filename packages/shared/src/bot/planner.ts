@@ -37,6 +37,7 @@ import {
 } from './scoring.js';
 import {
   chooseCleverTradeOffer,
+  chooseDirtyMonopolyTradeOffer,
   evaluateSmartIncomingTrade,
 } from './trading.js';
 import { pickStrategicSetupRoad } from './setup.js';
@@ -44,22 +45,33 @@ import {
   createCardTracker,
   type CardTrackerState,
 } from './tracker.js';
+import {
+  DEFAULT_BOT_CONFIG,
+  resolveBotConfig,
+  type BotConfig,
+} from './weights.js';
 
 export interface BotMemory {
   turnNumber: number;
   tradesOfferedThisTurn: number;
   boughtResourcesThisTurn: Set<Resource>;
+  declinedTradeKeys: Set<string>;
+  dirtyMonopolyTarget: Resource | null;
   actionsThisTurn: number;
   tracker: CardTrackerState;
+  config: BotConfig;
 }
 
-export function createBotMemory(): BotMemory {
+export function createBotMemory(configOverrides?: Partial<BotConfig>): BotMemory {
   return {
     turnNumber: -1,
     tradesOfferedThisTurn: 0,
     boughtResourcesThisTurn: new Set<Resource>(),
+    declinedTradeKeys: new Set<string>(),
+    dirtyMonopolyTarget: null,
     actionsThisTurn: 0,
     tracker: createCardTracker(),
+    config: resolveBotConfig(configOverrides),
   };
 }
 
@@ -68,6 +80,8 @@ export function syncBotMemory(memory: BotMemory, turnNumber: number): void {
     memory.turnNumber = turnNumber;
     memory.tradesOfferedThisTurn = 0;
     memory.boughtResourcesThisTurn.clear();
+    memory.declinedTradeKeys.clear();
+    memory.dirtyMonopolyTarget = null;
     memory.actionsThisTurn = 0;
   }
 }
@@ -541,14 +555,16 @@ export function shouldAcceptIncomingTrade(
   botId: string,
   offer: TradeOffer,
   tracker?: CardTrackerState,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): boolean {
-  return evaluateSmartIncomingTrade(state, botId, offer, tracker);
+  return evaluateSmartIncomingTrade(state, botId, offer, tracker, config);
 }
 
 export function chooseSmartTradeOffer(
   state: ClientGameState,
   botId: string,
   memory: BotMemory,
+  vpGoalsOnly = false,
 ): Extract<GameAction, { type: 'offerTrade' }> | null {
   return chooseCleverTradeOffer(
     state,
@@ -557,34 +573,107 @@ export function chooseSmartTradeOffer(
     memory.tradesOfferedThisTurn,
     rankBuildGoals(state, botId),
     isRoadPurposeful(state, botId),
+    memory.config,
+    memory.declinedTradeKeys,
+    vpGoalsOnly,
   );
 }
 
-export function shouldPlayPreRollKnight(state: ClientGameState, botId: string): boolean {
+export function chooseSmartDirtyMonopolyOffer(
+  state: ClientGameState,
+  botId: string,
+  memory: BotMemory,
+): { offer: Extract<GameAction, { type: 'offerTrade' }>; targetResource: Resource } | null {
+  if (!memory.config.enableDirtyMonopoly) return null;
+  return chooseDirtyMonopolyTradeOffer(
+    state,
+    botId,
+    memory.tracker,
+    memory.tradesOfferedThisTurn,
+    memory.config,
+  );
+}
+
+export function shouldPlayPreRollKnight(
+  state: ClientGameState,
+  botId: string,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
+): boolean {
   const self = state.self;
   if (!self || self.playedDevThisTurn) return false;
   const hasKnight = self.devCards.some((c) => c.type === 'knight' && c.boughtTurn < state.turnNumber);
   if (!hasKnight) return false;
 
-  // 1) Immediately claims Largest Army (+2 VP) — strong pre-roll play!
-  const wouldTakeArmy =
-    state.largestArmyHolder !== botId &&
-    self.playedKnights + 1 >= Math.max(3, state.largestArmyCount + 1);
-  if (wouldTakeArmy) return true;
-
-  // 2) Robber blocks >= 3 effective pips of our production (city counts 2x!) — clear before rolling!
+  // 1) Robber blocks >= 3 effective pips of our production (city counts 2x!) — clear before rolling!
   //    (Skip wasting pre-roll knight on tiny 1-2 pip hexes so we preserve 1-dev/turn flexibility)
+  let blockedPips = 0;
   const robberHex = state.board.hexes[state.robberHexId];
   if (robberHex && robberHex.numberToken) {
     const pips = PIPS_BY_NUMBER[robberHex.numberToken] ?? 0;
     const mySetts = new Set(self.pieces.settlements);
     const myCities = new Set(self.pieces.cities);
-    let blockedPips = 0;
     for (const v of state.board.hexToVertices[state.robberHexId] ?? []) {
       if (myCities.has(v)) blockedPips += pips * 2;
       else if (mySetts.has(v)) blockedPips += pips;
     }
-    if (blockedPips >= 3) return true;
+  }
+  if (blockedPips >= 3) return true;
+
+  // 2) Immediately claims Largest Army (+2 VP) — strong pre-roll play!
+  //    With Offensive Stealth Tempo: if claiming Army pushes PUBLIC VP from <7 to >=7 without winning
+  //    and NO rival is contesting Army right now, hold the 3rd Knight to dodge table embargo & robber focus!
+  const wouldTakeArmy =
+    state.largestArmyHolder !== botId &&
+    self.playedKnights + 1 >= Math.max(3, state.largestArmyCount + 1);
+  if (wouldTakeArmy) {
+    if (config.enableStealthTempo) {
+      const myTotalVP = computeSelfTotalVP(state);
+      const hiddenVP = self.devCards.filter((c) => c.type === 'vp').length;
+      const myPublicVP = myTotalVP - hiddenVP;
+      const winsWithArmy = myTotalVP + 2 >= state.settings.targetVP;
+      const maxOppKnights = Math.max(
+        0,
+        ...Object.values(state.players)
+          .filter((p) => p.id !== botId)
+          .map((p) => p.playedKnights),
+      );
+      const armyContested =
+        state.largestArmyHolder !== null || maxOppKnights >= self.playedKnights;
+      const pushesIntoAlarmEarly =
+        !winsWithArmy &&
+        myTotalVP + 2 < state.settings.targetVP - 1 &&
+        myPublicVP < 7 &&
+        myPublicVP + 2 >= 7 &&
+        !armyContested;
+      if (pushesIntoAlarmEarly) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // 3) Proactive Pre-Roll Knight: if holding a playable Knight (and no other playable progress card)
+  //    and we're racing for Largest Army or robber isn't already locking down a leader's 4-5 pip hex,
+  //    slam Knight pre-roll to steal & block BEFORE our dice roll!
+  if (config.enableProactiveKnight) {
+    const hasProgress = self.devCards.some(
+      (c) =>
+        c.type !== 'knight' &&
+        c.type !== 'vp' &&
+        c.boughtTurn < state.turnNumber,
+    );
+    if (!hasProgress) {
+      const myKnights = self.playedKnights;
+      const playableKnights = self.devCards.filter(
+        (c) => c.type === 'knight' && c.boughtTurn < state.turnNumber,
+      ).length;
+      if (playableKnights >= 2 || (state.largestArmyHolder !== botId && myKnights + playableKnights >= 3)) {
+        // Check if robber is NOT already sitting on an opponent's 4-5 pip hex
+        const rHex = state.board.hexes[state.robberHexId];
+        const rPips = rHex?.numberToken ? (PIPS_BY_NUMBER[rHex.numberToken] ?? 0) : 0;
+        if (rPips < 4) return true;
+      }
+    }
   }
 
   return false;

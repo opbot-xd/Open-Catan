@@ -35,6 +35,7 @@ import {
   getProbOpponentHasResource,
   type CardTrackerState,
 } from './tracker.js';
+import { DEFAULT_BOT_CONFIG, type BotConfig } from './weights.js';
 
 /** Hard VP threshold at or above which bots strictly refuse to trade with an opponent. */
 export const STRICT_TRADE_EMBARGO_VP = 7;
@@ -252,6 +253,7 @@ export function evaluateSmartIncomingTrade(
   botId: string,
   offer: TradeOffer,
   tracker?: CardTrackerState,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
 ): boolean {
   const self = state.self;
   if (!self) return false;
@@ -305,10 +307,12 @@ export function evaluateSmartIncomingTrade(
   const beforeScore = evaluateFullBoardState(simBefore, botId, tracker, {
     ignoreSevenRisk: true,
     originalState: state,
+    config,
   });
   const afterScore = evaluateFullBoardState(simAfter, botId, tracker, {
     ignoreSevenRisk: true,
     originalState: state,
+    config,
   });
 
   let myGain = afterScore - beforeScore;
@@ -348,26 +352,34 @@ export function evaluateSmartIncomingTrade(
 
   if (myGain <= 0.5) return false;
 
+  // Grandmaster Anti-Opponent-Tempo Rule: never accept a 1:1 trade on an opponent's turn
+  // (handing them zero-risk immediate spending tempo) unless it unlocks our own City/Settlement
+  // OR they pay us 2:1+!
+  if (config.strictIncomingVPOnly && !unlocksBigBuild && giveTotal <= getTotal) {
+    return false;
+  }
+
   // 7. VP-Scaled Relative Advantage Gate (tougher negotiations as opponent approaches 7 VP!)
+  const strict = config.incomingTradeStrictness;
   if (proposerEstVP >= 6) {
     // At 6 VP: only accept if we get an overwhelming edge (unlocks our City/Settlement or 2:1+)
     return (
       (unlocksBigBuild || giveTotal >= getTotal + 1) &&
-      myGain >= Math.max(5.0, oppGain * 1.5)
+      myGain >= Math.max(5.0 * strict, oppGain * 1.5 * strict)
     );
   }
 
   if (proposerEstVP >= 4) {
     // Mid-game (4–5 VP): require clear personal advantage over opponent's gain
-    if (unlocksBigBuild && myGain >= Math.max(2.5, oppGain * 0.85)) return true;
-    if (giveTotal > getTotal && myGain >= Math.max(2.2, oppGain * 0.9)) return true;
-    return myGain >= Math.max(3.2, oppGain * 1.15);
+    if (unlocksBigBuild && myGain >= Math.max(2.5, oppGain * 0.85 * strict)) return true;
+    if (giveTotal > getTotal && myGain >= Math.max(2.2, oppGain * 0.9 * strict)) return true;
+    return myGain >= Math.max(3.2 * strict, oppGain * 1.15 * strict);
   }
 
   // Early game (<= 3 VP): welcome sharp mutually beneficial trades that accelerate our engine
   if (unlocksBigBuild && myGain >= 1.5) return true;
   if (giveTotal > getTotal && myGain >= 1.2) return true;
-  return myGain >= Math.max(1.8, oppGain * 0.78);
+  return myGain >= Math.max(1.8 * strict, oppGain * 0.78 * strict);
 }
 
 /**
@@ -377,6 +389,119 @@ export function evaluateSmartIncomingTrade(
  * 3. Uses `CardTracker` to target ONLY opponents likely to hold `wantRes`, preferring
  *    surplus `giveRes` that those opponents actually lack/want (maximizing acceptance!).
  * 4. Avoids feeding a 6 VP opponent their exact build card unless the bot wins THIS turn.
+ */
+export function formatTradeOfferKey(
+  give: Partial<ResourceCounts>,
+  get: Partial<ResourceCounts>,
+): string {
+  const g1 = RESOURCES.filter((r) => (give[r] ?? 0) > 0)
+    .map((r) => `${r}:${give[r]}`)
+    .join(',');
+  const g2 = RESOURCES.filter((r) => (get[r] ?? 0) > 0)
+    .map((r) => `${r}:${get[r]}`)
+    .join(',');
+  return `${g1}->${g2}`;
+}
+
+/**
+ * Grandmaster "Dirty Monopoly" ("Trade-Then-Monopoly") bait generator:
+ * When holding a playable Monopoly card, offers to trade away a resource `R` we hold
+ * (ideally one opponents already hold or desperately want) in exchange for a card we need,
+ * knowing we will immediately slam Monopoly on `R` on this exact turn to reclaim every card!
+ */
+export function chooseDirtyMonopolyTradeOffer(
+  state: ClientGameState,
+  botId: string,
+  tracker: CardTrackerState,
+  tradesOfferedThisTurn: number,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
+): { offer: Extract<GameAction, { type: 'offerTrade' }>; targetResource: Resource } | null {
+  const self = state.self;
+  if (!self || state.phase !== 'main' || self.playedDevThisTurn) return null;
+  if (!config.enableDirtyMonopoly || tradesOfferedThisTurn >= 1) return null;
+  if (state.tradeOffers.some((o) => o.fromPlayerId === botId)) return null;
+
+  const hasPlayableMonopoly = self.devCards.some(
+    (c) => c.type === 'monopoly' && c.boughtTurn < state.turnNumber,
+  );
+  if (!hasPlayableMonopoly) return null;
+
+  const eligibleOpponents = Object.values(state.players).filter(
+    (p) =>
+      p.id !== botId &&
+      p.connected &&
+      p.resourceCount > 0 &&
+      !isOpponentUnderTradeEmbargo(state, p.id, tracker),
+  );
+  if (eligibleOpponents.length === 0) return null;
+
+  const needWeights = getResourceNeedWeights(state, botId);
+  const myVP = computeSelfTotalVP(state);
+
+  let bestResult: {
+    offer: Extract<GameAction, { type: 'offerTrade' }>;
+    targetResource: Resource;
+  } | null = null;
+  let bestScore = -1e9;
+
+  for (const baitRes of RESOURCES) {
+    const myHave = self.resources[baitRes];
+    if (myHave <= 0) continue;
+
+    // Total cards of `baitRes` currently held by opponents
+    let oppExistingBait = 0;
+    for (const p of Object.values(state.players)) {
+      if (p.id === botId) continue;
+      oppExistingBait += getExpectedOpponentResource(tracker, p.id, baitRes);
+    }
+
+    // Only execute Dirty Monopoly if combined haul (what opponents hold + what we dump & take back) is huge!
+    const giveCount = myHave >= 2 ? 2 : 1;
+    const totalExpectedHaul = oppExistingBait + giveCount;
+    const minNeeded = myVP >= state.settings.targetVP - 2 ? 2.5 : Math.max(3.5, config.monopolyMinHaul);
+    if (totalExpectedHaul < minNeeded) continue;
+
+    for (const wantRes of RESOURCES) {
+      if (wantRes === baitRes) continue;
+      const holders = eligibleOpponents.filter((p) => {
+        const b = tracker.beliefs[p.id];
+        if (b && b.max[wantRes] <= 0) return false;
+        return getProbOpponentHasResource(tracker, p.id, wantRes) >= 0.35;
+      });
+      if (holders.length === 0) continue;
+
+      // Score: high-value card we get for free + huge Monopoly sweep right after!
+      const maxProb = Math.max(...holders.map((h) => getProbOpponentHasResource(tracker, h.id, wantRes)));
+      const score = totalExpectedHaul * 2.2 + needWeights[wantRes] * 3.0 + maxProb * 4.0 + giveCount * 1.5;
+      if (score > bestScore) {
+        bestScore = score;
+        const recipientIds = holders.map((h) => h.id);
+        bestResult = {
+          targetResource: baitRes,
+          offer: {
+            type: 'offerTrade',
+            toPlayerIds:
+              recipientIds.length === Object.keys(state.players).length - 1 ? null : recipientIds,
+            give: { [baitRes]: giveCount },
+            get: { [wantRes]: 1 },
+          },
+        };
+      }
+    }
+  }
+
+  return bestResult;
+}
+
+/**
+ * Generates a laser-targeted, mutually attractive outgoing trade offer:
+ * 1. Strictly excludes all opponents at >= 7 VP (public or estimated).
+ * 2. Never offers a rate equal to or worse than the bot's own bank/harbor rate.
+ * 3. Uses `CardTracker` to target ONLY opponents likely to hold `wantRes`, preferring
+ *    surplus `giveRes` that those opponents actually lack/want (maximizing acceptance!).
+ * 4. Avoids feeding a 6 VP opponent their exact build card unless the bot wins THIS turn.
+ * 5. With `enableTradeEscalation`: supports a 2nd escalated offer (new surplus or 2:1 sweet-spot)
+ *    while skipping any already-declined offer keys this turn.
  */
 export function chooseCleverTradeOffer(
   state: ClientGameState,
@@ -391,10 +516,14 @@ export function chooseCleverTradeOffer(
     winsGame: boolean;
   }>,
   isRoadUseful: boolean,
+  config: BotConfig = DEFAULT_BOT_CONFIG,
+  declinedTradeKeys?: ReadonlySet<string>,
+  vpGoalsOnly = false,
 ): Extract<GameAction, { type: 'offerTrade' }> | null {
   const self = state.self;
   if (!self || state.phase !== 'main') return null;
-  if (tradesOfferedThisTurn >= 1) return null;
+  const maxOffers = config.enableTradeEscalation ? 2 : 1;
+  if (tradesOfferedThisTurn >= maxOffers) return null;
   if (state.tradeOffers.some((o) => o.fromPlayerId === botId)) return null;
 
   const synth = clientStateToRuleState(state);
@@ -402,6 +531,7 @@ export function chooseCleverTradeOffer(
   const needWeights = getResourceNeedWeights(state, botId);
   const myHandSize = sumResources(self.resources);
   const myVP = computeSelfTotalVP(state);
+  const isEscalationOffer = config.enableTradeEscalation && tradesOfferedThisTurn >= 1;
 
   const eligibleOpponents = Object.values(state.players).filter(
     (p) =>
@@ -417,7 +547,20 @@ export function chooseCleverTradeOffer(
 
   for (const goal of rankedGoals) {
     if (goal.missing.length !== 1) continue;
+    if (vpGoalsOnly && !goal.winsGame && goal.kind !== 'city' && goal.kind !== 'settlement') {
+      continue;
+    }
     if (goal.kind === 'road' && !goal.winsGame && !isRoadUseful) continue;
+    // Escalated 2nd offer only fires for high-impact VP builds (City/Settlement/Win) or trimming >7 cards!
+    if (
+      isEscalationOffer &&
+      !goal.winsGame &&
+      goal.kind !== 'city' &&
+      goal.kind !== 'settlement' &&
+      myHandSize <= 7
+    ) {
+      continue;
+    }
 
     const wantRes = goal.missing[0];
     const surplusResources = RESOURCES.filter((r) => {
@@ -472,13 +615,23 @@ export function chooseCleverTradeOffer(
           goal.kind === 'city' ||
           goal.kind === 'settlement' ||
           myHandSize > 7);
-      if (canOfferTwo && (surplusAmt >= 3 || myHandSize > 7 || goal.winsGame)) {
+      if (
+        canOfferTwo &&
+        (surplusAmt >= 3 ||
+          myHandSize > 7 ||
+          goal.winsGame ||
+          isEscalationOffer ||
+          (config.enableMixedTrades && (goal.kind === 'city' || goal.kind === 'settlement')))
+      ) {
         candidateCounts.push(2);
       }
 
       for (const giveCount of candidateCounts) {
         // Never offer a deal worse than or equal to our own harbor/bank rate!
         if (state.bank[wantRes] > 0 && giveCount >= bankRate) continue;
+        // Skip already-tried offers this turn!
+        const offerKey = formatTradeOfferKey({ [giveRes]: giveCount }, { [wantRes]: 1 });
+        if (declinedTradeKeys?.has(offerKey)) continue;
 
         let matchQuality = 0;
         for (const h of safeHolders.slice(0, 2)) {
@@ -493,7 +646,9 @@ export function chooseCleverTradeOffer(
 
         const costPenalty = giveCount * needWeights[giveRes] * 1.8;
         const sevenBonus = myHandSize > 7 && giveCount >= 2 ? 2.5 : 0;
-        const totalScore = goal.priority * 0.25 + matchQuality + sevenBonus - costPenalty;
+        const escalationBonus = isEscalationOffer && giveCount === 2 ? 2.8 : 0;
+        const totalScore =
+          goal.priority * 0.25 + matchQuality + sevenBonus + escalationBonus - costPenalty;
 
         if (totalScore > bestOfferScore) {
           bestOfferScore = totalScore;
@@ -506,6 +661,75 @@ export function chooseCleverTradeOffer(
             give: { [giveRes]: giveCount },
             get: { [wantRes]: 1 },
           };
+        }
+      }
+    }
+
+    // Grandmaster Mixed 2-for-1 Trade (e.g. 1 Lumber + 1 Brick -> 1 Ore for an immediate City!)
+    // Dramatically boosts acceptance rate (~3x vs stingy 1:1) while still 2x cheaper than 4:1 bank
+    // and trimming hand size to dodge 7-rolls!
+    if (
+      config.enableMixedTrades &&
+      surplusResources.length >= 2 &&
+      (goal.winsGame || goal.kind === 'city' || goal.kind === 'settlement' || myHandSize > 7)
+    ) {
+      for (let i = 0; i < surplusResources.length; i++) {
+        for (let j = i + 1; j < surplusResources.length; j++) {
+          const rA = surplusResources[i];
+          const rB = surplusResources[j];
+          // Don't offer mixed 2:1 if we can already trade either card 2:1 with our own harbor!
+          if (state.bank[wantRes] > 0 && (myRates[rA] <= 2 || myRates[rB] <= 2)) continue;
+          const giveObj: Partial<ResourceCounts> = { [rA]: 1, [rB]: 1 };
+          const offerKey = formatTradeOfferKey(giveObj, { [wantRes]: 1 });
+          if (declinedTradeKeys?.has(offerKey)) continue;
+
+          const safeMixedHolders = holders.filter((h) => {
+            if (goal.winsGame || myVP >= state.settings.targetVP - 1) return true;
+            if (h.estVP < 5.0) return true;
+            const { likelyVPJump } = analyzeOpponentTradeBenefit(
+              state,
+              h.p.id,
+              { [wantRes]: 1 },
+              giveObj,
+              tracker,
+            );
+            return h.estVP + likelyVPJump < STRICT_TRADE_EMBARGO_VP;
+          });
+          if (safeMixedHolders.length === 0) continue;
+
+          let matchQuality = 0;
+          for (const h of safeMixedHolders.slice(0, 2)) {
+            const oppNeeds = getOpponentUrgentNeeds(tracker, state, h.p.id);
+            const expA = getExpectedOpponentResource(tracker, h.p.id, rA);
+            const expB = getExpectedOpponentResource(tracker, h.p.id, rB);
+            const mutualNeed =
+              (expA < 0.5 ? 1.8 : 0.3) +
+              (expB < 0.5 ? 1.8 : 0.3) +
+              (oppNeeds[rA] + oppNeeds[rB]) * 1.15;
+            matchQuality = Math.max(
+              matchQuality,
+              h.probHasWant * 6.5 + mutualNeed * 1.5 - h.estVP * 0.5,
+            );
+          }
+
+          const costPenalty = (needWeights[rA] + needWeights[rB]) * 1.65;
+          const sevenBonus = myHandSize > 7 ? 3.2 : 0;
+          const escalationBonus = isEscalationOffer ? 4.2 : 0.6;
+          const totalScore =
+            goal.priority * 0.25 + matchQuality + sevenBonus + escalationBonus - costPenalty;
+
+          if (totalScore > bestOfferScore) {
+            bestOfferScore = totalScore;
+            const recipientIds = safeMixedHolders.map((h) => h.p.id);
+            const toPlayerIds =
+              recipientIds.length === Object.keys(state.players).length - 1 ? null : recipientIds;
+            bestOffer = {
+              type: 'offerTrade',
+              toPlayerIds,
+              give: giveObj,
+              get: { [wantRes]: 1 },
+            };
+          }
         }
       }
     }

@@ -1161,4 +1161,64 @@ describe('Smart Catan Bot AI (@catan/shared/bot)', () => {
 
     expect(sumPips / totalEmpires).toBeGreaterThanOrEqual(19.0);
   });
+
+  it('enforces GM Monopoly haul discipline (holds Monopoly in midgame on tiny hauls, executes Dirty Trade-Then-Monopoly bait on big hauls)', () => {
+    let state = makeTestGame('gm-monopoly-1', 4, 'standard');
+    const [b1, b2, b3, b4] = state.turnOrder;
+    while (state.phase === 'setup') {
+      const active = getActivePlayerId(state)!;
+      const act = chooseSmartBotAction(redactState(state, active), active)!;
+      const res = applyAction(state, active, act);
+      if ('error' in res) throw new Error(res.error);
+      state = res.state;
+    }
+
+    state.turnIndex = 0;
+    state.turnNumber = 10;
+    state.phase = 'main';
+    state.players[b1].playedDevThisTurn = false;
+    state.players[b1].devCards = [{ id: 'm1', type: 'monopoly', boughtTurn: 4 }];
+    state.players[b1].resources = { lumber: 2, brick: 0, wool: 0, grain: 2, ore: 2 };
+    // Make b2, b3, b4 hold 3 lumber total + b2 holds 2 ore -> Dirty Monopoly bait: dump 2 lumber for 1 ore, then Monopoly lumber!
+    state.players[b2].resources = { lumber: 2, brick: 0, wool: 0, grain: 0, ore: 2 };
+    state.players[b3].resources = { lumber: 1, brick: 1, wool: 0, grain: 0, ore: 0 };
+    state.players[b4].resources = { lumber: 0, brick: 0, wool: 1, grain: 0, ore: 0 };
+
+    const mem = createBotMemory();
+    const view = redactState(state, b1);
+    const setBelief = (
+      m: BotMemory,
+      pid: string,
+      counts: { lumber: number; brick: number; wool: number; grain: number; ore: number },
+    ) => {
+      m.tracker.beliefs[pid] = {
+        min: { ...counts },
+        max: { ...counts },
+        expected: { ...counts },
+        unplayedDevTurns: [],
+      };
+    };
+    setBelief(mem, b2, { lumber: 2, brick: 0, wool: 0, grain: 0, ore: 2 });
+    setBelief(mem, b3, { lumber: 1, brick: 1, wool: 0, grain: 0, ore: 0 });
+    setBelief(mem, b4, { lumber: 0, brick: 0, wool: 1, grain: 0, ore: 0 });
+
+    const act1 = chooseSmartBotAction(view, b1, mem);
+    expect(act1?.type).toBe('offerTrade');
+    if (act1?.type === 'offerTrade') {
+      expect(act1.give.lumber).toBeGreaterThanOrEqual(1);
+      expect(mem.dirtyMonopolyTarget).toBe('lumber');
+    }
+
+    // Tiny mid-game haul check: if opponents only hold 2 wool total and we're at 2 VP, DON'T waste Monopoly!
+    const memSmall = createBotMemory();
+    state.players[b1].resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+    state.players[b2].resources = { lumber: 0, brick: 0, wool: 2, grain: 0, ore: 0 };
+    state.players[b3].resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+    state.players[b4].resources = { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 };
+    setBelief(memSmall, b2, { lumber: 0, brick: 0, wool: 2, grain: 0, ore: 0 });
+    setBelief(memSmall, b3, { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 });
+    setBelief(memSmall, b4, { lumber: 0, brick: 0, wool: 0, grain: 0, ore: 0 });
+    const smallAct = chooseSmartBotAction(redactState(state, b1), b1, memSmall);
+    expect(smallAct?.type).toBe('endTurn');
+  });
 });
