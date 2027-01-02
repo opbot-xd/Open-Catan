@@ -274,6 +274,17 @@ export function evaluateSmartIncomingTrade(
     proposerPubVP + (tracker ? estimateOpponentHiddenVP(tracker, state, offer.fromPlayerId) : 0);
 
   // 3. Analyze opponent's immediate gain & VP jump risk
+  const oppStealth = analyzeOpponentStealthThreats(state, offer.fromPlayerId, tracker);
+  // 4-VP Award-Steal Guard: NEVER hand Wood or Brick to an opponent who can immediately steal
+  // OUR Longest Road (-2 VP for us, +2 VP for them = 4 VP swing!)
+  if (
+    state.longestRoadHolder === botId &&
+    oppStealth.canStealLRIn1 &&
+    ((offer.get.lumber ?? 0) > 0 || (offer.get.brick ?? 0) > 0)
+  ) {
+    return false;
+  }
+
   const { oppGain, likelyVPJump } = analyzeOpponentTradeBenefit(
     state,
     offer.fromPlayerId,
@@ -591,9 +602,17 @@ export function chooseCleverTradeOffer(
       const surplusAmt = self.resources[giveRes] - (goal.cost[giveRes] ?? 0);
       const bankRate = myRates[giveRes];
 
-      // Filter out 6-VP recipients if giving them `giveRes` jumps them to 7+ VP (unless we win NOW!)
+      // Filter out 6-VP recipients if giving them `giveRes` jumps them to 7+ VP,
+      // AND never offer Wood/Brick to an opponent 1 road from stealing OUR Longest Road (unless we win NOW!)
       const safeHolders = holders.filter((h) => {
         if (goal.winsGame || myVP >= state.settings.targetVP - 1) return true;
+        if (
+          state.longestRoadHolder === botId &&
+          (giveRes === 'lumber' || giveRes === 'brick') &&
+          analyzeOpponentStealthThreats(state, h.p.id, tracker).canStealLRIn1
+        ) {
+          return false;
+        }
         if (h.estVP < 5.5) return true;
         const { likelyVPJump } = analyzeOpponentTradeBenefit(
           state,

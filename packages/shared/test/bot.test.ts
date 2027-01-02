@@ -1221,4 +1221,81 @@ describe('Smart Catan Bot AI (@catan/shared/bot)', () => {
     const smallAct = chooseSmartBotAction(redactState(state, b1), b1, memSmall);
     expect(smallAct?.type).toBe('endTurn');
   });
+
+  it('refuses 4-VP award-steal trades that hand Wood/Brick to a rival 1 road from stealing OUR Longest Road', () => {
+    let state = makeTestGame('award-swing-guard-1', 4, 'standard');
+    const [b1, rival] = state.turnOrder;
+    while (state.phase === 'setup') {
+      const active = getActivePlayerId(state)!;
+      const act = chooseSmartBotAction(redactState(state, active), active)!;
+      const res = applyAction(state, active, act);
+      if ('error' in res) throw new Error(res.error);
+      state = res.state;
+    }
+
+    // Give b1 Longest Road (length 5) and give rival a 5-road connected chain (needs just 1 road to reach 6 and steal OUR LR!)
+    const occupiedVerts = new Set<string>();
+    for (const p of Object.values(state.players)) {
+      for (const v of [...p.pieces.settlements, ...p.pieces.cities]) occupiedVerts.add(v);
+    }
+    const buildChain = (len: number, forbiddenEdges: Set<string>): string[] => {
+      const dfs = (v: string, usedV: Set<string>, path: string[]): string[] | null => {
+        if (path.length === len) return path;
+        for (const e of state.board.vertexToEdges[v] ?? []) {
+          if (forbiddenEdges.has(e)) continue;
+          const [u, w] = state.board.edgeToVertices[e];
+          const next = u === v ? w : u;
+          if (usedV.has(next) || occupiedVerts.has(next)) continue;
+          usedV.add(next);
+          const res = dfs(next, usedV, [...path, e]);
+          if (res) return res;
+          usedV.delete(next);
+        }
+        return null;
+      };
+      for (const sv of state.board.vertexOrder) {
+        if (occupiedVerts.has(sv)) continue;
+        const found = dfs(sv, new Set([sv]), []);
+        if (found) return found;
+      }
+      return [];
+    };
+
+    const existingEdges = new Set<string>();
+    for (const p of Object.values(state.players)) {
+      for (const e of p.pieces.roads) existingEdges.add(e);
+    }
+    const b1Chain = buildChain(5, existingEdges);
+    for (const e of b1Chain) existingEdges.add(e);
+    const rivalChain = buildChain(6, existingEdges);
+    expect(b1Chain.length).toBe(5);
+    expect(rivalChain.length).toBe(6);
+
+    state.players[b1].pieces.roads = b1Chain;
+    state.longestRoadHolder = b1;
+    state.longestRoadLength = 5;
+    // Rival has only 2 public VP (well under 7-VP embargo!) and 5 connected roads (1 road away from stealing OUR LR!)
+    state.players[rival].pieces.roads = rivalChain.slice(0, 5);
+    state.players[rival].resources = { lumber: 1, brick: 0, wool: 0, grain: 0, ore: 2 };
+    state.players[b1].resources = { lumber: 0, brick: 2, wool: 0, grain: 2, ore: 1 };
+
+    // Rival offers juicy 2 Ore for 1 Brick (would normally look tempting, but hands rival our Longest Road = 4-VP swing!)
+    state.turnIndex = 1;
+    state.phase = 'main';
+    state.tradeOffers = [
+      {
+        id: 'lr_steal_trap',
+        fromPlayerId: rival,
+        toPlayerIds: [b1],
+        give: { ore: 2 },
+        get: { brick: 1 },
+        declinedBy: [],
+        interestedBy: [],
+        createdAt: 10,
+      },
+    ];
+
+    const act = chooseSmartBotAction(redactState(state, b1), b1);
+    expect(act).toEqual({ type: 'declineTrade', offerId: 'lr_steal_trap' });
+  });
 });

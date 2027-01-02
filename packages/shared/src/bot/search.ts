@@ -65,6 +65,7 @@ interface SimSearchNode {
   paidRoadWhenSpotOpen: boolean;
   builtSettlement: boolean;
   claimedLongestRoad: boolean;
+  blockedBridge: boolean;
   score: number;
 }
 
@@ -918,18 +919,29 @@ export function searchBestRoadBuildingEdge(
   botId: string,
   tracker?: CardTrackerState,
   config: BotConfig = DEFAULT_BOT_CONFIG,
+  oppStealthMap?: ReadonlyMap<string, OpponentStealthThreat>,
 ): string | null {
   const synth = clientStateToRuleState(state);
   const legal1 = getLegalRoadEdges(synth, botId);
   if (legal1.length === 0) return null;
   if (legal1.length === 1) return legal1[0];
 
+  const stealthMap =
+    oppStealthMap ??
+    (() => {
+      const m = new Map<string, OpponentStealthThreat>();
+      for (const oId of state.turnOrder) {
+        if (oId !== botId) m.set(oId, analyzeOpponentStealthThreats(state, oId, tracker));
+      }
+      return m;
+    })();
+
   const targetScores1 = new Map<string, number>();
-  for (const t of getBestOpenSettlementTargets(state, botId, undefined, config).slice(0, 18)) {
+  for (const t of getBestOpenSettlementTargets(state, botId, stealthMap, config).slice(0, 18)) {
     targetScores1.set(t.vertexId, t.score);
   }
   const ranked1 = legal1
-    .map((e) => ({ e, s: scoreRoadEdge(state, botId, e, null, undefined, targetScores1, config) }))
+    .map((e) => ({ e, s: scoreRoadEdge(state, botId, e, null, stealthMap, targetScores1, config) }))
     .sort((a, b) => b.s - a.s)
     .slice(0, 7);
 
@@ -947,7 +959,11 @@ export function searchBestRoadBuildingEdge(
       sim1.roadBuildingRemaining <= 0 ||
       sim1.players[botId].pieces.roads.length >= PIECE_LIMITS.roads
     ) {
-      const val = evaluateFullBoardState(sim1, botId, tracker, { originalState: state, config });
+      const val = evaluateFullBoardState(sim1, botId, tracker, {
+        originalState: state,
+        oppStealthMap: stealthMap,
+        config,
+      });
       if (val > bestVal) {
         bestVal = val;
         bestEdge = cand1.e;
@@ -958,7 +974,11 @@ export function searchBestRoadBuildingEdge(
     const view1 = gameStateToClientView(sim1, botId, state.players);
     const legal2 = getLegalRoadEdges(sim1, botId);
     if (legal2.length === 0) {
-      const val = evaluateFullBoardState(sim1, botId, tracker, { originalState: state, config });
+      const val = evaluateFullBoardState(sim1, botId, tracker, {
+        originalState: state,
+        oppStealthMap: stealthMap,
+        config,
+      });
       if (val > bestVal) {
         bestVal = val;
         bestEdge = cand1.e;
@@ -967,7 +987,7 @@ export function searchBestRoadBuildingEdge(
     }
 
     const ranked2 = legal2
-      .map((e2) => ({ e2, s: scoreRoadEdge(view1, botId, e2, null, undefined, targetScores1, config) }))
+      .map((e2) => ({ e2, s: scoreRoadEdge(view1, botId, e2, null, stealthMap, targetScores1, config) }))
       .sort((a, b) => b.s - a.s)
       .slice(0, 5);
 
@@ -976,7 +996,11 @@ export function searchBestRoadBuildingEdge(
       sim2.players[botId].pieces.roads.push(cand2.e2);
       sim2.roadBuildingRemaining = 0;
       fastSyncAwardsAndWin(sim2, botId, true);
-      const val = evaluateFullBoardState(sim2, botId, tracker, { originalState: state, config });
+      const val = evaluateFullBoardState(sim2, botId, tracker, {
+        originalState: state,
+        oppStealthMap: stealthMap,
+        config,
+      });
       if (val > bestVal) {
         bestVal = val;
         bestEdge = cand1.e;
@@ -1109,6 +1133,7 @@ export function searchBestTurnPlan(
       paidRoadWhenSpotOpen: false,
       builtSettlement: false,
       claimedLongestRoad: false,
+      blockedBridge: false,
       score: rootEval,
     },
   ];
@@ -1201,7 +1226,7 @@ export function searchBestTurnPlan(
           rivalThreatensOurLR &&
           computePlayerLongestRoad(nextSim.board, nextSim.players, botId) > rootMyRoadLen;
         const blockedBridgeEdge =
-          action.type === 'buildRoad' && criticalBridgeEdges.has(action.edgeId);
+          node.blockedBridge || (action.type === 'buildRoad' && criticalBridgeEdges.has(action.edgeId));
 
         // Road-Saving Discipline: don't burn Wood+Brick on paid roads when we ALREADY have
         // an open settlement spot unless it claims/defends LR, blocks a stealth bridge, builds a settlement, or trims >7 cards!
@@ -1259,6 +1284,7 @@ export function searchBestTurnPlan(
           paidRoadWhenSpotOpen: paidRoadWhenOpen,
           builtSettlement,
           claimedLongestRoad: claimedLR,
+          blockedBridge: blockedBridgeEdge,
           score: val,
         });
       };
@@ -1347,7 +1373,7 @@ export function searchBestTurnPlan(
 
       // 5. Playable Dev Cards (at depth <= 1)
       if (canPlayDev && node.depth <= 1) {
-        // 5a. Year of Plenty: test top 3 strategic pairs
+        // 5a. Year of Plenty: test top 5 strategic pairs (including Road+Settlement & Longest Road!)
         const yopIdx = self.devCards.findIndex(
           (c) => c.type === 'yearOfPlenty' && c.boughtTurn < sim.turnNumber,
         );
@@ -1355,6 +1381,13 @@ export function searchBestTurnPlan(
           const avail = RESOURCES.filter((r) => sim.bank[r] > 0);
           const candidatePairs: Array<{ pair: [Resource, Resource]; priority: number }> = [];
           const needW = getResourceNeedWeights(view, botId);
+          const hasCitySpots = getLegalCityVertices(sim, botId).length > 0;
+          const hasSetSpots = getLegalSettlementVertices(sim, botId, false).length > 0;
+          const canBuildRoad = getLegalRoadEdges(sim, botId).length > 0;
+          const lrTarget = Math.max(5, sim.longestRoadLength + 1);
+          const closeToLR =
+            sim.longestRoadHolder !== botId &&
+            computePlayerLongestRoad(sim.board, sim.players, botId) + 1 >= lrTarget;
 
           for (let i = 0; i < avail.length; i++) {
             const r1 = avail[i];
@@ -1365,14 +1398,31 @@ export function searchBestTurnPlan(
               simH[r1]++;
               simH[r2]++;
               let p = needW[r1] + needW[r2];
-              if (getLegalCityVertices(sim, botId).length > 0 && hasResources(simH, BUILDING_COSTS.city)) p += 32;
-              if (getLegalSettlementVertices(sim, botId, false).length > 0 && hasResources(simH, BUILDING_COSTS.settlement)) p += 28;
+              if (hasCitySpots && hasResources(simH, BUILDING_COSTS.city)) p += 32;
+              if (hasSetSpots && hasResources(simH, BUILDING_COSTS.settlement)) p += 28;
+              // Road + Settlement combo when we have 0 open spots right now!
+              if (
+                !hasSetSpots &&
+                canBuildRoad &&
+                self.pieces.settlements.length < PIECE_LIMITS.settlements &&
+                simH.lumber >= 2 &&
+                simH.brick >= 2 &&
+                simH.wool >= 1 &&
+                simH.grain >= 1
+              ) {
+                p += 26;
+              }
+              // Road to immediately claim Longest Road (+2 VP)!
+              if (closeToLR && canBuildRoad && hasResources(simH, BUILDING_COSTS.road)) {
+                p += 26;
+              }
               if (hasResources(simH, BUILDING_COSTS.devCard) && sim.devDeck.length > 0) p += 8;
               candidatePairs.push({ pair: [r1, r2], priority: p });
             }
           }
           candidatePairs.sort((a, b) => b.priority - a.priority);
-          for (const cp of candidatePairs.slice(0, 3)) {
+          const maxYop = config.enableDeepBeam ? 5 : 3;
+          for (const cp of candidatePairs.slice(0, maxYop)) {
             const nextSim = fastCloneSim(sim, botId);
             const np = nextSim.players[botId];
             np.devCards.splice(yopIdx, 1);
@@ -1455,7 +1505,7 @@ export function searchBestTurnPlan(
           nextSim.roadBuildingRemaining = freeCount;
           for (let k = 0; k < freeCount; k++) {
             const rbView = gameStateToClientView(nextSim, botId, state.players);
-            const bestE = searchBestRoadBuildingEdge(rbView, botId, tracker, config);
+            const bestE = searchBestRoadBuildingEdge(rbView, botId, tracker, config, oppStealthMap);
             if (!bestE) break;
             np.pieces.roads.push(bestE);
             nextSim.roadBuildingRemaining--;
@@ -1541,6 +1591,11 @@ export function searchBestTurnPlan(
           const maritimeCands: Array<{ give: Resource; rate: number; get: Resource; prio: number }> = [];
           const hasCitySpots = getLegalCityVertices(sim, botId).length > 0;
           const hasSetSpots = getLegalSettlementVertices(sim, botId, false).length > 0;
+          const legalRoadsHere = getLegalRoadEdges(sim, botId);
+          const roadClaimsLR =
+            legalRoadsHere.length > 0 &&
+            sim.longestRoadHolder !== botId &&
+            legalRoadsHere.some((e) => computeLongestRoadAfterEdge(view, botId, e).takesLongestRoad);
 
           const giveList = config.enableDeepBeam ? tradable : tradable.slice(0, 2);
           for (const giveRes of giveList) {
@@ -1557,14 +1612,18 @@ export function searchBestTurnPlan(
                 const miss = getNeededResourcesForCost(simH, BUILDING_COSTS.city).length;
                 if (miss === 0) prio += 22;
                 else if (miss === 1) prio += 9; // enables 2-step Trade -> Trade -> City!
+                else if (miss === 2 && rate <= 3) prio += 3.5; // enables 3-step harbor chains!
               }
               if (hasSetSpots) {
                 const miss = getNeededResourcesForCost(simH, BUILDING_COSTS.settlement).length;
                 if (miss === 0) prio += 18;
                 else if (miss === 1) prio += 7; // enables 2-step Trade -> Trade -> Settlement!
+                else if (miss === 2 && rate <= 3) prio += 3.0;
               }
               if (hasResources(simH, BUILDING_COSTS.devCard) && sim.devDeck.length > 0) prio += 6;
-              if (hasResources(simH, BUILDING_COSTS.road) && getLegalRoadEdges(sim, botId).length > 0) prio += 4;
+              if (hasResources(simH, BUILDING_COSTS.road) && legalRoadsHere.length > 0) {
+                prio += roadClaimsLR ? 24 : 4;
+              }
               maritimeCands.push({ give: giveRes, rate, get: getRes, prio });
             }
           }

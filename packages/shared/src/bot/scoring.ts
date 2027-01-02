@@ -1048,6 +1048,8 @@ export function chooseRobberVictim(
 
   const needWeights = getResourceNeedWeights(state, botId);
   const goalBonus = getDirectGoalResourceBonus(state, botId);
+  const myVP = computeSelfTotalVP(state);
+  const nearWin = myVP >= state.settings.targetVP - 1;
   let bestId = candidates[0];
   let bestScore = -1e9;
 
@@ -1061,7 +1063,9 @@ export function chooseRobberVictim(
       const dist = getStealDistribution(tracker, oppId);
       let expectedStealUtility = 0;
       for (const r of RESOURCES) {
-        expectedStealUtility += dist[r] * (needWeights[r] * 3.2 + goalBonus[r] * 6.5);
+        // When 1 VP from winning, stealing the exact card that completes our winning City/Settlement dominates!
+        const winGoalMult = nearWin ? 14.0 : 6.5;
+        expectedStealUtility += dist[r] * (needWeights[r] * 3.2 + goalBonus[r] * winGoalMult);
       }
       score += expectedStealUtility * 4.0;
     } else {
